@@ -113,20 +113,15 @@
   </div>
 </div>
 
-<div id="padOverlaySettings" class="overlay hidden" role="dialog" aria-modal="true">
-  <div class="modal">
-    <h2>🎮 コントローラー設定</h2>
-    <label class="padSettingRow">サイズ
-      <input id="padSize" type="range" min="38" max="74" step="2" value="54">
-    </label>
-    <label class="padSettingRow">透明度
-      <input id="padOpacity" type="range" min="20" max="100" step="5" value="85">
-    </label>
-    <label class="padSettingRow">位置
-      <button id="padSideBtn" type="button" class="subBtn">左下</button>
-    </label>
-    <button id="padSettingsCloseBtn" class="primary" type="button">閉じる</button>
-  </div>
+<div id="padEditShade" class="padEditShade hidden"></div>
+<div id="padEditBar" class="padEditBar hidden">
+  <span class="padEditLabel">配置編集（ドラッグで移動／ピンチでサイズ）</span>
+  <button id="padResetBtn" type="button">デフォルトに戻す</button>
+  <button id="padDoneBtn" type="button">完了</button>
+</div>
+<div id="padOpacityFloat" class="padOpacityFloat hidden">
+  <div class="padOpacityTitle"><span>パッド</span><span id="padOpacityValue">85%</span></div>
+  <input id="padOpacity" type="range" min="20" max="100" step="5" value="85">
 </div>
 
 <div id="eventOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="eventTitle">

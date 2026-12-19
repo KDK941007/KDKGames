@@ -627,6 +627,27 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     void el.offsetWidth;
     el.classList.add('knock');
   }
+  async function projectile(fx, fy, tx, ty, iconName) {
+    const o = viewOrigin();
+    const el = document.createElement('div');
+    el.className = 'projectile';
+    el.innerHTML = img(iconName);
+    const x1 = (fx - o.x + 0.5) / VIEW_X * 100;
+    const y1 = (fy - o.y + 0.5) / VIEW_Y * 100;
+    const x2 = (tx - o.x + 0.5) / VIEW_X * 100;
+    const y2 = (ty - o.y + 0.5) / VIEW_Y * 100;
+    el.style.left = x1 + '%';
+    el.style.top = y1 + '%';
+    const angle = Math.atan2(ty - fy, tx - fx) * 180 / Math.PI;
+    el.style.transform = 'translate(-50%,-50%) rotate(' + angle + 'deg)';
+    fxEl.appendChild(el);
+    await sleep(30);
+    el.style.left = x2 + '%';
+    el.style.top = y2 + '%';
+    await sleep(300);
+    el.remove();
+    particles(tx, ty, iconName === 'fireball' ? '#fb923c' : '#ffd166');
+  }
   function slashFx(x, y, dir) {
     const el = document.createElement('div');
     el.className = 'slashFx';
@@ -948,7 +969,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         if (base.ability === 'breath' && dist >= 2 && dist <= 3 &&
           enemy.turnCount % 3 === 0) {
           log('ドラゴンの炎ブレス！');
-          particles(state.player.x, state.player.y, '#fb923c');
+          projectile(enemy.x, enemy.y, state.player.x, state.player.y, 'fireball');
           damagePlayer(enemy.atk + 2, '炎ブレス');
           if (checkDeath()) return;
           break;
@@ -1427,11 +1448,13 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       const target = nearestEnemy();
       if (!target) { log('対象の敵がいない。'); used = false; }
       else if (kind === 'wandSleep') {
+        await projectile(state.player.x, state.player.y, target.x, target.y, 'orbSleep');
         target.sleep = 5;
         target.alert = true;
         log(MONSTERS[target.kind].name + 'を眠らせた！');
         sfx.level();
       } else if (kind === 'wandWarp') {
+        await projectile(state.player.x, state.player.y, target.x, target.y, 'orbWarp');
         const cells = [];
         for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
           if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
@@ -1444,6 +1467,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         sfx.level();
       } else {
         const dmg = kind === 'arrows' ? 8 : 12;
+        await projectile(state.player.x, state.player.y, target.x, target.y,
+          kind === 'arrows' ? 'arrows' : 'fireball');
         target.hp -= dmg;
         target.alert = true;
         dmgNumber(target.x, target.y, String(dmg), 'crit');
@@ -1573,44 +1598,101 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     soundOn = !soundOn;
     $('#soundBtn').textContent = soundOn ? '♪' : '✕';
   });
-  /* --- コントローラー設定 --- */
+  /* --- コントローラー設定（BattleNetwork方式の配置編集） --- */
   const padEl = $('.padOverlay');
-  let padSettings = { size: 54, opacity: 85, side: 'left' };
+  const PAD_DEFAULTS = { size: 54, opacity: 85, x: null, y: null };
+  let padSettings = { ...PAD_DEFAULTS };
   try {
     padSettings = { ...padSettings,
       ...JSON.parse(localStorage.getItem('kd_pad_settings') || '{}') };
   } catch (e) { /* ignore */ }
-  function applyPadSettings() {
-    padEl.style.gridTemplateColumns = 'repeat(3,' + padSettings.size + 'px)';
-    padEl.style.gridTemplateRows = 'repeat(3,' + padSettings.size + 'px)';
-    padEl.style.opacity = padSettings.opacity / 100;
-    padEl.style.left = padSettings.side === 'left' ? '10px' : 'auto';
-    padEl.style.right = padSettings.side === 'right' ? '10px' : 'auto';
-    $('#padSize').value = padSettings.size;
-    $('#padOpacity').value = padSettings.opacity;
-    $('#padSideBtn').textContent =
-      padSettings.side === 'left' ? '左下' : '右下';
+  function savePadSettings() {
     try {
       localStorage.setItem('kd_pad_settings', JSON.stringify(padSettings));
     } catch (e) { /* ignore */ }
   }
+  function applyPadSettings() {
+    padEl.style.gridTemplateColumns = 'repeat(3,' + padSettings.size + 'px)';
+    padEl.style.gridTemplateRows = 'repeat(3,' + padSettings.size + 'px)';
+    padEl.style.opacity = padSettings.opacity / 100;
+    if (padSettings.x === null) {
+      padEl.style.left = '10px'; padEl.style.top = 'auto';
+      padEl.style.right = 'auto'; padEl.style.bottom = '10px';
+    } else {
+      padEl.style.left = padSettings.x + 'px';
+      padEl.style.top = padSettings.y + 'px';
+      padEl.style.right = 'auto'; padEl.style.bottom = 'auto';
+    }
+    $('#padOpacity').value = padSettings.opacity;
+    $('#padOpacityValue').textContent = padSettings.opacity + '%';
+    savePadSettings();
+  }
+  let padEditing = false;
+  function setPadEditing(on) {
+    padEditing = on;
+    $('#padEditShade').classList.toggle('hidden', !on);
+    $('#padEditBar').classList.toggle('hidden', !on);
+    $('#padOpacityFloat').classList.toggle('hidden', !on);
+    padEl.classList.toggle('editing', on);
+  }
   $('#padSettingsBtn').addEventListener('click', () => {
     $('#menuOverlay').classList.add('hidden');
-    $('#padOverlaySettings').classList.remove('hidden');
+    setPadEditing(true);
   });
-  $('#padSettingsCloseBtn').addEventListener('click', () => {
-    $('#padOverlaySettings').classList.add('hidden');
-  });
-  $('#padSize').addEventListener('input', e => {
-    padSettings.size = Number(e.target.value); applyPadSettings();
-  });
-  $('#padOpacity').addEventListener('input', e => {
-    padSettings.opacity = Number(e.target.value); applyPadSettings();
-  });
-  $('#padSideBtn').addEventListener('click', () => {
-    padSettings.side = padSettings.side === 'left' ? 'right' : 'left';
+  $('#padDoneBtn').addEventListener('click', () => setPadEditing(false));
+  $('#padResetBtn').addEventListener('click', () => {
+    padSettings = { ...PAD_DEFAULTS };
     applyPadSettings();
   });
+  $('#padOpacity').addEventListener('input', e => {
+    padSettings.opacity = Number(e.target.value);
+    applyPadSettings();
+  });
+  const padPointers = new Map();
+  let padDrag = null, padPinch = null;
+  padEl.addEventListener('pointerdown', e => {
+    if (!padEditing) return;
+    e.preventDefault();
+    padEl.setPointerCapture(e.pointerId);
+    padPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const boardRect = $('#board').getBoundingClientRect();
+    const padRect = padEl.getBoundingClientRect();
+    if (padPointers.size === 1) {
+      padDrag = { dx: e.clientX - padRect.left, dy: e.clientY - padRect.top,
+        boardRect };
+    } else if (padPointers.size === 2) {
+      const pts = [...padPointers.values()];
+      padPinch = { dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+        size: padSettings.size };
+      padDrag = null;
+    }
+  });
+  padEl.addEventListener('pointermove', e => {
+    if (!padEditing || !padPointers.has(e.pointerId)) return;
+    padPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (padPinch && padPointers.size === 2) {
+      const pts = [...padPointers.values()];
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      padSettings.size = Math.max(38, Math.min(80,
+        Math.round(padPinch.size * dist / padPinch.dist)));
+      applyPadSettings();
+    } else if (padDrag) {
+      const boardRect = $('#board').getBoundingClientRect();
+      const w = padSettings.size * 3 + 12, h = w;
+      padSettings.x = Math.max(0, Math.min(boardRect.width - w,
+        e.clientX - boardRect.left - padDrag.dx));
+      padSettings.y = Math.max(0, Math.min(boardRect.height - h,
+        e.clientY - boardRect.top - padDrag.dy));
+      applyPadSettings();
+    }
+  });
+  const padPointerEnd = e => {
+    padPointers.delete(e.pointerId);
+    if (padPointers.size < 2) padPinch = null;
+    if (padPointers.size === 0) padDrag = null;
+  };
+  padEl.addEventListener('pointerup', padPointerEnd);
+  padEl.addEventListener('pointercancel', padPointerEnd);
   applyPadSettings();
   $('#heroImg').src = A.knightIdle;
   renderTown();
