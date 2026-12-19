@@ -177,9 +177,17 @@
       const eventStart = potionCount + 1 + trapCount + hazardCount;
       const shrine = floor % 4 === 3 ? (itemCells[eventStart] || null) : null;
       const shop = floor % 4 === 2 ? (itemCells[eventStart] || null) : null;
+      const hiddenTrapKinds = ['warp', 'sleep', 'mine', 'poisonArrow'];
+      if (!bossFloor && floor >= 3) hiddenTrapKinds.push('pit');
+      const hiddenTraps = itemCells
+        .slice(eventStart + 8, eventStart + 8 + (floor >= 2 ? 3 : 0))
+        .map(c => ({ x: c.x, y: c.y,
+          kind: hiddenTrapKinds[Math.floor(rand() * hiddenTrapKinds.length)],
+          revealed: false }));
       const floorItems = [];
       const itemKinds = ['herb', 'onigiri', 'scrollWarp', 'herb', 'scrollConfuse',
-        'onigiri', 'scrollBlast', 'arrows'];
+        'onigiri', 'scrollBlast', 'arrows', 'poisonHerb', 'antidote', 'eyedrop',
+        'scrollIdentify', 'scrollUncurse', 'potSave', 'potFuse', 'potEnhance'];
       const itemCount = 4 + Math.floor(rand() * 3);
       for (let i = 0; i < itemCount; i++) {
         const cell = itemCells[eventStart + 1 + i];
@@ -193,7 +201,7 @@
 
       return {
         floor, bossFloor, theme, walls, rooms, playerStart, stairs, keyCell,
-        potions, chest, traps, hazards, shrine, shop, floorItems, enemies,
+        potions, chest, traps, hazards, shrine, shop, floorItems, enemies, hiddenTraps,
       };
     }
     throw new Error('floor generation failed');
@@ -255,6 +263,7 @@
     equipment: { weapon: null, armor: null, ring: null },
     skills: { dash: 0, bomb: 0, heal: 0 },
     hunger: 100, turnCount: 0, inventory: [], floorItems: [], facing: 1,
+    aliases: {}, identified: {}, sleepTurns: 0, trapsVisible: false, hiddenTraps: [],
   };
   const entityEls = new Map();
 
@@ -368,6 +377,10 @@
           glyph = ITEM_SVGS.potion;
         } else if (state.chest && state.chest.x === x && state.chest.y === y) {
           glyph = ITEM_SVGS.chest;
+        } else if (state.hiddenTraps.some(h => h.x === x && h.y === y &&
+          (h.revealed || state.trapsVisible))) {
+          glyph = ITEM_SVGS.trap;
+          classes.push('trapCell');
         } else if (state.traps.some(p => p.x === x && p.y === y)) {
           classes.push('trap');
           glyph = ITEM_SVGS.trap;
@@ -594,6 +607,8 @@
     state.traps = gen.traps;
     state.hazards = gen.hazards;
     state.floorItems = gen.floorItems;
+    state.hiddenTraps = gen.hiddenTraps || [];
+    state.trapsVisible = false;
     state.shrine = gen.shrine;
     state.shop = gen.shop;
     state.enemies = gen.enemies;
@@ -624,7 +639,10 @@
     state.skills = { dash: 0, bomb: 0, heal: 0 };
     state.hunger = 100;
     state.turnCount = 0;
-    state.inventory = ['herb', 'onigiri'];
+    state.inventory = [makeItem('herb'), makeItem('onigiri')];
+    state.aliases = makeAliases();
+    state.identified = {};
+    state.sleepTurns = 0;
     state.recorded = false;
     state.pendingLevelUps = 0;
     let startAt = 1;
@@ -637,8 +655,18 @@
         difficulty: resumeSave.difficulty || 'normal',
         equipment: resumeSave.equipment || state.equipment,
         hunger: resumeSave.hunger ?? 100,
-        inventory: resumeSave.inventory || state.inventory,
+        inventory: (resumeSave.inventory || []).map(migrateItem),
+        aliases: resumeSave.aliases || state.aliases,
+        identified: resumeSave.identified || {},
       });
+      // 旧セーブの装備（自動装備済み）を新形式の持ち物へ移行
+      if (resumeSave.equipment && !resumeSave.inventory?.some(i => typeof i === 'object')) {
+        for (const slot of ['weapon', 'armor', 'ring']) {
+          const old = resumeSave.equipment[slot];
+          if (old) state.inventory.push({ ...old, kind: 'equipment', slot,
+            plus: 0, seals: [], cursed: false, equipped: true });
+        }
+      }
       startAt = resumeSave.floor;
     }
     $('#startScreen').classList.add('hidden');
@@ -735,32 +763,86 @@
       (item.crit || 0) * 100 + (item.maxHp || 0) * 3;
   }
   function applyEquipment(item, sign) {
-    if (item.atk) state.atk += sign * item.atk;
-    if (item.def) state.def += sign * item.def;
+    if (item.atk) state.atk += sign * (item.atk + (item.plus || 0));
+    if (item.def) state.def += sign * (item.def + (item.plus || 0));
+    if (item.seals && item.seals.includes('crit')) state.critRate += sign * 0.1;
     if (item.crit) state.critRate += sign * item.crit;
     if (item.maxHp) {
       state.maxHp += sign * item.maxHp;
       state.hp = Math.min(state.hp, state.maxHp);
     }
   }
-  function gainEquipment() {
+  const SEALS = {
+    fire: '炎', crit: '会心', guard: '守', poisonGuard: '毒無効', hunger: '満腹',
+  };
+  function makeEquipment() {
     const pool = EQUIPMENT_POOL.filter(item =>
       state.floor >= 6 || equipValue(item) <= 20);
-    const item = pool[Math.floor(Math.random() * pool.length)];
-    const current = state.equipment[item.slot];
-    if (!current || equipValue(item) > equipValue(current)) {
-      if (current) applyEquipment(current, -1);
-      state.equipment[item.slot] = item;
-      applyEquipment(item, 1);
-      log('装備「' + item.name + '」を手に入れた！');
-      particles(state.player.x, state.player.y, '#a5f3fc');
-      sfx.pickup();
-    } else {
+    const base = pool[Math.floor(Math.random() * pool.length)];
+    const seals = [];
+    if (base.slot !== 'ring' && Math.random() < 0.35) {
+      const candidates = base.slot === 'weapon'
+        ? ['fire', 'crit'] : ['guard', 'poisonGuard', 'hunger'];
+      seals.push(candidates[Math.floor(Math.random() * candidates.length)]);
+    }
+    return { ...base, kind: 'equipment', plus: Math.floor(Math.random() * 3),
+      seals, cursed: Math.random() < 0.1, equipped: false };
+  }
+  function equipmentName(item) {
+    const seals = item.seals && item.seals.length
+      ? '【' + item.seals.map(s => SEALS[s]).join('・') + '】' : '';
+    return item.name + (item.plus ? '+' + item.plus : '') + seals +
+      (item.equipped ? '（装備中）' : '');
+  }
+  function gainEquipment() {
+    const item = makeEquipment();
+    if (state.inventory.length >= 12) {
       const gold = 40 + state.floor * 5;
       state.gold += gold;
-      log('「' + item.name + '」は売却して' + gold + 'ゴールド。');
+      log('持ち物がいっぱい。「' + item.name + '」は売却して' + gold + 'ゴールド。');
+    } else {
+      state.inventory.push(item);
+      log('装備「' + equipmentName(item) + '」を手に入れた！ 持ち物から装備できる。');
+      particles(state.player.x, state.player.y, '#a5f3fc');
+      sfx.pickup();
     }
     render();
+  }
+  function toggleEquip(index) {
+    const item = state.inventory[index];
+    if (!item || item.kind !== 'equipment') return false;
+    if (item.equipped) {
+      if (item.cursed) { log('呪われていて外せない！ 解呪の巻物が必要だ。'); return false; }
+      applyEquipment(item, -1);
+      item.equipped = false;
+      state.equipment[item.slot] = null;
+      log(equipmentName(item) + 'を外した。');
+    } else {
+      const current = state.inventory.find(i =>
+        i.kind === 'equipment' && i.slot === item.slot && i.equipped);
+      if (current) {
+        if (current.cursed) { log('呪われた装備が外せない！'); return false; }
+        applyEquipment(current, -1);
+        current.equipped = false;
+      }
+      applyEquipment(item, 1);
+      item.equipped = true;
+      state.equipment[item.slot] = item;
+      log(equipmentName(item) + 'を装備した！' +
+        (item.cursed ? ' ……呪われている！ 外せなくなった。' : ''));
+      sfx.pickup();
+    }
+    render();
+    return true;
+  }
+  function equippedSeals() {
+    const seals = new Set();
+    for (const item of state.inventory) {
+      if (item.kind === 'equipment' && item.equipped && item.seals) {
+        item.seals.forEach(s => seals.add(s));
+      }
+    }
+    return seals;
   }
 
   function showEvent(icon, title, text, choices) {
@@ -798,6 +880,7 @@
         score: state.score, gold: state.gold, kills: state.kills,
         difficulty: state.difficulty, equipment: state.equipment,
         hunger: state.hunger, inventory: state.inventory,
+        aliases: state.aliases, identified: state.identified,
       }));
     } catch (_) { /* 保存できなくても続行 */ }
   }
@@ -853,7 +936,8 @@
       dmgNumber(state.player.x, state.player.y, 'MISS');
       return;
     }
-    const reduced = Math.max(1, amount - state.def);
+    const reduced = Math.max(1, amount - state.def -
+      (equippedSeals().has('guard') ? 1 : 0));
     state.hp -= reduced;
     log(sourceName + 'の攻撃！ ' + reduced + 'ダメージ。');
     dmgNumber(state.player.x, state.player.y, '-' + reduced, 'hurt');
@@ -907,7 +991,7 @@
 
   function enemyTurn() {
     state.turnCount++;
-    if (state.turnCount % 6 === 0) {
+    if (state.turnCount % (equippedSeals().has('hunger') ? 12 : 6) === 0) {
       if (state.hunger > 0) {
         state.hunger--;
         if (state.hunger === 20) log('お腹が空いてきた…。');
@@ -1016,7 +1100,8 @@
         slashFx(nx, ny, d);
         knockback('e' + enemy.id, d);
         const crit = Math.random() < state.critRate;
-        const dmg = state.atk * (crit ? 2 : 1);
+        let dmg = state.atk * (crit ? 2 : 1);
+        if (equippedSeals().has('fire')) dmg += 2;
         enemy.hp -= dmg; enemy.alert = true;
         dmgNumber(nx, ny, crit ? dmg + '!' : String(dmg), crit ? 'crit' : '');
         flashEntity('e' + enemy.id);
@@ -1097,9 +1182,46 @@
             log('持ち物がいっぱいで拾えない。');
           } else {
             state.floorItems.splice(idx, 1);
-            state.inventory.push(item.kind);
-            log(ITEM_DEFS[item.kind].name + 'を拾った。');
+            const picked = makeItem(item.kind);
+            state.inventory.push(picked);
+            log(itemDisplayName(picked) + 'を拾った。');
             sfx.pickup();
+          }
+          render();
+        } else if (state.hiddenTraps.some(h => h.x === nx && h.y === ny)) {
+          const trap = state.hiddenTraps.find(h => h.x === nx && h.y === ny);
+          state.hiddenTraps = state.hiddenTraps.filter(h => h !== trap);
+          sfx.trap(); shakeBoard();
+          if (trap.kind === 'warp') {
+            const cells = [];
+            for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+              if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
+            }
+            state.player = cells[Math.floor(Math.random() * cells.length)];
+            clearEntities();
+            log('ワープ罠！ 別の場所へ飛ばされた。');
+          } else if (trap.kind === 'sleep') {
+            state.sleepTurns = 3;
+            log('眠り罠！ 眠ってしまった…（3ターン行動不能）');
+          } else if (trap.kind === 'mine') {
+            state.hp -= 8;
+            log('地雷だ！ 爆発で8ダメージ。');
+            dmgNumber(nx, ny, '-8', 'hurt');
+            for (const e of state.enemies) {
+              if (Math.max(Math.abs(e.x - nx), Math.abs(e.y - ny)) <= 1) e.hp -= 8;
+            }
+            state.enemies.filter(e => e.hp <= 0).forEach(e => killEnemy(e));
+            if (state.hp <= 0) { state.hp = 0; render(); gameOver(); return true; }
+          } else if (trap.kind === 'poisonArrow') {
+            if (equippedSeals().has('poisonGuard')) log('毒矢罠！ しかし毒無効の印が防いだ。');
+            else { state.poison = Math.max(state.poison, 4); log('毒矢罠！ 毒状態になった。'); }
+          } else if (trap.kind === 'pit') {
+            log('落とし穴！ 次の階へ落ちた…。');
+            render();
+            await sleep(400);
+            startFloor(state.floor + 1);
+            log('地下' + state.floor + '階。鍵🔑を探そう。');
+            return true;
           }
           render();
         } else if (state.hazards.some(h => h.x === nx && h.y === ny)) {
@@ -1113,8 +1235,8 @@
             render();
             if (state.hp <= 0) { state.hp = 0; render(); gameOver(); return true; }
           } else if (hazard.kind === 'thorn') {
-            state.poison = Math.max(state.poison, 3);
-            log('毒の棘🌿！ 毒状態になった。');
+            if (equippedSeals().has('poisonGuard')) log('毒の棘🌿！ しかし毒無効の印が防いだ。');
+            else { state.poison = Math.max(state.poison, 3); log('毒の棘🌿！ 毒状態になった。'); }
             sfx.trap();
             render();
           } else if (hazard.kind === 'ice') {
@@ -1201,6 +1323,17 @@
 
   async function takeTurn(dirName) {
     if (!state.playing || state.busy) return;
+    if (state.sleepTurns > 0) {
+      state.sleepTurns--;
+      state.busy = true;
+      log('眠っている…（残り' + state.sleepTurns + 'ターン）');
+      render();
+      await sleep(220);
+      enemyTurn();
+      if (!state.playing) { state.busy = false; return; }
+      if (!maybeLevelUp()) state.busy = false;
+      return;
+    }
     state.busy = true;
     const result = await playerStep(dirName);
     if (!result) { state.busy = false; return; }
@@ -1239,15 +1372,73 @@
     else if (!state.playing) state.busy = false;
   }
 
-  /* --- 所持品 (シレン化フェーズ1) --- */
+  /* --- 所持品 (シレン化フェーズ1+2) --- */
   const ITEM_DEFS = {
-    herb: { name: '薬草', icon: 'herb', note: 'HPを15回復' },
+    herb: { name: '薬草', icon: 'herb', note: 'HPを15回復', unidentified: true },
+    poisonHerb: { name: '毒草', icon: 'herb', note: '毒状態になる', unidentified: true },
+    antidote: { name: '毒消し草', icon: 'herb', note: '毒を治す', unidentified: true },
+    eyedrop: { name: '目薬草', icon: 'herb', note: 'この階の罠が見える', unidentified: true },
     onigiri: { name: 'おにぎり', icon: 'onigiri', note: '満腹度+50' },
-    scrollWarp: { name: 'ワープの巻物', icon: 'scroll', note: 'フロアのどこかへ飛ぶ' },
-    scrollConfuse: { name: '混乱の巻物', icon: 'scroll', note: '周囲の敵を混乱させる' },
-    scrollBlast: { name: '爆発の巻物', icon: 'scroll', note: '周囲の敵に10ダメージ' },
+    scrollWarp: { name: 'ワープの巻物', icon: 'scroll', note: 'フロアのどこかへ飛ぶ', unidentified: true },
+    scrollConfuse: { name: '混乱の巻物', icon: 'scroll', note: '周囲の敵を混乱させる', unidentified: true },
+    scrollBlast: { name: '爆発の巻物', icon: 'scroll', note: '周囲の敵に10ダメージ', unidentified: true },
+    scrollIdentify: { name: '識別の巻物', icon: 'scroll', note: '持ち物すべての正体が分かる', unidentified: true },
+    scrollUncurse: { name: '解呪の巻物', icon: 'scroll', note: '装備の呪いを解く', unidentified: true },
     arrows: { name: '矢の束', icon: 'arrows', note: '一番近い敵に6ダメージ' },
+    potSave: { name: '保存の壺', icon: 'pot', note: 'アイテムを4つまで入れられる', pot: true },
+    potFuse: { name: '合成の壺', icon: 'pot', note: '同種装備2つを合成する', pot: true },
+    potEnhance: { name: '強化の壺', icon: 'pot', note: '入れた装備の+値が1上がる（1回で割れる）', pot: true },
   };
+  const HERB_ALIASES = ['あかい草', 'くさい草', 'あまい草', 'にがい草', 'ひかる草', 'とげとげ草'];
+  const SCROLL_ALIASES = ['あかい巻物', 'ぼろぼろの巻物', 'きんの巻物', 'ぬれた巻物', 'かたい巻物', 'うすい巻物'];
+  function makeAliases() {
+    const shuffle = arr => [...arr].sort(() => Math.random() - 0.5);
+    const herbs = shuffle(HERB_ALIASES);
+    const scrolls = shuffle(SCROLL_ALIASES);
+    return {
+      herb: herbs[0], poisonHerb: herbs[1], antidote: herbs[2], eyedrop: herbs[3],
+      scrollWarp: scrolls[0], scrollConfuse: scrolls[1], scrollBlast: scrolls[2],
+      scrollIdentify: scrolls[3], scrollUncurse: scrolls[4],
+    };
+  }
+  function makeItem(kind) {
+    if (ITEM_DEFS[kind] && ITEM_DEFS[kind].pot) return { kind, contents: [] };
+    return { kind };
+  }
+  function migrateItem(item) {
+    if (typeof item === 'string') return makeItem(item);
+    return item;
+  }
+  function itemDisplayName(item) {
+    if (item.kind === 'equipment') return equipmentName(item);
+    const def = ITEM_DEFS[item.kind];
+    if (!def) return item.kind;
+    if (def.unidentified && !state.identified[item.kind]) {
+      return state.aliases[item.kind] || def.name;
+    }
+    let name = def.name;
+    if (def.pot) name += '（' + (item.contents ? item.contents.length : 0) + '個入り）';
+    return name;
+  }
+  function itemNote(item) {
+    if (item.kind === 'equipment') {
+      const parts = [];
+      if (item.atk) parts.push('ATK+' + (item.atk + (item.plus || 0)));
+      if (item.def) parts.push('DEF+' + (item.def + (item.plus || 0)));
+      if (item.crit) parts.push('会心+' + Math.round(item.crit * 100) + '%');
+      if (item.maxHp) parts.push('最大HP+' + item.maxHp);
+      if (item.seals && item.seals.length) {
+        parts.push('印:' + item.seals.map(s => SEALS[s]).join('・'));
+      }
+      return parts.join(' ');
+    }
+    const def = ITEM_DEFS[item.kind];
+    if (def.unidentified && !state.identified[item.kind]) return '正体不明';
+    if (def.pot && item.contents && item.contents.length) {
+      return item.contents.map(itemDisplayName).join('、');
+    }
+    return def.note;
+  }
   function openInventory() {
     if (!state.playing || state.busy) return;
     const box = $('#inventoryList');
@@ -1255,39 +1446,151 @@
     if (!state.inventory.length) {
       box.innerHTML = '<p class="invEmpty">何も持っていない。</p>';
     }
-    state.inventory.forEach((kind, index) => {
-      const def = ITEM_DEFS[kind];
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'invItem';
-      btn.innerHTML = ITEM_SVGS[def.icon] +
-        '<span class="invName"></span><span class="invNote"></span>';
-      btn.querySelector('.invName').textContent = def.name;
-      btn.querySelector('.invNote').textContent = def.note;
-      btn.addEventListener('click', () => useItem(index));
-      box.appendChild(btn);
+    const hasPot = state.inventory.some(i => ITEM_DEFS[i.kind] && ITEM_DEFS[i.kind].pot);
+    state.inventory.forEach((item, index) => {
+      const def = ITEM_DEFS[item.kind];
+      const row = document.createElement('div');
+      row.className = 'invRow';
+      const icon = item.kind === 'equipment'
+        ? '<span class="invEmoji">' + (item.slot === 'weapon' ? '🗡' : item.slot === 'armor' ? '🛡' : '💍') + '</span>'
+        : def.icon === 'pot' ? '<span class="invEmoji">🏺</span>'
+        : ITEM_SVGS[def.icon];
+      row.innerHTML = icon +
+        '<span class="invTexts"><span class="invName"></span><span class="invNote"></span></span>' +
+        '<span class="invBtns"></span>';
+      row.querySelector('.invName').textContent = itemDisplayName(item);
+      row.querySelector('.invNote').textContent = itemNote(item);
+      const btns = row.querySelector('.invBtns');
+      const addBtn = (label, fn) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'invBtn';
+        btn.textContent = label;
+        btn.addEventListener('click', fn);
+        btns.appendChild(btn);
+      };
+      if (item.kind === 'equipment') {
+        addBtn(item.equipped ? '外す' : '装備', () => {
+          if (toggleEquip(index)) { closeInventory(); consumeTurnAfterItem(); }
+          else openInventory();
+        });
+      } else if (def.pot) {
+        if (item.contents && item.contents.length) {
+          addBtn('出す', () => { takeFromPot(index); openInventory(); });
+        }
+      } else {
+        addBtn('使う', () => useItem(index));
+      }
+      if (hasPot && !(def && def.pot) && !item.equipped) {
+        addBtn('壺へ', () => { putIntoPot(index); openInventory(); });
+      }
+      box.appendChild(row);
     });
     $('#inventoryOverlay').classList.remove('hidden');
   }
   function closeInventory() {
     $('#inventoryOverlay').classList.add('hidden');
   }
+  async function consumeTurnAfterItem() {
+    state.busy = true;
+    render();
+    await sleep(160);
+    enemyTurn();
+    if (!state.playing) { state.busy = false; return; }
+    if (!maybeLevelUp()) state.busy = false;
+  }
+  function putIntoPot(index) {
+    const item = state.inventory[index];
+    const potIndex = state.inventory.findIndex(i => {
+      const def = ITEM_DEFS[i.kind];
+      if (!def || !def.pot) return false;
+      if (i.kind === 'potSave') return i.contents.length < 4;
+      if (i.kind === 'potFuse') {
+        return item.kind === 'equipment' && i.contents.length < 2 &&
+          (i.contents.length === 0 || i.contents[0].slot === item.slot);
+      }
+      if (i.kind === 'potEnhance') return item.kind === 'equipment';
+      return false;
+    });
+    if (potIndex < 0) { log('入れられる壺がない。'); return; }
+    const pot = state.inventory[potIndex];
+    state.inventory.splice(index, 1);
+    if (pot.kind === 'potEnhance') {
+      item.plus = Math.min(5, (item.plus || 0) + 1);
+      log('強化の壺！ ' + equipmentName(item) + 'になった。壺は割れた。');
+      state.inventory.splice(state.inventory.indexOf(pot), 1);
+      state.inventory.push(item);
+      sfx.level();
+    } else if (pot.kind === 'potFuse') {
+      pot.contents.push(item);
+      log(itemDisplayName(item) + 'を合成の壺に入れた。');
+      if (pot.contents.length === 2) {
+        const [a, b] = pot.contents;
+        const seals = [...new Set([...(a.seals || []), ...(b.seals || [])])];
+        const fused = { ...a, plus: Math.min(5, (a.plus || 0) + (b.plus || 0) + 1),
+          seals, cursed: false, equipped: false };
+        pot.contents = [fused];
+        log('合成成功！ ' + equipmentName(fused) + 'になった。');
+        sfx.level();
+      }
+    } else {
+      pot.contents.push(item);
+      log(itemDisplayName(item) + 'を保存の壺に入れた。');
+    }
+    render();
+  }
+  function takeFromPot(index) {
+    const pot = state.inventory[index];
+    if (!pot.contents || !pot.contents.length) return;
+    if (state.inventory.length >= 12) { log('持ち物がいっぱいで出せない。'); return; }
+    const item = pot.contents.shift();
+    state.inventory.push(item);
+    log(itemDisplayName(item) + 'を壺から出した。');
+    render();
+  }
   async function useItem(index) {
-    const kind = state.inventory[index];
-    if (!kind || state.busy) return;
+    const item = state.inventory[index];
+    if (!item || state.busy) return;
+    const kind = item.kind;
     closeInventory();
     state.busy = true;
     let used = true;
+    const wasUnidentified = ITEM_DEFS[kind] && ITEM_DEFS[kind].unidentified &&
+      !state.identified[kind];
     if (kind === 'herb') {
       const healed = Math.min(15, state.maxHp - state.hp);
       state.hp += healed;
       dmgNumber(state.player.x, state.player.y, '+' + healed, 'heal');
       log('薬草を使った。HPが' + healed + '回復。');
       sfx.pickup();
+    } else if (kind === 'poisonHerb') {
+      if (equippedSeals().has('poisonGuard')) log('毒草だった！ しかし毒無効の印が防いだ。');
+      else { state.poison = Math.max(state.poison, 5); log('毒草だった！ 毒状態になった…。'); }
+      sfx.trap();
+    } else if (kind === 'antidote') {
+      state.poison = 0;
+      log('毒消し草を使った。毒が治った。');
+      sfx.pickup();
+    } else if (kind === 'eyedrop') {
+      state.trapsVisible = true;
+      state.hiddenTraps.forEach(h => { h.revealed = true; });
+      log('目薬草を使った。この階の罠が見えるようになった！');
+      sfx.level();
     } else if (kind === 'onigiri') {
       state.hunger = Math.min(100, state.hunger + 50);
       log('おにぎりを食べた。満腹度' + state.hunger + '。');
       sfx.pickup();
+    } else if (kind === 'scrollIdentify') {
+      for (const k of Object.keys(ITEM_DEFS)) state.identified[k] = true;
+      log('識別の巻物！ 持ち物すべての正体が分かった。');
+      sfx.level();
+    } else if (kind === 'scrollUncurse') {
+      let count = 0;
+      for (const i of state.inventory) {
+        if (i.kind === 'equipment' && i.cursed) { i.cursed = false; count++; }
+      }
+      log('解呪の巻物！ ' + (count ? count + '個の呪いが解けた。' : '呪われた装備はなかった。'));
+      sfx.level();
     } else if (kind === 'scrollWarp') {
       const cells = [];
       for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
@@ -1338,6 +1641,10 @@
       }
     }
     if (!used) { state.busy = false; return; }
+    if (wasUnidentified) {
+      state.identified[kind] = true;
+      log('（' + state.aliases[kind] + 'の正体は' + ITEM_DEFS[kind].name + 'だった）');
+    }
     state.inventory.splice(index, 1);
     render();
     await sleep(160);
