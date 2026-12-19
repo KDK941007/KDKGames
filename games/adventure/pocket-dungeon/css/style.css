@@ -220,3 +220,42 @@ h1{font-size:21px}
 .invName{font-weight:900;font-size:15px}
 .invNote{margin-left:auto;color:var(--muted);font-size:12px;font-weight:700;text-align:right}
 .invEmpty{color:var(--muted);font-weight:700}
+
+/* ---- レイアウト修正・8方向パッド・攻撃モーション ---- */
+.board{width:min(100%,calc(100dvh - 368px))}
+@media(max-height:760px){.board{width:min(100%,calc(100dvh - 340px))}}
+.infoLine{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.skillBtn{min-height:40px}
+.tapControls{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+.tapControls button,.tapControls .portalBackBtn{white-space:nowrap;font-size:13px;
+  min-height:42px;padding:0 4px;display:grid;place-items:center}
+.padOverlay{position:absolute;left:8px;bottom:8px;z-index:8;
+  display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:3px;
+  touch-action:none}
+.padOverlay button{border:1px solid rgba(255,255,255,.35);border-radius:12px;
+  background:rgba(20,16,48,.42);color:rgba(255,255,255,.92);
+  font-size:19px;font-weight:900;backdrop-filter:blur(2px);
+  display:grid;place-items:center;padding:0}
+.padOverlay button:active{background:rgba(255,209,102,.55);color:#3a2a00;transform:scale(.94)}
+.entity .sprite img{animation:idleBob 1.6s ease-in-out infinite}
+@keyframes idleBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3.5%)}}
+.entity.lunge .sprite{animation:lungeAtk .24s ease}
+@keyframes lungeAtk{
+  35%{transform:translate(var(--lx,0),var(--ly,0)) scale(1.14) rotate(-4deg)}
+  60%{transform:translate(calc(var(--lx,0)*.55),calc(var(--ly,0)*.55)) scale(1.05)}
+}
+.entity.knock .sprite{animation:knockAtk .26s ease}
+@keyframes knockAtk{
+  30%{transform:translate(var(--kx,0),var(--ky,0)) rotate(5deg) scale(.94)}
+  65%{transform:translate(calc(var(--kx,0)*-.3),calc(var(--ky,0)*-.3))}
+}
+.slashFx{position:absolute;width:11.111%;height:11.111%;z-index:6;pointer-events:none;
+  background:radial-gradient(ellipse 90% 26% at 50% 50%,rgba(255,255,255,.95),rgba(255,209,102,.55) 55%,transparent 72%);
+  border-radius:50%;transform-origin:50% 50%;
+  animation:slashArc .24s ease-out forwards}
+@keyframes slashArc{
+  from{transform:rotate(calc(var(--rot,0deg) - 70deg)) scale(.6);opacity:0}
+  35%{opacity:1}
+  to{transform:rotate(calc(var(--rot,0deg) + 70deg)) scale(1.25);opacity:0}
+}
