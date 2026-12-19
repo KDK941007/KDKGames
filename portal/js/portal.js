@@ -25,7 +25,7 @@
   let animationLock = false;
   let suppressClickUntil = 0;
 
-  const CATEGORY_ORDER = ['casino','board','action','rpg','other'];
+  const CATEGORY_ORDER = ['casino','board','action','adventure','rpg','other'];
   const SWIPE_MIN = 48;
   const SWIPE_RATIO = 0.18;
   const PORTAL_RETURN_STATE_KEY = 'miniGamePortal:returnState:v1';
