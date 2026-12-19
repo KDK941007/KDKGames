@@ -447,7 +447,10 @@ trap: () => beep(90, 0.25, 'sawtooth'),
 function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
 
   /* --- 描画 --- */
-  function log(text) { $('#log').textContent = text; }
+  function log(text) {
+    $('#logOverlay').textContent = text;
+    $('#menuLog').textContent = text;
+  }
   function viewOrigin() {
     return {
       x: Math.max(0, Math.min(MAP_W - VIEW_X, state.player.x - Math.floor(VIEW_X / 2))),
@@ -1473,8 +1476,21 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     const dir = map[event.key];
     if (dir) { event.preventDefault(); takeTurn(dir); }
   });
-  $('#waitBtn').addEventListener('click', () => takeTurn('wait'));
-  $('#inventoryBtn').addEventListener('click', openInventory);
+  $('#menuBtn').addEventListener('click', () => {
+    $('#menuOverlay').classList.remove('hidden');
+  });
+  $('#menuCloseBtn').addEventListener('click', () => {
+    $('#menuOverlay').classList.add('hidden');
+  });
+  $('#soundMenuBtn').addEventListener('click', () => {
+    soundOn = !soundOn;
+    $('#soundState').textContent = soundOn ? 'オン' : 'オフ';
+    $('#soundBtn').textContent = soundOn ? '♪' : '✕';
+  });
+  $('#inventoryBtn').addEventListener('click', () => {
+    $('#menuOverlay').classList.add('hidden');
+    openInventory();
+  });
   $('#inventoryCloseBtn').addEventListener('click', closeInventory);
   $('#startBtn').addEventListener('click', () => startGame(null));
   $('#continueBtn').addEventListener('click', () => startGame(loadRun()));
@@ -1490,6 +1506,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         { id: 'yes', label: '最初から潜る', note: '持ち物は全ロスト' },
         { id: 'no', label: 'やめる', note: '' },
       ]);
+    $('#menuOverlay').classList.add('hidden');
     if (choice === 'yes') {
       const town = loadTown();
       town.carried = [];

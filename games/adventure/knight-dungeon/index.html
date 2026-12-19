@@ -39,24 +39,20 @@
     </section>
 
     <section id="gameScreen" class="panel hidden">
-      <div class="hud">
-        <div class="hudItem"><span>FLOOR</span><strong id="hudFloor">1</strong></div>
-        <div class="hudItem hpItem">
-          <span>HP <b id="hudHpText">15/15</b></span>
-          <div class="hpBar"><div id="hpFill"></div></div>
-        </div>
-        <div class="hudItem"><span>LV</span><strong id="hudLevel">1</strong></div>
-        <div class="hudItem"><span>ATK</span><strong id="hudAtk">3</strong></div>
-        <div class="hudItem"><span>SCORE</span><strong id="hudScore">0</strong></div>
-        <div class="hudItem keyItem"><span>GOLD</span><strong id="hudGold">0</strong></div>
-      </div>
-
       <div id="board" class="board" aria-label="地下迷宮">
         <div id="cells" class="cells"></div>
         <div id="entities" class="entities"></div>
         <div id="light" class="light"></div>
         <div id="fx" class="fx"></div>
         <div id="floorBanner" class="floorBanner hidden"></div>
+        <div class="hudOverlay">
+          <span class="hudFloor">地下<b id="hudFloor">1</b>階</span>
+          <span class="hudHp">HP <b id="hudHpText">15/15</b>
+            <span class="hpBar"><span id="hpFill"></span></span>
+          </span>
+        </div>
+        <button id="menuBtn" class="menuBtn" type="button" aria-label="メニュー">☰</button>
+        <div id="logOverlay" class="logOverlay"></div>
         <div class="padOverlay" aria-label="8方向キー">
           <button type="button" data-dir="upLeft" aria-label="左上">↖</button>
           <button type="button" data-dir="up" aria-label="上">↑</button>
@@ -68,15 +64,6 @@
           <button type="button" data-dir="down" aria-label="下">↓</button>
           <button type="button" data-dir="downRight" aria-label="右下">↘</button>
         </div>
-      </div>
-      <div id="infoLine" class="infoLine"></div>
-      <div id="log" class="log" aria-live="polite">地下迷宮へようこそ。</div>
-
-      <div class="controls tapControls">
-        <button id="inventoryBtn" type="button">🎒持ち物</button>
-        <button id="waitBtn" type="button">待つ</button>
-        <button id="restartBtn" type="button">最初から</button>
-        <a class="portalBackBtn" href="../../../index.html">← ポータル</a>
       </div>
     </section>
   </section>
@@ -93,6 +80,27 @@
     </div>
     <p id="overBest" class="overBest"></p>
     <button id="retryBtn" class="primary" type="button">もう一度潜る</button>
+    <a class="portalBackBtn" href="../../../index.html">← ポータルへ戻る</a>
+  </div>
+</div>
+
+<div id="menuOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+  <div class="modal">
+    <h2 id="menuTitle">☰ メニュー</h2>
+    <p id="menuLog" class="menuLog"></p>
+    <div class="bestRow">
+      <div class="bestBox"><span>LV</span><strong id="hudLevel">1</strong></div>
+      <div class="bestBox"><span>ATK</span><strong id="hudAtk">3</strong></div>
+      <div class="bestBox"><span>SCORE</span><strong id="hudScore">0</strong></div>
+      <div class="bestBox"><span>GOLD</span><strong id="hudGold">0</strong></div>
+    </div>
+    <p id="infoLine" class="infoLine"></p>
+    <div class="choiceList">
+      <button id="inventoryBtn" type="button" class="choice"><b>🎒 持ち物</b><span>アイテムを使う・装備する</span></button>
+      <button id="soundMenuBtn" type="button" class="choice"><b>♪ 音楽オンオフ</b><span id="soundState">オン</span></button>
+      <button id="restartBtn" type="button" class="choice"><b>最初から</b><span>持ち物は全ロスト</span></button>
+    </div>
+    <button id="menuCloseBtn" class="primary" type="button">閉じる</button>
     <a class="portalBackBtn" href="../../../index.html">← ポータルへ戻る</a>
   </div>
 </div>
