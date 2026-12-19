@@ -87,3 +87,52 @@ h1{margin:0;font-size:24px;letter-spacing:.04em}
   .dpad{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px)}
   .hudItem{min-width:44px;padding:5px 6px}
 }
+
+/* ---- v2: エンティティ層・演出 ---- */
+.hud{grid-template-columns:auto 1fr auto auto auto auto}
+.board{position:relative;display:block;padding:0;overflow:hidden;aspect-ratio:1}
+.cells{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);gap:3px;padding:6px}
+.cell{font-size:clamp(16px,5.4vw,25px)}
+.cell.trap{background:#3d2b4d;color:#ff8fa0}
+.entities,.fx,.light{position:absolute;inset:6px;pointer-events:none}
+.light{background:radial-gradient(circle at var(--px,50%) var(--py,50%),transparent 26%,rgba(5,3,18,.42) 62%,rgba(5,3,18,.72) 100%);transition:background .2s}
+.entity{position:absolute;left:0;top:0;width:12.5%;height:12.5%;display:grid;place-items:center;
+  transition:transform .16s ease;will-change:transform;z-index:2}
+.entity .sprite{width:92%;height:92%;display:grid;place-items:center;font-size:clamp(19px,6.4vw,30px);
+  filter:drop-shadow(0 3px 3px rgba(0,0,0,.55))}
+.entity .sprite svg{width:100%;height:100%}
+.entity.player .sprite{background:radial-gradient(circle at 50% 42%,rgba(255,209,102,.35),transparent 68%);border-radius:50%}
+.entity.boss .sprite{transform:scale(1.22)}
+.entity .hpBarMini{position:absolute;left:14%;right:14%;bottom:3%;height:4px;border-radius:999px;background:rgba(0,0,0,.55);overflow:hidden}
+.entity .hpBarMini i{display:block;height:100%;background:var(--hp);border-radius:999px}
+.entity.lunge .sprite{animation:lunge .18s ease}
+@keyframes lunge{40%{transform:translate(var(--lx,0),var(--ly,0)) scale(1.12)}}
+.entity.flash .sprite{animation:flashHit .22s}
+@keyframes flashHit{30%{filter:brightness(2.4) drop-shadow(0 0 6px #fff)}}
+.board.shake{animation:boardShake .3s}
+@keyframes boardShake{20%{transform:translateX(-5px)}45%{transform:translateX(5px)}70%{transform:translateX(-3px)}}
+.fx{z-index:5}
+.dmgNum{position:absolute;width:12.5%;text-align:center;font-weight:1000;font-size:clamp(15px,4.6vw,21px);
+  color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.8);animation:dmgFloat .75s ease-out forwards}
+.dmgNum.crit{color:var(--accent);font-size:clamp(19px,5.8vw,27px)}
+.dmgNum.heal{color:#7dffa8}
+.dmgNum.hurt{color:#ff8fa0}
+@keyframes dmgFloat{to{transform:translateY(-34px);opacity:0}}
+.particle{position:absolute;width:7px;height:7px;border-radius:50%;background:var(--accent);
+  animation:particleFly .55s ease-out forwards}
+@keyframes particleFly{to{transform:translate(var(--dx),var(--dy)) scale(.3);opacity:0}}
+.arrowFx{position:absolute;height:3px;border-radius:999px;background:#ffe29a;
+  box-shadow:0 0 6px rgba(255,209,102,.9);transform-origin:0 50%;animation:arrowFly .22s linear forwards}
+@keyframes arrowFly{from{opacity:1}to{opacity:.15}}
+.floorBanner{position:absolute;inset:0;display:grid;place-items:center;z-index:6;
+  background:rgba(8,6,20,.72);color:var(--accent);font-size:30px;font-weight:1000;letter-spacing:.14em;
+  animation:bannerIn .45s ease}
+@keyframes bannerIn{from{opacity:0}to{opacity:1}}
+.choiceList{display:grid;gap:10px;margin-top:12px}
+.choice{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  min-height:54px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;
+  background:var(--panel);color:var(--text);text-align:left}
+.choice b{font-size:16px}
+.choice span{color:var(--accent);font-weight:900;font-size:13px;white-space:nowrap}
+.choice:active{transform:scale(.98);background:#332d68}
+@media(max-width:380px){.hudItem{min-width:38px}}
