@@ -426,3 +426,15 @@ body:not(.playing) .app{width:min(1180px,100%)}
 /* ログ表示が左下パッドに重ならないよう右へ寄せる */
 .logOverlay{left:56%;max-width:58%}
 #inventoryOverlay .invName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---- 表示範囲19x9・パッド拡大 ---- */
+.board{aspect-ratio:19/9;width:min(100dvw,calc(100dvh*19/9))}
+body.playing .board{width:min(100dvw,calc(100dvh*19/9));height:min(100dvh,calc(100dvw*9/19))}
+.cells{grid-template-columns:repeat(19,1fr)}
+.entity{width:5.263%}
+.slashFx{width:5.263%}
+.padOverlay{grid-template-columns:repeat(3,54px);grid-template-rows:repeat(3,54px);gap:6px}
+.padBtn{font-size:22px}
+#startScreen #restartBtn{grid-column:1;grid-row:5;background:var(--panel);color:var(--muted);
+  border:1px solid var(--line);min-height:38px;font-size:13px}
+#startScreen .portalBackBtn{grid-column:2;grid-row:5;align-self:center}
