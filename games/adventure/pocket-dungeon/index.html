@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#17142b">
+<title>一画面ダンジョン</title>
+<link rel="stylesheet" href="../../../shared/css/no-double-tap-zoom.css">
+<link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+<main class="app">
+  <section class="card">
+    <header>
+      <div class="titleRow">
+        <h1>一画面ダンジョン</h1>
+        <button id="soundBtn" class="iconBtn" type="button" aria-label="サウンド切替">♪</button>
+      </div>
+      <div class="sub">鍵を取って階段を降りよう。1手ごとに敵も動くターン制ローグライク。</div>
+    </header>
+
+    <section id="startScreen" class="panel">
+      <div class="hero" aria-hidden="true">🧙</div>
+      <p class="lead">8×8マスのダンジョンを、スワイプ・タップ・方向ボタンで1マスずつ進みます。敵にぶつかると攻撃。鍵🔑を取らないと階段🪜は使えません。ポーション🧪で回復、宝箱💰でスコア稼ぎ。どこまで深く潜れるか挑戦しよう。</p>
+      <div class="bestRow">
+        <div class="bestBox"><span>BEST FLOOR</span><strong id="bestFloor">-</strong></div>
+        <div class="bestBox"><span>BEST SCORE</span><strong id="bestScore">-</strong></div>
+      </div>
+      <button id="startBtn" class="primary" type="button">ダンジョンへ入る</button>
+      <a class="portalBackBtn" href="../../../index.html">← ポータルへ戻る</a>
+    </section>
+
+    <section id="gameScreen" class="panel hidden">
+      <div class="hud">
+        <div class="hudItem"><span>FLOOR</span><strong id="hudFloor">1</strong></div>
+        <div class="hudItem hpItem">
+          <span>HP <b id="hudHpText">10/10</b></span>
+          <div class="hpBar"><div id="hpFill"></div></div>
+        </div>
+        <div class="hudItem"><span>ATK</span><strong id="hudAtk">2</strong></div>
+        <div class="hudItem"><span>SCORE</span><strong id="hudScore">0</strong></div>
+        <div class="hudItem keyItem"><span>KEY</span><strong id="hudKey">—</strong></div>
+      </div>
+
+      <div id="board" class="board" role="grid" aria-label="ダンジョン"></div>
+      <div id="log" class="log" aria-live="polite">鍵を探そう。</div>
+
+      <div class="controls">
+        <div class="dpad" aria-label="方向ボタン">
+          <span></span>
+          <button type="button" data-dir="up" aria-label="上へ">▲</button>
+          <span></span>
+          <button type="button" data-dir="left" aria-label="左へ">◀</button>
+          <button type="button" data-dir="wait" aria-label="その場で待つ">・</button>
+          <button type="button" data-dir="right" aria-label="右へ">▶</button>
+          <span></span>
+          <button type="button" data-dir="down" aria-label="下へ">▼</button>
+          <span></span>
+        </div>
+        <div class="sideBtns">
+          <button id="restartBtn" type="button">最初から</button>
+          <a class="portalBackBtn" href="../../../index.html">← ポータルへ戻る</a>
+        </div>
+      </div>
+    </section>
+  </section>
+</main>
+
+<div id="overOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+  <div class="modal">
+    <div class="hero" aria-hidden="true">💀</div>
+    <h2 id="overTitle">力尽きた…</h2>
+    <p id="overText"></p>
+    <div class="bestRow">
+      <div class="bestBox"><span>到達FLOOR</span><strong id="overFloor">1</strong></div>
+      <div class="bestBox"><span>SCORE</span><strong id="overScore">0</strong></div>
+    </div>
+    <p id="overBest" class="overBest"></p>
+    <button id="retryBtn" class="primary" type="button">もう一度潜る</button>
+    <a class="portalBackBtn" href="../../../index.html">← ポータルへ戻る</a>
+  </div>
+</div>
+
+<script src="../../../shared/js/player-store.js"></script>
+<script src="./js/game.js"></script>
+<script src="../../../shared/js/portal-navigation.js" data-portal-root="../../../index.html"></script>
+</body>
+</html>

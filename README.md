@@ -21,6 +21,7 @@
 │  ├─ casino/
 │  ├─ board/
 │  ├─ action/
+│  ├─ adventure/
 │  └─ other/
 ├─ player/                     # PLAYER PROFILE
 ├─ tools/
@@ -100,7 +101,7 @@ games/{category}/{game-id}/
 - ゲームフォルダへのリンク
 - オフラインキャッシュ対象ファイル
 
-カテゴリの基本表示順は `CASINO → ボードゲーム → ACTION → RPG → OTHER` とします。現在ゲームが存在しないカテゴリはポータルに表示されません。
+カテゴリの基本表示順は `CASINO → ボードゲーム → ACTION → ADVENTURE → RPG → OTHER` とします。現在ゲームが存在しないカテゴリはポータルに表示されません。
 
 ## ローカル動作確認
 

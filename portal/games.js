@@ -224,6 +224,35 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     ]
   },
   {
+    "available": true,
+    "category": "adventure",
+    "categoryLabel": "ADVENTURE",
+    "description": "8×8マスのダンジョンを1ターンずつ進むローグライク。鍵を取って階段を降り、どこまで深く潜れるか。",
+    "entry": "./index.html",
+    "icon": "./games/adventure/pocket-dungeon/icon.svg",
+    "id": "pocket-dungeon",
+    "name": "一画面ダンジョン",
+    "schemaVersion": 1,
+    "searchTerms": [
+      "一画面ダンジョン",
+      "ダンジョン",
+      "ローグライク",
+      "roguelike",
+      "dungeon",
+      "adventure",
+      "アドベンチャー",
+      "RPG"
+    ],
+    "path": "./games/adventure/pocket-dungeon/",
+    "localEntry": "./games/adventure/pocket-dungeon/index.html",
+    "assets": [
+      "./games/adventure/pocket-dungeon/css/style.css",
+      "./games/adventure/pocket-dungeon/icon.svg",
+      "./games/adventure/pocket-dungeon/index.html",
+      "./games/adventure/pocket-dungeon/js/game.js"
+    ]
+  },
+  {
     "schemaVersion": 1,
     "id": "gomoku",
     "name": "五目並べ",
