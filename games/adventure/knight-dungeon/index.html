@@ -21,22 +21,28 @@
     </header>
 
     <section id="startScreen" class="panel">
-      <div class="hero" aria-hidden="true"><img id="heroImg" alt=""></div>
-      <p class="lead">ターン制ローグライク。8方向パッドで進み、敵にぶつかると攻撃。ポーション・巻物・杖は未識別、武器と盾は合成で鍛えられる。店・モンスターハウス・見えない罠に注意。倒れると持ち物とお金は全ロスト。倉庫に預けた物だけが残る。帰還の巻物で生きて戻れば持ち帰れる。</p>
-      <div class="bestRow">
-        <div class="bestBox"><span>BEST FLOOR</span><strong id="bestFloor">-</strong></div>
-        <div class="bestBox"><span>BEST SCORE</span><strong id="bestScore">-</strong></div>
+      <div class="startLeft">
+        <div class="hero" aria-hidden="true"><img id="heroImg" alt=""></div>
+        <p class="lead">ターン制ローグライク。8方向パッドで進み、敵にぶつかると攻撃。ポーション・巻物・杖は未識別、武器と盾は合成で鍛えられる。店・モンスターハウス・見えない罠に注意。倒れると持ち物とお金は全ロスト。倉庫に預けた物だけが残る。帰還の巻物で生きて戻れば持ち帰れる。</p>
+        <div class="bestRow">
+          <div class="bestBox"><span>BEST FLOOR</span><strong id="bestFloor">-</strong></div>
+          <div class="bestBox"><span>BEST SCORE</span><strong id="bestScore">-</strong></div>
+        </div>
       </div>
-      <div class="townBox">
-        <h3>🏰 持ち出し（タップで倉庫へ預ける）</h3>
-        <div id="carriedList"></div>
-        <h3 style="margin-top:10px">📦 倉庫（タップで持ち出す）</h3>
-        <div id="warehouseList"></div>
+      <div class="startRight">
+        <div class="townBox">
+          <h3>🏰 持ち出し（タップで倉庫へ預ける）</h3>
+          <div id="carriedList"></div>
+          <h3 style="margin-top:8px">📦 倉庫（タップで持ち出す）</h3>
+          <div id="warehouseList"></div>
+        </div>
+        <button id="continueBtn" class="primary hidden" type="button">続きから再開</button>
+        <button id="startBtn" class="primary" type="button">地下迷宮へ入る</button>
+        <div class="startSubRow">
+          <button id="restartBtn" class="subBtn" type="button">最初から（持ち物全ロスト）</button>
+          <a class="portalBackBtn" href="../../../index.html">← ポータルへ戻る</a>
+        </div>
       </div>
-      <button id="continueBtn" class="primary hidden" type="button">続きから再開</button>
-      <button id="startBtn" class="primary" type="button">地下迷宮へ入る</button>
-      <button id="restartBtn" class="primary restartBtn" type="button">最初から（持ち物全ロスト）</button>
-      <a class="portalBackBtn" href="../../../index.html">← ポータルへ戻る</a>
     </section>
 
     <section id="gameScreen" class="panel hidden">

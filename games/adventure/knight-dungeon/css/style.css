@@ -438,3 +438,17 @@ body.playing .board{width:min(100dvw,calc(100dvh*19/9));height:min(100dvh,calc(1
 #startScreen #restartBtn{grid-column:1;grid-row:5;background:var(--panel);color:var(--muted);
   border:1px solid var(--line);min-height:38px;font-size:13px}
 #startScreen .portalBackBtn{grid-column:2;grid-row:5;align-self:center}
+
+/* ---- スタート画面 再設計 ---- */
+#startScreen{display:flex;gap:22px;align-items:stretch}
+.startLeft{flex:1.15;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.startRight{flex:.85;display:flex;flex-direction:column;justify-content:center;gap:10px}
+#startScreen .hero{grid-column:auto;grid-row:auto}
+#startScreen .lead{grid-column:auto;grid-row:auto}
+#startScreen .bestRow{grid-column:auto;grid-row:auto;margin:2px 0 0}
+#startScreen .townBox{grid-column:auto;grid-row:auto;max-height:46dvh}
+#startScreen .primary{margin-top:0;min-height:48px}
+.startSubRow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.subBtn{background:none;border:1px solid var(--line);color:var(--muted);border-radius:10px;
+  padding:8px 14px;font-size:12.5px;font-weight:800}
+#startScreen .portalBackBtn{grid-column:auto;grid-row:auto;margin-top:0;font-size:13px}
