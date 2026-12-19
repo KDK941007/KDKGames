@@ -136,3 +136,33 @@ h1{margin:0;font-size:24px;letter-spacing:.04em}
 .choice span{color:var(--accent);font-weight:900;font-size:13px;white-space:nowrap}
 .choice:active{transform:scale(.98);background:#332d68}
 @media(max-width:380px){.hudItem{min-width:38px}}
+
+/* ---- v10 ---- */
+.difficultyRow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
+.diffBtn{min-height:42px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--muted);font-weight:900}
+.diffBtn.selected{background:var(--accent);color:#3a2a00;border-color:var(--accent)}
+.metaNote{text-align:center;color:var(--accent);font-size:12px;font-weight:800;min-height:18px;margin:4px 0 8px}
+#continueBtn{margin-bottom:10px;background:linear-gradient(180deg,#a5f3c0,#4ade80);box-shadow:0 6px 0 #15803d;color:#052e16}
+.infoLine{text-align:center;color:var(--muted);font-size:12px;font-weight:800;margin-top:8px;min-height:18px}
+.skillRow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.skillBtn{min-height:48px;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text);display:grid;place-items:center;padding:4px}
+.skillBtn b{font-size:13.5px}
+.skillBtn span{font-size:10.5px;color:var(--accent);font-weight:900;min-height:14px}
+.skillBtn:disabled{opacity:.42}
+.skillBtn.ready{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.cell.fog{filter:brightness(.45)}
+.cell.hazard-lava{background:#5b2118;color:#ffb199}
+.cell.hazard-ice{background:#1d3a5f;color:#bae6fd}
+.cell.hazard-thorn{background:#1e4028;color:#86efac}
+.board[data-theme="forest"] .cell{background:#1d3325}
+.board[data-theme="forest"] .cell.alt{background:#22402d}
+.board[data-theme="forest"] .cell.wall{background:linear-gradient(145deg,#2f6b3c,#1e4d2a)}
+.board[data-theme="ice"] .cell{background:#1b2f4d}
+.board[data-theme="ice"] .cell.alt{background:#213a5e}
+.board[data-theme="ice"] .cell.wall{background:linear-gradient(145deg,#7dd3fc,#0369a1)}
+.board[data-theme="lava"] .cell{background:#3a1d1d}
+.board[data-theme="lava"] .cell.alt{background:#472222}
+.board[data-theme="lava"] .cell.wall{background:linear-gradient(145deg,#991b1b,#571313)}
+.board[data-theme="abyss"] .cell{background:#12081f}
+.board[data-theme="abyss"] .cell.alt{background:#1a0d2e}
+.board[data-theme="abyss"] .cell.wall{background:linear-gradient(145deg,#6d28d9,#3b0764)}
