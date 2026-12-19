@@ -249,6 +249,7 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
       "./games/adventure/pocket-dungeon/css/style.css",
       "./games/adventure/pocket-dungeon/icon.svg",
       "./games/adventure/pocket-dungeon/index.html",
+      "./games/adventure/pocket-dungeon/js/assets.js",
       "./games/adventure/pocket-dungeon/js/game.js"
     ]
   },
