@@ -56,6 +56,17 @@
         <div id="light" class="light"></div>
         <div id="fx" class="fx"></div>
         <div id="floorBanner" class="floorBanner hidden"></div>
+        <div class="padOverlay" aria-label="8方向キー">
+          <button type="button" data-dir="upLeft" aria-label="左上">↖</button>
+          <button type="button" data-dir="up" aria-label="上">↑</button>
+          <button type="button" data-dir="upRight" aria-label="右上">↗</button>
+          <button type="button" data-dir="left" aria-label="左">←</button>
+          <button type="button" data-dir="wait" aria-label="待つ">・</button>
+          <button type="button" data-dir="right" aria-label="右">→</button>
+          <button type="button" data-dir="downLeft" aria-label="左下">↙</button>
+          <button type="button" data-dir="down" aria-label="下">↓</button>
+          <button type="button" data-dir="downRight" aria-label="右下">↘</button>
+        </div>
       </div>
       <div id="infoLine" class="infoLine"></div>
       <div id="log" class="log" aria-live="polite">鍵を探そう。</div>
@@ -66,7 +77,6 @@
       </div>
 
       <div class="controls tapControls">
-        <span class="tapHint">👆 行きたいマスをタップ／スワイプで移動</span>
         <button id="inventoryBtn" type="button">🎒持ち物</button>
         <button id="waitBtn" type="button">待つ</button>
         <button id="restartBtn" type="button">最初から</button>

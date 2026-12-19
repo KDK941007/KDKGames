@@ -508,11 +508,31 @@
   function lunge(id, dir) {
     const el = entityEls.get(id);
     if (!el) return;
-    el.style.setProperty('--lx', dir.x * 34 + '%');
-    el.style.setProperty('--ly', dir.y * 34 + '%');
+    el.style.setProperty('--lx', dir.x * 52 + '%');
+    el.style.setProperty('--ly', dir.y * 52 + '%');
     el.classList.remove('lunge');
     void el.offsetWidth;
     el.classList.add('lunge');
+  }
+  function slashFx(x, y, dir) {
+    const el = document.createElement('div');
+    el.className = 'slashFx';
+    const o = viewOrigin();
+    el.style.left = (x - o.x) / VIEW * 100 + '%';
+    el.style.top = (y - o.y) / VIEW * 100 + '%';
+    el.style.setProperty('--rot',
+      (Math.atan2(dir.y, dir.x) * 180 / Math.PI + 90) + 'deg');
+    fxEl.appendChild(el);
+    setTimeout(() => el.remove(), 260);
+  }
+  function knockback(id, dir) {
+    const el = entityEls.get(id);
+    if (!el) return;
+    el.style.setProperty('--kx', dir.x * 26 + '%');
+    el.style.setProperty('--ky', dir.y * 26 + '%');
+    el.classList.remove('knock');
+    void el.offsetWidth;
+    el.classList.add('knock');
   }
   function flashEntity(id) {
     const el = entityEls.get(id);
@@ -912,6 +932,8 @@
       if (Math.max(Math.abs(enemy.x - state.player.x), Math.abs(enemy.y - state.player.y)) === 1) {
         const dir = { x: state.player.x - enemy.x, y: state.player.y - enemy.y };
         lunge('e' + enemy.id, dir);
+        slashFx(state.player.x, state.player.y, dir);
+        knockback('player', dir);
         damagePlayer(enemy.atk, base.name);
         continue;
       }
@@ -961,6 +983,8 @@
       const enemy = enemyAt(nx, ny);
       if (enemy) {
         lunge('player', d);
+        slashFx(nx, ny, d);
+        knockback('e' + enemy.id, d);
         const crit = Math.random() < state.critRate;
         const dmg = state.atk * (crit ? 2 : 1);
         enemy.hp -= dmg; enemy.alert = true;
@@ -1369,6 +1393,13 @@
 
   /* --- 入力 --- */
   $('#waitBtn').addEventListener('click', () => takeTurn('wait'));
+  document.querySelectorAll('.padOverlay button').forEach(btn => {
+    btn.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      takeTurn(btn.dataset.dir);
+    });
+  });
   $('#inventoryBtn').addEventListener('click', openInventory);
   $('#inventoryCloseBtn').addEventListener('click', closeInventory);
 
@@ -1379,18 +1410,6 @@
     const y = o.y + Math.floor((event.clientY - rect.top) / rect.height * VIEW);
     return inBoard(x, y) ? { x, y } : null;
   }
-  boardEl.addEventListener('click', event => {
-    const cell = boardCellFromEvent(event);
-    if (!cell) return;
-    const dx = cell.x - state.player.x;
-    const dy = cell.y - state.player.y;
-    if (dx === 0 && dy === 0) return takeTurn('wait');
-    if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) {
-      return takeTurn(dirName(dx, dy));
-    }
-    autoMoveTo(cell.x, cell.y);
-  });
-
   let touchStart = null;
   boardEl.addEventListener('touchstart', event => {
     const t = event.changedTouches[0];
