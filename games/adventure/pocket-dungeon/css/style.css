@@ -166,3 +166,30 @@ h1{margin:0;font-size:24px;letter-spacing:.04em}
 .board[data-theme="abyss"] .cell{background:#12081f}
 .board[data-theme="abyss"] .cell.alt{background:#1a0d2e}
 .board[data-theme="abyss"] .cell.wall{background:linear-gradient(145deg,#6d28d9,#3b0764)}
+
+/* ---- v11: 1画面フィット・イラスト ---- */
+body{padding:max(6px,env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))}
+header{padding:10px 14px 2px}
+h1{font-size:21px}
+.sub{font-size:11.5px;margin-top:2px}
+.panel{padding:8px 12px 10px}
+.hud{margin-bottom:7px;gap:6px}
+.hudItem{padding:4px 7px;min-width:46px}
+.hudItem strong{font-size:15px}
+.board{width:min(100%,calc(100dvh - 412px));margin-inline:auto}
+.infoLine{margin-top:6px;min-height:16px;font-size:11.5px}
+.log{min-height:20px;margin-top:2px;font-size:13px}
+.skillRow{margin-top:4px;gap:6px}
+.skillBtn{min-height:42px}
+.controls{margin-top:6px}
+.dpad{grid-template-columns:repeat(3,47px);grid-template-rows:repeat(3,47px);gap:4px}
+.cell svg{width:80%;height:80%;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
+.cell{background-image:radial-gradient(circle at 30% 25%,rgba(255,255,255,.07),transparent 55%)}
+.cell.wall{background-image:linear-gradient(145deg,rgba(255,255,255,.16),transparent 45%),linear-gradient(145deg,#4a4390,#332d68)}
+.entity .sprite{width:98%;height:98%}
+.hero svg{width:92px;height:92px}
+@media(max-height:700px){
+  .sub{display:none}
+  .board{width:min(100%,calc(100dvh - 372px))}
+  .dpad{grid-template-columns:repeat(3,43px);grid-template-rows:repeat(3,43px)}
+}
