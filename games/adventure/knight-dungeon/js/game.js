@@ -27,7 +27,7 @@
     orc:      { name: 'オーク', hp: 22, atk: 6, def: 1, xp: 9,  minFloor: 8 },
     ghost:    { name: 'ゴースト', hp: 16, atk: 5, def: 0, xp: 10, minFloor: 10, ability: 'phase' },
     mage:     { name: '闇魔導士', hp: 18, atk: 5, def: 0, xp: 12, minFloor: 12, ability: 'warp' },
-    mimic:    { name: 'ミミック', hp: 26, atk: 7, def: 2, xp: 15, minFloor: 1 },
+    mimic:    { name: 'ミミック', hp: 16, atk: 7, def: 2, xp: 15, minFloor: 1 },
     golem:    { name: 'ゴーレム', hp: 40, atk: 8, def: 3, xp: 18, minFloor: 16, ability: 'slow' },
     dragon:   { name: 'ドラゴン', hp: 55, atk: 10, def: 2, xp: 30, minFloor: 22, ability: 'breath' },
   };
@@ -230,7 +230,7 @@ scrollUncurse: { name: '解呪の巻物', icon: 'scroll', note: '装備の呪い
 wandFire: { name: '炎の杖', icon: 'wand', note: '一番近い敵に12ダメージ', unidentified: true, wand: true},
 wandSleep: { name: '眠りの杖', icon: 'wand', note: '一番近い敵を眠らせる', unidentified: true, wand: true},
 wandWarp: { name: 'ワープの杖', icon: 'wand', note: '一番近い敵を飛ばす', unidentified: true, wand: true},
-arrows: { name: '矢の束', icon: 'sword', note: '一番近い敵に8ダメージ'},
+arrows: { name: '矢の束', icon: 'arrows', note: '一番近い敵に8ダメージ'},
 bagSave: { name: '保存の鞄', icon: 'bag', note: 'アイテムを4つまで入れられる', bag: true},
 bagFuse: { name: '合成の鞄', icon: 'bag', note: '同種装備2つを合成する', bag: true},
 bagEnhance: { name: '強化の鞄', icon: 'bag', note: '入れた装備の+値が1上がる（1回で壊れる）', bag: true},
@@ -488,10 +488,39 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     }
     return el;
   }
+  function drawMinimap() {
+    const cv = $('#minimap');
+    if (!cv || !state.explored || !cv.getContext) return;
+    const o = viewOrigin();
+    for (let y = o.y; y < o.y + VIEW_Y; y++) {
+      for (let x = o.x; x < o.x + VIEW_X; x++) {
+        if (inBoard(x, y)) state.explored.add(key(x, y));
+      }
+    }
+    const ctx = cv.getContext('2d');
+    const cw = cv.width / MAP_W, ch = cv.height / MAP_H;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = 'rgba(90,110,200,.55)';
+    state.explored.forEach(k => {
+      const [x, y] = k.split(',').map(Number);
+      if (!state.walls.has(k)) ctx.fillRect(x * cw, y * ch, cw, ch);
+    });
+    const dot = (x, y, color, s) => {
+      if (!state.explored.has(key(x, y))) return;
+      ctx.fillStyle = color;
+      ctx.fillRect(x * cw - s / 2 + cw / 2, y * ch - s / 2 + ch / 2, s, s);
+    };
+    state.floorItems.forEach(i => dot(i.x, i.y, '#67e8f9', 3));
+    if (state.stairs) dot(state.stairs.x, state.stairs.y, '#ffd166', 4);
+    if (state.chest) dot(state.chest.x, state.chest.y, '#f59e0b', 3);
+    state.enemies.forEach(e => { if (e.alert) dot(e.x, e.y, '#ff5d73', 3); });
+    dot(state.player.x, state.player.y, '#ffffff', 4);
+  }
   function render() {
     $('#hudFloor').textContent = state.floor;
     $('#hudHpText').textContent = state.hp + '/' + state.maxHp;
     $('#hpFill').style.width = Math.max(0, state.hp / state.maxHp * 100) + '%';
+    drawMinimap();
     $('#hudLevel').textContent = state.level;
     $('#hudAtk').textContent = playerAtk();
     $('#hudScore').textContent = state.score.toLocaleString();
@@ -685,6 +714,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     state.shopItems = gen.shopItems;
     state.chest = gen.chest;
     state.hiddenTraps = gen.hiddenTraps;
+    state.explored = new Set();
     clearEntities();
     render();
     if (gen.isMonsterHouse) log('モンスターハウスだ！ 囲まれる前に逃げるか戦うか…。');
@@ -854,9 +884,9 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
 
   function enemyTurn() {
     state.turnCount++;
-    if (state.turnCount % 4 === 0 && state.hunger > 0 &&
-        state.player.hp < state.player.maxHp) {
-      state.player.hp++;  // 自然回復: 4ターンでHP+1（空腹時はなし）
+    if (state.turnCount % 3 === 0 && state.hunger > 0 &&
+        state.hp < state.maxHp) {
+      state.hp++;  // 自然回復: 3ターンでHP+1（空腹時はなし）
     }
     if (state.turnCount % (equippedSeals().has('hunger') ? 16 : 8) === 0) {
       if (state.hunger > 0) {
@@ -970,8 +1000,15 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         log('壁に阻まれた。');
         return false;
       }
+      if (d.x && d.y &&
+          (state.walls.has(key(state.player.x + d.x, state.player.y)) ||
+           state.walls.has(key(state.player.x, state.player.y + d.y)))) {
+        log('壁の角に阻まれた。');
+        return false;
+      }
       const enemy = enemyAt(nx, ny);
       if (enemy) {
+        state.actedCombat = true;
         lunge('player', d);
         knightAttackAnim();
         if (d.x) state.facing = d.x;
@@ -1175,10 +1212,11 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       state.busy = false;
       return;
     }
+    state.actedCombat = false;
     const consumed = await playerStep(dirName);
     if (!state.playing) { state.busy = false; return; }
     if (consumed) {
-      await sleep(480);  // 自分の行動メッセージを読む一呼吸
+      await sleep(state.actedCombat ? 480 : 40);  // 攻撃時だけ一呼吸
       enemyTurn();
     }
     state.busy = false;
@@ -1535,6 +1573,45 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     soundOn = !soundOn;
     $('#soundBtn').textContent = soundOn ? '♪' : '✕';
   });
+  /* --- コントローラー設定 --- */
+  const padEl = $('.padOverlay');
+  let padSettings = { size: 54, opacity: 85, side: 'left' };
+  try {
+    padSettings = { ...padSettings,
+      ...JSON.parse(localStorage.getItem('kd_pad_settings') || '{}') };
+  } catch (e) { /* ignore */ }
+  function applyPadSettings() {
+    padEl.style.gridTemplateColumns = 'repeat(3,' + padSettings.size + 'px)';
+    padEl.style.gridTemplateRows = 'repeat(3,' + padSettings.size + 'px)';
+    padEl.style.opacity = padSettings.opacity / 100;
+    padEl.style.left = padSettings.side === 'left' ? '10px' : 'auto';
+    padEl.style.right = padSettings.side === 'right' ? '10px' : 'auto';
+    $('#padSize').value = padSettings.size;
+    $('#padOpacity').value = padSettings.opacity;
+    $('#padSideBtn').textContent =
+      padSettings.side === 'left' ? '左下' : '右下';
+    try {
+      localStorage.setItem('kd_pad_settings', JSON.stringify(padSettings));
+    } catch (e) { /* ignore */ }
+  }
+  $('#padSettingsBtn').addEventListener('click', () => {
+    $('#menuOverlay').classList.add('hidden');
+    $('#padOverlaySettings').classList.remove('hidden');
+  });
+  $('#padSettingsCloseBtn').addEventListener('click', () => {
+    $('#padOverlaySettings').classList.add('hidden');
+  });
+  $('#padSize').addEventListener('input', e => {
+    padSettings.size = Number(e.target.value); applyPadSettings();
+  });
+  $('#padOpacity').addEventListener('input', e => {
+    padSettings.opacity = Number(e.target.value); applyPadSettings();
+  });
+  $('#padSideBtn').addEventListener('click', () => {
+    padSettings.side = padSettings.side === 'left' ? 'right' : 'left';
+    applyPadSettings();
+  });
+  applyPadSettings();
   $('#heroImg').src = A.knightIdle;
   renderTown();
   refreshStartScreen();
