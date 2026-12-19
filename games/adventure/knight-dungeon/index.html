@@ -59,6 +59,7 @@
           </span>
         </div>
         <button id="menuBtn" class="menuBtn" type="button" aria-label="メニュー">☰</button>
+        <canvas id="minimap" class="minimap" width="152" height="88"></canvas>
         <div id="logOverlay" class="logOverlay"></div>
         <div class="padOverlay" aria-label="8方向キー">
           <button type="button" data-dir="upLeft" aria-label="左上">↖</button>
@@ -105,9 +106,26 @@
     <div class="choiceList">
       <button id="inventoryBtn" type="button" class="choice"><b>🎒 持ち物</b><span>アイテムを使う・装備する</span></button>
       <button id="soundMenuBtn" type="button" class="choice"><b>♪ 音楽オンオフ</b><span id="soundState">オン</span></button>
+      <button id="padSettingsBtn" type="button" class="choice"><b>🎮 コントローラー設定</b><span>サイズ・透明度・位置</span></button>
       <button id="backToStartBtn" type="button" class="choice"><b>🏰 スタート画面に戻る</b><span>中断セーブして戻る</span></button>
     </div>
     <button id="menuCloseBtn" class="primary" type="button">閉じる</button>
+  </div>
+</div>
+
+<div id="padOverlaySettings" class="overlay hidden" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h2>🎮 コントローラー設定</h2>
+    <label class="padSettingRow">サイズ
+      <input id="padSize" type="range" min="38" max="74" step="2" value="54">
+    </label>
+    <label class="padSettingRow">透明度
+      <input id="padOpacity" type="range" min="20" max="100" step="5" value="85">
+    </label>
+    <label class="padSettingRow">位置
+      <button id="padSideBtn" type="button" class="subBtn">左下</button>
+    </label>
+    <button id="padSettingsCloseBtn" class="primary" type="button">閉じる</button>
   </div>
 </div>
 
