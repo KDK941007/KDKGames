@@ -398,3 +398,31 @@ body:not(.playing) .card{padding:8px 14px}
 #menuOverlay .choiceList{gap:6px}
 #menuOverlay .primary{min-height:40px;margin-top:8px}
 #menuOverlay .portalBackBtn{margin-top:6px;font-size:13px}
+
+/* ---- 横画面モーダル総点検: 全画面をスクロールなしで収める ---- */
+.overlay{padding:10px}
+.modal{width:min(680px,94dvw);max-height:calc(100dvh - 20px);padding:10px 16px}
+#menuOverlay .menuLog{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#menuOverlay .choiceList,#eventOverlay .choiceList{grid-template-columns:repeat(3,1fr);gap:8px}
+#menuOverlay .choice,#eventOverlay .choice{display:grid;justify-items:center;align-content:center;
+  gap:2px;text-align:center;min-height:52px;padding:6px 8px}
+#menuOverlay .choice span,#eventOverlay .choice span{white-space:normal}
+#eventOverlay .hero,#overOverlay .hero{font-size:34px;line-height:1.1}
+#overOverlay .bestRow{margin:6px 0}
+#overOverlay .bestBox{padding:5px}
+#overOverlay .bestBox strong{font-size:17px}
+#overOverlay .primary{min-height:44px}
+#overOverlay .portalBackBtn{margin-top:6px}
+#inventoryOverlay .inventoryList{grid-template-columns:1fr 1fr;gap:6px;
+  max-height:calc(100dvh - 132px);margin:8px 0}
+#inventoryOverlay .invRow{min-height:46px;padding:4px 10px}
+#inventoryOverlay .invRow img{width:34px;height:34px}
+#inventoryOverlay .invEmoji{width:34px;font-size:24px}
+#inventoryOverlay .primary{min-height:44px}
+/* 倉庫が増えても開始ボタンが画面外へ押し出されないよう上限を下げる */
+#startScreen .townBox{max-height:calc(100dvh - 215px)}
+/* 100dvw指定だとbodyの左右padding分だけ横にはみ出す */
+body:not(.playing) .app{width:min(1180px,100%)}
+/* ログ表示が左下パッドに重ならないよう右へ寄せる */
+.logOverlay{left:56%;max-width:58%}
+#inventoryOverlay .invName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
