@@ -486,3 +486,7 @@ body.playing .board{width:min(100dvw,calc(100dvh*19/9));height:min(100dvh,calc(1
 .padEditShade{pointer-events:none;z-index:5}
 .padEditBar,.padOpacityFloat{z-index:60}
 .padOverlay.editing{z-index:50}
+
+/* ---- HUD配置: メニュー右下・マップ右上 ---- */
+.menuBtn{top:auto;bottom:10px;right:10px}
+.minimap{top:8px;right:10px}
