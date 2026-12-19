@@ -14,6 +14,7 @@
 │  ├─ games.json               # game.json から自動生成（Web / Service Worker用）
 │  └─ games.js                 # game.json から自動生成（file:// ローカル起動用）
 ├─ shared/
+│  ├─ css/no-double-tap-zoom.css # ダブルタップ拡大防止（全ページ共通）
 │  ├─ js/player-store.js       # 共通プレイヤープロフィール／戦績保存
 │  └─ js/portal-navigation.js  # 各ゲーム・PLAYER PROFILEからポータルへ戻る共通処理
 ├─ games/
@@ -50,8 +51,9 @@ games/{category}/{game-id}/
 
 1. `games/{category}/{game-id}/` を作成する。
 2. `index.html` / CSS / JavaScript / 必要なアセットを配置する。
-3. `game.json` を追加する。
-4. Gitへ反映する。
+3. `index.html` の viewport に `maximum-scale=1,user-scalable=no` を含め、最初のスタイルシートとして `../../../shared/css/no-double-tap-zoom.css` を読み込む（ゲーム中のダブルタップで画面が拡大しないようにするため。`tools/validate_structure.py` が自動チェックします）。
+4. `game.json` を追加する。
+5. Gitへ反映する。
 
 `game.json` の例:
 
@@ -127,6 +129,7 @@ PCやスマホでルートの `index.html` を直接開く `file://` 起動に�
 - ゲーム別プレイ回数・戦績レコードの保存
 - ポータル側のPLAYERサマリー表示で使用する保存処理
 - 各ゲーム・PLAYER PROFILEからポータルへ戻る処理
+- ダブルタップによる画面拡大の防止（`shared/css/no-double-tap-zoom.css` の `touch-action: manipulation`。スクロールとピンチ操作はそのまま使えます）
 
 ゲーム固有のルール、レイアウト、フォント、演出は無理に共通化しません。
 

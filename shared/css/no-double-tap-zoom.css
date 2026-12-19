@@ -1,0 +1,9 @@
+/* ダブルタップによる画面拡大を防止する共通スタイル。
+   全ページ（ポータル / PLAYER PROFILE / 各ゲーム）で最初に読み込む。
+   touch-action: manipulation はダブルタップ拡大だけを無効化し、
+   スクロール（pan）とピンチ操作はそのまま使える。
+   ゲーム固有の touch-action: none / pan-y は、各ページのCSS側で
+   後から上書きされるため影響しない。 */
+* {
+  touch-action: manipulation;
+}
