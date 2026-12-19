@@ -365,3 +365,9 @@ body:not(.playing) .card{padding:10px 16px}
 #startScreen #startBtn{grid-column:2;grid-row:4}
 #startScreen .portalBackBtn{grid-column:1/span 2;grid-row:5;margin-top:6px}
 #startScreen .primary{margin-top:8px;min-height:46px}
+
+/* ---- 盤面を必ず画面内に収める ---- */
+body.playing{height:100dvh;overflow:hidden}
+body.playing .board{position:fixed;inset:0;margin:auto;
+  width:min(100dvw,calc(100dvh*15/9));height:min(100dvh,calc(100dvw*9/15));
+  aspect-ratio:auto}
