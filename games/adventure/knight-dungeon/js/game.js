@@ -291,7 +291,7 @@ return item.name + (item.plus? '+' + item.plus: '') + seals +
 
 /* --- 状態 --- */
 const state = {
-playing: false, busy: false, floor: 1, walls: new Set(),
+playing: false, busy: false, padEditing: false, floor: 1, walls: new Set(),
 player: { x: 1, y: 1}, stairs: null, gem: null, enemies: [],
 floorItems: [], shopItems: [], chest: null, hiddenTraps: [],
 hp: 15, maxHp: 15, baseAtk: 3, level: 1, xp: 0,
@@ -907,7 +907,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     return false;
   }
 
-  function enemyTurn() {
+  async function enemyTurn() {
     state.turnCount++;
     if (state.turnCount % 3 === 0 && state.hunger > 0 &&
         state.hp < state.maxHp) {
@@ -973,7 +973,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         if (base.ability === 'breath' && dist >= 2 && dist <= 3 &&
           enemy.turnCount % 3 === 0) {
           log('ドラゴンの炎ブレス！');
-          projectile(enemy.x, enemy.y, state.player.x, state.player.y, 'fireball');
+          await projectile(enemy.x, enemy.y, state.player.x, state.player.y, 'fireball');
           damagePlayer(enemy.atk + 2, '炎ブレス');
           if (checkDeath()) return;
           break;
@@ -1230,14 +1230,14 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     return true;
   }
   async function takeTurn(dirName) {
-    if (!state.playing || state.busy) return;
+    if (!state.playing || state.busy || state.padEditing) return;
     state.busy = true;
     if (state.sleepTurns > 0) {
       state.sleepTurns--;
       log('眠っている…（残り' + state.sleepTurns + 'ターン）');
       render();
       await sleep(220);
-      enemyTurn();
+      await enemyTurn();
       state.busy = false;
       return;
     }
@@ -1246,7 +1246,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     if (!state.playing) { state.busy = false; return; }
     if (consumed) {
       await sleep(state.actedCombat ? 480 : 40);  // 攻撃時だけ一呼吸
-      enemyTurn();
+      await enemyTurn();
     }
     state.busy = false;
   }
@@ -1327,7 +1327,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     state.busy = true;
     render();
     await sleep(480);
-    enemyTurn();
+    await enemyTurn();
     state.busy = false;
   }
   function putIntoBag(index) {
@@ -1499,7 +1499,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           }
           render();
           await sleep(160);
-          enemyTurn();
+          await enemyTurn();
           state.busy = false;
           return;
         }
@@ -1513,7 +1513,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     state.inventory.splice(index, 1);
     render();
     await sleep(160);
-    enemyTurn();
+    await enemyTurn();
     state.busy = false;
   }
 
@@ -1555,6 +1555,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     if (dir) { event.preventDefault(); takeTurn(dir); }
   });
   $('#menuBtn').addEventListener('click', () => {
+    if (state.padEditing) return;
     $('#menuOverlay').classList.remove('hidden');
   });
   $('#menuCloseBtn').addEventListener('click', () => {
@@ -1639,6 +1640,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   let padEditing = false;
   function setPadEditing(on) {
     padEditing = on;
+    state.padEditing = on;
     $('#padEditShade').classList.toggle('hidden', !on);
     $('#padEditBar').classList.toggle('hidden', !on);
     $('#padOpacityFloat').classList.toggle('hidden', !on);
