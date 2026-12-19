@@ -1,7 +1,7 @@
 'use strict';
 /* 騎士と地下迷宮: 不思議のダンジョン系ローグライク */
 (function () {
-  const MAP_W = 34, MAP_H = 22, VIEW_X = 15, VIEW_Y = 9, MAX_FLOOR = 30;
+  const MAP_W = 38, MAP_H = 22, VIEW_X = 19, VIEW_Y = 9, MAX_FLOOR = 30;
   const DIRS = {
     up: { x: 0, y: -1 }, down: { x: 0, y: 1 },
     left: { x: -1, y: 0 }, right: { x: 1, y: 0 },
@@ -551,6 +551,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
 
   /* --- 演出 --- */
   function dmgNumber(x, y, text, cls) {
+    return;  // ダメージ数字は表示しない
     const el = document.createElement('div');
     el.className = 'dmgNumber ' + (cls || '');
     el.textContent = text;
@@ -853,6 +854,10 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
 
   function enemyTurn() {
     state.turnCount++;
+    if (state.turnCount % 4 === 0 && state.hunger > 0 &&
+        state.player.hp < state.player.maxHp) {
+      state.player.hp++;  // 自然回復: 4ターンでHP+1（空腹時はなし）
+    }
     if (state.turnCount % (equippedSeals().has('hunger') ? 16 : 8) === 0) {
       if (state.hunger > 0) {
         state.hunger--;
@@ -984,7 +989,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           await sleep(120);
           killEnemy(enemy);
         } else {
-          if (enemy.kind === 'slime' && !enemy.splitDone && Math.random() < 0.4) {
+          if (enemy.kind === 'slime' && !enemy.splitDone && Math.random() < 0.18) {
             enemy.splitDone = true;
             const cell = DIR_LIST
               .map(dd => ({ x: enemy.x + dd.x, y: enemy.y + dd.y }))
@@ -993,6 +998,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
             if (cell) {
               const child = makeEnemy('slime', cell.x, cell.y, state.floor);
               child.alert = true;
+              child.splitDone = true;  // 分裂した子はさらに分裂しない
               state.enemies.push(child);
               log('スライムが分裂した！');
             }
@@ -1172,7 +1178,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     const consumed = await playerStep(dirName);
     if (!state.playing) { state.busy = false; return; }
     if (consumed) {
-      await sleep(120);
+      await sleep(480);  // 自分の行動メッセージを読む一呼吸
       enemyTurn();
     }
     state.busy = false;
@@ -1253,7 +1259,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   async function consumeTurnAfterItem() {
     state.busy = true;
     render();
-    await sleep(160);
+    await sleep(480);
     enemyTurn();
     state.busy = false;
   }
@@ -1497,6 +1503,16 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   $('#retryBtn').addEventListener('click', () => {
     $('#overOverlay').classList.add('hidden');
     startGame(null);
+  });
+  $('#backToStartBtn').addEventListener('click', () => {
+    saveRun();
+    $('#menuOverlay').classList.add('hidden');
+    $('#gameScreen').classList.add('hidden');
+    $('#startScreen').classList.remove('hidden');
+    document.body.classList.remove('playing');
+    state.playing = false;
+    renderTown();
+    refreshStartScreen();
   });
   $('#restartBtn').addEventListener('click', async () => {
     if (state.busy) return;
