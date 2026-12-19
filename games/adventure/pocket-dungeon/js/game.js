@@ -2,7 +2,9 @@
   'use strict';
 
   /* ---------- コアロジック（DOMなしでも検証できる形） ---------- */
-  const SIZE = 8;
+  const MAP_W = 26;
+  const MAP_H = 19;
+  const VIEW = 9;
   const ENEMY_TYPES = {
     slime:  { name: 'スライム', hp: 3,  atk: 1, score: 30,  xp: 1 },
     goblin: { name: 'ゴブリン', hp: 5,  atk: 2, score: 60,  xp: 2 },
@@ -17,12 +19,23 @@
     down:  { x: 0, y: 1 },
     left:  { x: -1, y: 0 },
     right: { x: 1, y: 0 },
+    upLeft:    { x: -1, y: -1 },
+    upRight:   { x: 1, y: -1 },
+    downLeft:  { x: -1, y: 1 },
+    downRight: { x: 1, y: 1 },
     wait:  { x: 0, y: 0 },
   };
-  const DIR_LIST = [DIRS.up, DIRS.down, DIRS.left, DIRS.right];
+  const DIR_LIST = [DIRS.up, DIRS.down, DIRS.left, DIRS.right,
+    DIRS.upLeft, DIRS.upRight, DIRS.downLeft, DIRS.downRight];
+  function dirName(dx, dy) {
+    for (const [name, d] of Object.entries(DIRS)) {
+      if (d.x === dx && d.y === dy) return name;
+    }
+    return 'wait';
+  }
 
   function key(x, y) { return x + ',' + y; }
-  function inBoard(x, y) { return x >= 0 && y >= 0 && x < SIZE && y < SIZE; }
+  function inBoard(x, y) { return x >= 0 && y >= 0 && x < MAP_W && y < MAP_H; }
   function manhattan(a, b) { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); }
 
   // BFS経路探索。blocked は通行不可セルの Set（"x,y"）。戻り値は次の一歩 or null。
@@ -88,50 +101,90 @@
     };
   }
 
-  // 1フロア生成。鍵・階段・アイテムへ必ず到達できる配置だけを返す。
+  // 1フロア生成。部屋＋通路の広いマップ。鍵・階段・アイテムへ必ず到達できる。
   // 5の倍数階はボス階：鍵はボスが持ち、倒すと落とす。
   function generateFloor(floor, rand = Math.random) {
     const bossFloor = floor % 5 === 0;
     for (let attempt = 0; attempt < 300; attempt++) {
-      const cells = [];
-      for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) cells.push({ x, y });
-      const shuffled = cells
+      const floors = new Set();
+      const rooms = [];
+      const roomTarget = 6 + Math.floor(rand() * 3);
+      for (let i = 0; i < roomTarget * 12 && rooms.length < roomTarget; i++) {
+        const w = 4 + Math.floor(rand() * 4);
+        const h = 3 + Math.floor(rand() * 3);
+        const x = 1 + Math.floor(rand() * (MAP_W - w - 2));
+        const y = 1 + Math.floor(rand() * (MAP_H - h - 2));
+        if (rooms.some(r => x < r.x + r.w + 1 && x + w + 1 > r.x &&
+                            y < r.y + r.h + 1 && y + h + 1 > r.y)) continue;
+        rooms.push({ x, y, w, h, cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2) });
+      }
+      if (rooms.length < 4) continue;
+      for (const r of rooms) {
+        for (let y = r.y; y < r.y + r.h; y++) {
+          for (let x = r.x; x < r.x + r.w; x++) floors.add(key(x, y));
+        }
+      }
+      const carve = (x1, y1, x2, y2) => {
+        let x = x1, y = y1;
+        while (x !== x2) { floors.add(key(x, y)); x += Math.sign(x2 - x); }
+        while (y !== y2) { floors.add(key(x, y)); y += Math.sign(y2 - y); }
+        floors.add(key(x, y));
+      };
+      for (let i = 1; i < rooms.length; i++) {
+        carve(rooms[i - 1].cx, rooms[i - 1].cy, rooms[i].cx, rooms[i].cy);
+      }
+      carve(rooms[rooms.length - 1].cx, rooms[rooms.length - 1].cy, rooms[0].cx, rooms[0].cy);
+
+      const walls = new Set();
+      for (let y = 0; y < MAP_H; y++) {
+        for (let x = 0; x < MAP_W; x++) {
+          if (!floors.has(key(x, y))) walls.add(key(x, y));
+        }
+      }
+      const floorCells = [...floors].map(k => {
+        const [x, y] = k.split(',').map(Number);
+        return { x, y };
+      });
+      const shuffled = floorCells
         .map(c => [rand(), c]).sort((a, b) => a[0] - b[0]).map(pair => pair[1]);
 
       const playerStart = shuffled.pop();
-      const far = shuffled.filter(c => manhattan(c, playerStart) >= 5);
+      const far = shuffled.filter(c => manhattan(c, playerStart) >= 12);
       if (far.length < 2) continue;
       const stairs = far[0];
       const keyCell = bossFloor ? null : far[1];
       const rest = shuffled.filter(c => c !== stairs && c !== keyCell);
+      if (![stairs, keyCell].filter(Boolean)
+        .every(t2 => reachable(walls, playerStart, t2))) continue;
 
-      const wallCount = Math.min(8 + floor, 14);
-      const walls = new Set(rest.slice(0, wallCount).map(c => key(c.x, c.y)));
-      const free = rest.slice(wallCount);
-
-      const targets = [stairs, keyCell].filter(Boolean);
-      if (!targets.every(t => reachable(walls, playerStart, t))) continue;
-
-      const enemyCount = bossFloor ? 3 : Math.min(1 + floor, 7);
-      const enemyCells = free.filter(c => manhattan(c, playerStart) >= 3).slice(0, enemyCount);
+      const enemyCount = bossFloor ? 6 : Math.min(4 + floor, 11);
+      const enemyCells = rest.filter(c => manhattan(c, playerStart) >= 6)
+        .slice(0, enemyCount);
       if (enemyCells.length < enemyCount) continue;
       const used = new Set(enemyCells.map(c => key(c.x, c.y)));
-      const itemCells = free.filter(c => !used.has(key(c.x, c.y)));
+      const itemCells = rest.filter(c => !used.has(key(c.x, c.y)));
 
       const potionCount = floor % 3 === 0 ? 2 : 1;
       const potions = itemCells.slice(0, potionCount);
       const chest = itemCells[potionCount] || null;
-      const trapCount = floor >= 2 ? Math.min(1 + Math.floor(floor / 3), 3) : 0;
+      const trapCount = floor >= 2 ? Math.min(2 + Math.floor(floor / 2), 6) : 0;
       const traps = itemCells.slice(potionCount + 1, potionCount + 1 + trapCount);
       const theme = themeForFloor(floor);
-      const hazardCount = theme.hazard ? 3 : 0;
+      const hazardCount = theme.hazard ? 5 : 0;
       const hazards = itemCells
         .slice(potionCount + 1 + trapCount, potionCount + 1 + trapCount + hazardCount)
         .map(c => ({ x: c.x, y: c.y, kind: theme.hazard }));
       const eventStart = potionCount + 1 + trapCount + hazardCount;
       const shrine = floor % 4 === 3 ? (itemCells[eventStart] || null) : null;
       const shop = floor % 4 === 2 ? (itemCells[eventStart] || null) : null;
-      if (![...potions, chest].filter(Boolean).every(t => reachable(walls, playerStart, t))) continue;
+      const floorItems = [];
+      const itemKinds = ['herb', 'onigiri', 'scrollWarp', 'herb', 'scrollConfuse',
+        'onigiri', 'scrollBlast', 'arrows'];
+      const itemCount = 4 + Math.floor(rand() * 3);
+      for (let i = 0; i < itemCount; i++) {
+        const cell = itemCells[eventStart + 1 + i];
+        if (cell) floorItems.push({ x: cell.x, y: cell.y, kind: itemKinds[Math.floor(rand() * itemKinds.length)] });
+      }
 
       const enemies = enemyCells.map((c, i) => {
         if (bossFloor && i === 0) return makeEnemy('boss', c.x, c.y, floor);
@@ -139,15 +192,15 @@
       });
 
       return {
-        floor, bossFloor, theme, walls, playerStart, stairs, keyCell,
-        potions, chest, traps, hazards, shrine, shop, enemies,
+        floor, bossFloor, theme, walls, rooms, playerStart, stairs, keyCell,
+        potions, chest, traps, hazards, shrine, shop, floorItems, enemies,
       };
     }
     throw new Error('floor generation failed');
   }
 
   globalThis.PocketDungeonCore = {
-    SIZE, ENEMY_TYPES, DIRS, THEMES, themeForFloor, generateFloor, reachable, nextStep,
+    MAP_W, MAP_H, VIEW, ENEMY_TYPES, DIRS, THEMES, themeForFloor, generateFloor, reachable, nextStep,
   };
 
   /* ---------- ここからDOM側 ---------- */
@@ -185,6 +238,10 @@
     lava: '<img src="' + window.PD_ASSETS.lava + '" alt="" draggable="false">',
     ice: '<img src="' + window.PD_ASSETS.ice + '" alt="" draggable="false">',
     thorn: '<img src="' + window.PD_ASSETS.thorn + '" alt="" draggable="false">',
+    onigiri: '<img src="' + window.PD_ASSETS.onigiri + '" alt="" draggable="false">',
+    herb: '<img src="' + window.PD_ASSETS.herb + '" alt="" draggable="false">',
+    scroll: '<img src="' + window.PD_ASSETS.scroll + '" alt="" draggable="false">',
+    arrows: '<img src="' + window.PD_ASSETS.arrows + '" alt="" draggable="false">',
   };
 
   const state = {
@@ -197,6 +254,7 @@
     gold: 0, def: 0, poison: 0, difficulty: 'normal',
     equipment: { weapon: null, armor: null, ring: null },
     skills: { dash: 0, bomb: 0, heal: 0 },
+    hunger: 100, turnCount: 0, inventory: [], floorItems: [],
   };
   const entityEls = new Map();
 
@@ -278,12 +336,24 @@
   /* --- 描画 --- */
   function enemyAt(x, y) { return state.enemies.find(e => e.x === x && e.y === y); }
   function log(message) { logEl.textContent = message; }
-  function cellTransform(x, y) { return 'translate(' + x * 100 + '%,' + y * 100 + '%)'; }
+  function viewOrigin() {
+    return {
+      x: Math.max(0, Math.min(state.player.x - Math.floor(VIEW / 2), MAP_W - VIEW)),
+      y: Math.max(0, Math.min(state.player.y - Math.floor(VIEW / 2), MAP_H - VIEW)),
+    };
+  }
+  function cellTransform(x, y) {
+    const o = viewOrigin();
+    return 'translate(' + (x - o.x) * 100 + '%,' + (y - o.y) * 100 + '%)';
+  }
 
   function renderCells() {
     let html = '';
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 0; x < SIZE; x++) {
+    const origin = viewOrigin();
+    for (let vy = 0; vy < VIEW; vy++) {
+      for (let vx = 0; vx < VIEW; vx++) {
+        const x = origin.x + vx;
+        const y = origin.y + vy;
         const classes = ['cell'];
         if ((x + y) % 2) classes.push('alt');
         let glyph = '';
@@ -305,6 +375,9 @@
           glyph = ITEM_SVGS.shrine;
         } else if (state.shop && state.shop.x === x && state.shop.y === y) {
           glyph = ITEM_SVGS.shop;
+        } else if (state.floorItems.some(i => i.x === x && i.y === y)) {
+          const item = state.floorItems.find(i => i.x === x && i.y === y);
+          glyph = ITEM_SVGS[item.kind.startsWith('scroll') ? 'scroll' : item.kind];
         } else {
           const hazard = state.hazards.find(h => h.x === x && h.y === y);
           if (hazard) {
@@ -312,7 +385,7 @@
             glyph = ITEM_SVGS[hazard.kind];
           }
         }
-        if (Math.hypot(x - state.player.x, y - state.player.y) > 3.6) classes.push('fog');
+        if (Math.hypot(x - state.player.x, y - state.player.y) > 4.6) classes.push('fog');
         html += '<div class="' + classes.join(' ') + '">' + glyph + '</div>';
       }
     }
@@ -333,6 +406,9 @@
       requestAnimationFrame(() => { el.style.transition = ''; });
     }
     el.style.transform = cellTransform(x, y);
+    const o = viewOrigin();
+    el.style.display =
+      (x >= o.x && x < o.x + VIEW && y >= o.y && y < o.y + VIEW) ? '' : 'none';
     if (hpRatio !== undefined) {
       const bar = el.querySelector('.hpBarMini i');
       if (bar) bar.style.width = Math.max(0, hpRatio * 100) + '%';
@@ -351,7 +427,7 @@
     boardEl.dataset.theme = themeForFloor(state.floor).id;
     const eq = state.equipment;
     $('#infoLine').textContent =
-      '🪙' + state.gold + '　🛡DEF ' + state.def +
+      '🍙' + state.hunger + '　🎒' + state.inventory.length + '/12　🪙' + state.gold + '　🛡DEF ' + state.def +
       '　🎯会心 ' + Math.round(state.critRate * 100) + '%' +
       '　EXP ' + state.xp + '/' + (4 + (state.level - 1) * 4) +
       (state.poison > 0 ? '　☠毒 ' + state.poison : '') +
@@ -362,8 +438,9 @@
       btn.classList.toggle('ready', cd === 0 && state.playing);
       btn.querySelector('span').textContent = cd > 0 ? 'あと' + cd + 'ターン' : '使用可能';
     });
-    lightEl.style.setProperty('--px', (state.player.x + 0.5) / SIZE * 100 + '%');
-    lightEl.style.setProperty('--py', (state.player.y + 0.5) / SIZE * 100 + '%');
+    const lo = viewOrigin();
+    lightEl.style.setProperty('--px', (state.player.x - lo.x + 0.5) / VIEW * 100 + '%');
+    lightEl.style.setProperty('--py', (state.player.y - lo.y + 0.5) / VIEW * 100 + '%');
 
     renderCells();
     upsertEntity('player', 'player', SPRITES.player, state.player.x, state.player.y);
@@ -393,8 +470,9 @@
     const el = document.createElement('div');
     el.className = 'dmgNum ' + className;
     el.textContent = text;
-    el.style.left = x / SIZE * 100 + '%';
-    el.style.top = y / SIZE * 100 + '%';
+    const o = viewOrigin();
+    el.style.left = (x - o.x) / VIEW * 100 + '%';
+    el.style.top = (y - o.y) / VIEW * 100 + '%';
     fxEl.appendChild(el);
     setTimeout(() => el.remove(), 780);
   }
@@ -403,8 +481,9 @@
       const el = document.createElement('div');
       el.className = 'particle';
       el.style.background = color;
-      el.style.left = (x + 0.5) / SIZE * 100 + '%';
-      el.style.top = (y + 0.5) / SIZE * 100 + '%';
+      const o = viewOrigin();
+      el.style.left = (x - o.x + 0.5) / VIEW * 100 + '%';
+      el.style.top = (y - o.y + 0.5) / VIEW * 100 + '%';
       const angle = Math.random() * Math.PI * 2;
       const dist = 22 + Math.random() * 30;
       el.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
@@ -416,10 +495,11 @@
   function arrowFx(from, to) {
     const el = document.createElement('div');
     el.className = 'arrowFx';
-    const dx = (to.x - from.x) / SIZE * 100;
-    const dy = (to.y - from.y) / SIZE * 100;
-    el.style.left = (from.x + 0.5) / SIZE * 100 + '%';
-    el.style.top = (from.y + 0.5) / SIZE * 100 + '%';
+    const dx = (to.x - from.x) / VIEW * 100;
+    const dy = (to.y - from.y) / VIEW * 100;
+    const o = viewOrigin();
+    el.style.left = (from.x - o.x + 0.5) / VIEW * 100 + '%';
+    el.style.top = (from.y - o.y + 0.5) / VIEW * 100 + '%';
     el.style.width = Math.hypot(dx, dy) + '%';
     el.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
     fxEl.appendChild(el);
@@ -466,6 +546,7 @@
     state.chest = gen.chest;
     state.traps = gen.traps;
     state.hazards = gen.hazards;
+    state.floorItems = gen.floorItems;
     state.shrine = gen.shrine;
     state.shop = gen.shop;
     state.enemies = gen.enemies;
@@ -494,6 +575,9 @@
     state.poison = 0;
     state.equipment = { weapon: null, armor: null, ring: null };
     state.skills = { dash: 0, bomb: 0, heal: 0 };
+    state.hunger = 100;
+    state.turnCount = 0;
+    state.inventory = ['herb', 'onigiri'];
     state.recorded = false;
     state.pendingLevelUps = 0;
     let startAt = 1;
@@ -505,6 +589,8 @@
         gold: resumeSave.gold || 0, kills: resumeSave.kills,
         difficulty: resumeSave.difficulty || 'normal',
         equipment: resumeSave.equipment || state.equipment,
+        hunger: resumeSave.hunger ?? 100,
+        inventory: resumeSave.inventory || state.inventory,
       });
       startAt = resumeSave.floor;
     }
@@ -663,6 +749,7 @@
         def: state.def, level: state.level, xp: state.xp, critRate: state.critRate,
         score: state.score, gold: state.gold, kills: state.kills,
         difficulty: state.difficulty, equipment: state.equipment,
+        hunger: state.hunger, inventory: state.inventory,
       }));
     } catch (_) { /* 保存できなくても続行 */ }
   }
@@ -760,8 +847,8 @@
   function archerCanShoot(enemy) {
     const dx = state.player.x - enemy.x;
     const dy = state.player.y - enemy.y;
-    if (dx !== 0 && dy !== 0) return false;
-    const dist = Math.abs(dx) + Math.abs(dy);
+    if (dx !== 0 && dy !== 0 && Math.abs(dx) !== Math.abs(dy)) return false;
+    const dist = Math.max(Math.abs(dx), Math.abs(dy));
     if (dist < 2 || dist > 3) return false;
     const stepX = Math.sign(dx), stepY = Math.sign(dy);
     for (let i = 1; i < dist; i++) {
@@ -771,6 +858,19 @@
   }
 
   function enemyTurn() {
+    state.turnCount++;
+    if (state.turnCount % 6 === 0) {
+      if (state.hunger > 0) {
+        state.hunger--;
+        if (state.hunger === 20) log('お腹が空いてきた…。');
+        if (state.hunger === 0) log('空腹で力が入らない！');
+      } else {
+        state.hp -= 1;
+        log('空腹で1ダメージ。');
+        dmgNumber(state.player.x, state.player.y, '🍙-1', 'hurt');
+        if (state.hp <= 0) { state.hp = 0; render(); gameOver(); return; }
+      }
+    }
     for (const name of Object.keys(state.skills)) {
       if (state.skills[name] > 0) state.skills[name]--;
     }
@@ -784,8 +884,24 @@
     }
     for (const enemy of [...state.enemies]) {
       if (state.hp <= 0) break;
+      const dist = Math.max(Math.abs(enemy.x - state.player.x),
+        Math.abs(enemy.y - state.player.y));
+      if (dist > 8 && !enemy.alert) continue;
       enemy.turnCount++;
       const base = ENEMY_TYPES[enemy.kind];
+      if (enemy.confused > 0) {
+        enemy.confused--;
+        const options = DIR_LIST
+          .map(d => ({ x: enemy.x + d.x, y: enemy.y + d.y }))
+          .filter(c => inBoard(c.x, c.y) && !state.walls.has(key(c.x, c.y))
+            && !enemyAt(c.x, c.y)
+            && !(c.x === state.player.x && c.y === state.player.y));
+        if (options.length) {
+          const c = options[Math.floor(Math.random() * options.length)];
+          enemy.x = c.x; enemy.y = c.y;
+        }
+        continue;
+      }
 
       if (enemy.kind === 'archer' && archerCanShoot(enemy)) {
         arrowFx(enemy, state.player);
@@ -793,7 +909,7 @@
         damagePlayer(enemy.atk, base.name + 'の矢');
         continue;
       }
-      if (manhattan(enemy, state.player) === 1) {
+      if (Math.max(Math.abs(enemy.x - state.player.x), Math.abs(enemy.y - state.player.y)) === 1) {
         const dir = { x: state.player.x - enemy.x, y: state.player.y - enemy.y };
         lunge('e' + enemy.id, dir);
         damagePlayer(enemy.atk, base.name);
@@ -847,7 +963,7 @@
         lunge('player', d);
         const crit = Math.random() < state.critRate;
         const dmg = state.atk * (crit ? 2 : 1);
-        enemy.hp -= dmg;
+        enemy.hp -= dmg; enemy.alert = true;
         dmgNumber(nx, ny, crit ? dmg + '!' : String(dmg), crit ? 'crit' : '');
         flashEntity('e' + enemy.id);
         if (crit) sfx.crit(); else sfx.slash();
@@ -918,6 +1034,18 @@
             gameOver();
             return true;
           }
+        } else if (state.floorItems.some(i => i.x === nx && i.y === ny)) {
+          const idx = state.floorItems.findIndex(i => i.x === nx && i.y === ny);
+          const item = state.floorItems[idx];
+          if (state.inventory.length >= 12) {
+            log('持ち物がいっぱいで拾えない。');
+          } else {
+            state.floorItems.splice(idx, 1);
+            state.inventory.push(item.kind);
+            log(ITEM_DEFS[item.kind].name + 'を拾った。');
+            sfx.pickup();
+          }
+          render();
         } else if (state.hazards.some(h => h.x === nx && h.y === ny)) {
           const hazard = state.hazards.find(h => h.x === nx && h.y === ny);
           if (hazard.kind === 'lava') {
@@ -1055,6 +1183,113 @@
     else if (!state.playing) state.busy = false;
   }
 
+  /* --- 所持品 (シレン化フェーズ1) --- */
+  const ITEM_DEFS = {
+    herb: { name: '薬草', icon: 'herb', note: 'HPを15回復' },
+    onigiri: { name: 'おにぎり', icon: 'onigiri', note: '満腹度+50' },
+    scrollWarp: { name: 'ワープの巻物', icon: 'scroll', note: 'フロアのどこかへ飛ぶ' },
+    scrollConfuse: { name: '混乱の巻物', icon: 'scroll', note: '周囲の敵を混乱させる' },
+    scrollBlast: { name: '爆発の巻物', icon: 'scroll', note: '周囲の敵に10ダメージ' },
+    arrows: { name: '矢の束', icon: 'arrows', note: '一番近い敵に6ダメージ' },
+  };
+  function openInventory() {
+    if (!state.playing || state.busy) return;
+    const box = $('#inventoryList');
+    box.innerHTML = '';
+    if (!state.inventory.length) {
+      box.innerHTML = '<p class="invEmpty">何も持っていない。</p>';
+    }
+    state.inventory.forEach((kind, index) => {
+      const def = ITEM_DEFS[kind];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'invItem';
+      btn.innerHTML = ITEM_SVGS[def.icon] +
+        '<span class="invName"></span><span class="invNote"></span>';
+      btn.querySelector('.invName').textContent = def.name;
+      btn.querySelector('.invNote').textContent = def.note;
+      btn.addEventListener('click', () => useItem(index));
+      box.appendChild(btn);
+    });
+    $('#inventoryOverlay').classList.remove('hidden');
+  }
+  function closeInventory() {
+    $('#inventoryOverlay').classList.add('hidden');
+  }
+  async function useItem(index) {
+    const kind = state.inventory[index];
+    if (!kind || state.busy) return;
+    closeInventory();
+    state.busy = true;
+    let used = true;
+    if (kind === 'herb') {
+      const healed = Math.min(15, state.maxHp - state.hp);
+      state.hp += healed;
+      dmgNumber(state.player.x, state.player.y, '+' + healed, 'heal');
+      log('薬草を使った。HPが' + healed + '回復。');
+      sfx.pickup();
+    } else if (kind === 'onigiri') {
+      state.hunger = Math.min(100, state.hunger + 50);
+      log('おにぎりを食べた。満腹度' + state.hunger + '。');
+      sfx.pickup();
+    } else if (kind === 'scrollWarp') {
+      const cells = [];
+      for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+        if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
+      }
+      const dest = cells[Math.floor(Math.random() * cells.length)];
+      particles(state.player.x, state.player.y, '#c4b5fd');
+      state.player = dest;
+      clearEntities();
+      log('ワープの巻物！ 別の場所へ飛んだ。');
+      sfx.level();
+    } else if (kind === 'scrollConfuse') {
+      let count = 0;
+      for (const enemy of state.enemies) {
+        if (Math.max(Math.abs(enemy.x - state.player.x),
+          Math.abs(enemy.y - state.player.y)) <= 4) {
+          enemy.confused = 6; enemy.alert = true; count++;
+        }
+      }
+      log('混乱の巻物！ ' + count + '体の敵が混乱した。');
+      particles(state.player.x, state.player.y, '#f0abfc');
+      sfx.level();
+    } else if (kind === 'scrollBlast') {
+      const targets = state.enemies.filter(e =>
+        Math.max(Math.abs(e.x - state.player.x), Math.abs(e.y - state.player.y)) <= 2);
+      shakeBoard(); noise(0.25, 0.1); vibrate(80);
+      for (const enemy of targets) {
+        enemy.hp -= 10; enemy.alert = true;
+        dmgNumber(enemy.x, enemy.y, '10', 'crit');
+        flashEntity('e' + enemy.id);
+      }
+      log('爆発の巻物！ 周囲の敵に10ダメージ。');
+      await sleep(180);
+      for (const enemy of targets.filter(e => e.hp <= 0)) killEnemy(enemy);
+    } else if (kind === 'arrows') {
+      const target = [...state.enemies]
+        .sort((a, b) => manhattan(a, state.player) - manhattan(b, state.player))[0];
+      if (!target) { log('矢の届く敵がいない。'); used = false; }
+      else {
+        arrowFx(state.player, target);
+        target.hp -= 6; target.alert = true;
+        dmgNumber(target.x, target.y, '6', 'crit');
+        flashEntity('e' + target.id);
+        log('矢を放った！ ' + ENEMY_TYPES[target.kind].name + 'に6ダメージ。');
+        sfx.shoot();
+        await sleep(160);
+        if (target.hp <= 0) killEnemy(target);
+      }
+    }
+    if (!used) { state.busy = false; return; }
+    state.inventory.splice(index, 1);
+    render();
+    await sleep(160);
+    enemyTurn();
+    if (!state.playing) { state.busy = false; return; }
+    if (!maybeLevelUp()) state.busy = false;
+  }
+
   /* --- スキル (v10) --- */
   const SKILL_COOLDOWN = { dash: 6, bomb: 8, heal: 14 };
   async function useSkill(name) {
@@ -1077,7 +1312,7 @@
           await sleep(140);
         }
         const dmg = state.atk * 2;
-        target.hp -= dmg;
+        target.hp -= dmg; target.alert = true;
         dmgNumber(target.x, target.y, dmg + '!', 'crit');
         flashEntity('e' + target.id);
         sfx.crit();
@@ -1096,7 +1331,7 @@
         noise(0.2, 0.09);
         vibrate(70);
         for (const enemy of targets) {
-          enemy.hp -= 4;
+          enemy.hp -= 4; enemy.alert = true;
           dmgNumber(enemy.x, enemy.y, '4', 'crit');
           flashEntity('e' + enemy.id);
         }
@@ -1134,11 +1369,14 @@
 
   /* --- 入力 --- */
   $('#waitBtn').addEventListener('click', () => takeTurn('wait'));
+  $('#inventoryBtn').addEventListener('click', openInventory);
+  $('#inventoryCloseBtn').addEventListener('click', closeInventory);
 
   function boardCellFromEvent(event) {
     const rect = boardEl.getBoundingClientRect();
-    const x = Math.floor((event.clientX - rect.left) / rect.width * SIZE);
-    const y = Math.floor((event.clientY - rect.top) / rect.height * SIZE);
+    const o = viewOrigin();
+    const x = o.x + Math.floor((event.clientX - rect.left) / rect.width * VIEW);
+    const y = o.y + Math.floor((event.clientY - rect.top) / rect.height * VIEW);
     return inBoard(x, y) ? { x, y } : null;
   }
   boardEl.addEventListener('click', event => {
@@ -1147,8 +1385,8 @@
     const dx = cell.x - state.player.x;
     const dy = cell.y - state.player.y;
     if (dx === 0 && dy === 0) return takeTurn('wait');
-    if (Math.abs(dx) + Math.abs(dy) === 1) {
-      return takeTurn(dx === 1 ? 'right' : dx === -1 ? 'left' : dy === 1 ? 'down' : 'up');
+    if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) {
+      return takeTurn(dirName(dx, dy));
     }
     autoMoveTo(cell.x, cell.y);
   });
@@ -1166,15 +1404,18 @@
     touchStart = null;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
     event.preventDefault();
-    takeTurn(Math.abs(dx) > Math.abs(dy)
-      ? (dx > 0 ? 'right' : 'left')
-      : (dy > 0 ? 'down' : 'up'));
+    const angle = Math.atan2(dy, dx);
+    const sector = Math.round(angle / (Math.PI / 4));
+    const swipeDirs = ['right', 'downRight', 'down', 'downLeft',
+      'left', 'upLeft', 'up', 'upRight'];
+    takeTurn(swipeDirs[(sector + 8) % 8]);
   }, { passive: false });
 
   document.addEventListener('keydown', event => {
     const map = {
       ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
       w: 'up', s: 'down', a: 'left', d: 'right', ' ': 'wait',
+      q: 'upLeft', e: 'upRight', z: 'downLeft', c: 'downRight',
     };
     const dir = map[event.key];
     if (dir && state.playing) {

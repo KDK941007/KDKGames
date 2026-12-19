@@ -21,7 +21,7 @@
 
     <section id="startScreen" class="panel">
       <div class="hero" aria-hidden="true"><img id="heroImg" alt=""></div>
-      <p class="lead">8×8マスのダンジョンを、行き先のマスをタップ、またはスワイプで進みます。敵にぶつかると攻撃。鍵🔑を取らないと階段🪜は使えません。5階ごとに鍵を持つボス、装備ドロップ、スキル、祠と商人のイベント、階層ごとのテーマ変化。途中で閉じても続きから再開できます。</p>
+      <p class="lead">8×8マスのダンジョンを、部屋と通路の広いフロアを、行き先タップ・スワイプで8方向に進みます。敵にぶつかると攻撃。満腹度に注意し、拾ったアイテムは持ち物から使えます。鍵🔑を取らないと階段🪜は使えません。5階ごとに鍵を持つボス、装備ドロップ、スキル、祠と商人のイベント、階層ごとのテーマ変化。途中で閉じても続きから再開できます。</p>
       <div class="bestRow">
         <div class="bestBox"><span>BEST FLOOR</span><strong id="bestFloor">-</strong></div>
         <div class="bestBox"><span>BEST SCORE</span><strong id="bestScore">-</strong></div>
@@ -67,6 +67,7 @@
 
       <div class="controls tapControls">
         <span class="tapHint">👆 行きたいマスをタップ／スワイプで移動</span>
+        <button id="inventoryBtn" type="button">🎒持ち物</button>
         <button id="waitBtn" type="button">待つ</button>
         <button id="restartBtn" type="button">最初から</button>
         <a class="portalBackBtn" href="../../../index.html">← ポータル</a>
@@ -113,6 +114,14 @@
 </div>
 
 <script src="../../../shared/js/player-store.js"></script>
+<div id="inventoryOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="inventoryTitle">
+  <div class="modal">
+    <h2 id="inventoryTitle">🎒 持ち物</h2>
+    <div id="inventoryList" class="inventoryList"></div>
+    <button id="inventoryCloseBtn" class="primary" type="button">閉じる</button>
+  </div>
+</div>
+
 <script src="./js/assets.js"></script>
 <script src="./js/game.js"></script>
 <script src="../../../shared/js/portal-navigation.js" data-portal-root="../../../index.html"></script>
