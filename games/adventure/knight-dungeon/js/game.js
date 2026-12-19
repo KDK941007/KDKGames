@@ -1,7 +1,7 @@
 'use strict';
 /* 騎士と地下迷宮: 不思議のダンジョン系ローグライク */
 (function () {
-  const MAP_W = 28, MAP_H = 20, VIEW = 9, MAX_FLOOR = 30;
+  const MAP_W = 34, MAP_H = 22, VIEW_X = 15, VIEW_Y = 9, MAX_FLOOR = 30;
   const DIRS = {
     up: { x: 0, y: -1 }, down: { x: 0, y: 1 },
     left: { x: -1, y: 0 }, right: { x: 1, y: 0 },
@@ -202,7 +202,7 @@
   }
 
   globalThis.KnightDungeonCore = {
-    MAP_W, MAP_H, VIEW, MAX_FLOOR, MONSTERS, DIRS,
+    MAP_W, MAP_H, VIEW_X, VIEW_Y, MAX_FLOOR, MONSTERS, DIRS,
     generateFloor, reachable, nextStep,
   };
 
@@ -450,8 +450,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   function log(text) { $('#log').textContent = text; }
   function viewOrigin() {
     return {
-      x: Math.max(0, Math.min(MAP_W - VIEW, state.player.x - Math.floor(VIEW / 2))),
-      y: Math.max(0, Math.min(MAP_H - VIEW, state.player.y - Math.floor(VIEW / 2))),
+      x: Math.max(0, Math.min(MAP_W - VIEW_X, state.player.x - Math.floor(VIEW_X / 2))),
+      y: Math.max(0, Math.min(MAP_H - VIEW_Y, state.player.y - Math.floor(VIEW_Y / 2))),
     };
   }
   function cellTransform(x, y) {
@@ -478,7 +478,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     el.style.transform = cellTransform(x, y);
     const o = viewOrigin();
     el.style.display =
-      (x >= o.x && x < o.x + VIEW && y >= o.y && y < o.y + VIEW) ? '' : 'none';
+      (x >= o.x && x < o.x + VIEW_X && y >= o.y && y < o.y + VIEW_Y) ? '' : 'none';
     if (hpRatio !== undefined) {
       const bar = el.querySelector('.hpBarMini i');
       if (bar) bar.style.width = Math.max(0, hpRatio * 100) + '%';
@@ -500,8 +500,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
 
     const o = viewOrigin();
     let html = '';
-    for (let vy = 0; vy < VIEW; vy++) {
-      for (let vx = 0; vx < VIEW; vx++) {
+    for (let vy = 0; vy < VIEW_Y; vy++) {
+      for (let vx = 0; vx < VIEW_X; vx++) {
         const x = o.x + vx, y = o.y + vy;
         const classes = ['cell'];
         let glyph = '';
@@ -552,8 +552,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     el.className = 'dmgNumber ' + (cls || '');
     el.textContent = text;
     const o = viewOrigin();
-    el.style.left = (x - o.x + 0.5) / VIEW * 100 + '%';
-    el.style.top = (y - o.y) / VIEW * 100 + '%';
+    el.style.left = (x - o.x + 0.5) / VIEW_X * 100 + '%';
+    el.style.top = (y - o.y) / VIEW_Y * 100 + '%';
     fxEl.appendChild(el);
     setTimeout(() => el.remove(), 750);
   }
@@ -563,8 +563,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       const el = document.createElement('div');
       el.className = 'particle';
       el.style.background = color || '#ffd166';
-      el.style.left = (x - o.x + 0.5) / VIEW * 100 + '%';
-      el.style.top = (y - o.y + 0.5) / VIEW * 100 + '%';
+      el.style.left = (x - o.x + 0.5) / VIEW_X * 100 + '%';
+      el.style.top = (y - o.y + 0.5) / VIEW_Y * 100 + '%';
       el.style.setProperty('--dx', (Math.random() * 70 - 35) + 'px');
       el.style.setProperty('--dy', (Math.random() * 70 - 45) + 'px');
       fxEl.appendChild(el);
@@ -598,8 +598,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     const el = document.createElement('div');
     el.className = 'slashFx';
     const o = viewOrigin();
-    el.style.left = (x - o.x) / VIEW * 100 + '%';
-    el.style.top = (y - o.y) / VIEW * 100 + '%';
+    el.style.left = (x - o.x) / VIEW_X * 100 + '%';
+    el.style.top = (y - o.y) / VIEW_Y * 100 + '%';
     el.style.setProperty('--rot',
       (Math.atan2(dir.y, dir.x) * 180 / Math.PI + 90) + 'deg');
     fxEl.appendChild(el);
