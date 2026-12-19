@@ -299,3 +299,8 @@ body.playing .sub{display:none}
 .townItem{display:inline-block;margin:2px;padding:5px 9px;border-radius:9px;
   border:1px solid #6d5bd0;background:#2c2560;color:#fff;font-size:12px;font-weight:800}
 .townEmpty{color:var(--muted);font-size:12px;font-weight:700}
+
+/* ---- 盤面拡大（スキル行がない分） ---- */
+.board{width:min(100%,calc(100dvh - 252px))}
+@media(max-height:760px){.board{width:min(100%,calc(100dvh - 232px))}}
+.entity.player .hpBarMini{display:none}
