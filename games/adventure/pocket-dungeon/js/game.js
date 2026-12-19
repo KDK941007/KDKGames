@@ -217,7 +217,7 @@
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   const SPRITES = {
-    player: '<img src="' + window.PD_ASSETS.player + '" alt="" draggable="false">',
+    player: '<img src="' + window.PD_ASSETS.playerIdle + '" alt="" draggable="false">',
     slime: '<img src="' + window.PD_ASSETS.slime + '" alt="" draggable="false">',
     goblin: '<img src="' + window.PD_ASSETS.goblin + '" alt="" draggable="false">',
     archer: '<img src="' + window.PD_ASSETS.archer + '" alt="" draggable="false">',
@@ -254,7 +254,7 @@
     gold: 0, def: 0, poison: 0, difficulty: 'normal',
     equipment: { weapon: null, armor: null, ring: null },
     skills: { dash: 0, bomb: 0, heal: 0 },
-    hunger: 100, turnCount: 0, inventory: [], floorItems: [],
+    hunger: 100, turnCount: 0, inventory: [], floorItems: [], facing: 1,
   };
   const entityEls = new Map();
 
@@ -443,7 +443,8 @@
     lightEl.style.setProperty('--py', (state.player.y - lo.y + 0.5) / VIEW * 100 + '%');
 
     renderCells();
-    upsertEntity('player', 'player', SPRITES.player, state.player.x, state.player.y);
+    const playerEl = upsertEntity('player', 'player', SPRITES.player, state.player.x, state.player.y);
+    playerEl.style.setProperty('--flip', state.facing < 0 ? -1 : 1);
     const alive = new Set(['player']);
     for (const enemy of state.enemies) {
       const id = 'e' + enemy.id;
@@ -514,6 +515,32 @@
     void el.offsetWidth;
     el.classList.add('lunge');
   }
+  let playerFrameTimer = null;
+  function setPlayerFrame(name) {
+    const el = entityEls.get('player');
+    const img = el && el.querySelector('img');
+    if (img) img.src = window.PD_ASSETS[name];
+  }
+  function playerWalkAnim() {
+    setPlayerFrame('playerWalk1');
+    clearTimeout(playerFrameTimer);
+    playerFrameTimer = setTimeout(() => setPlayerFrame('playerWalk2'), 110);
+    setTimeout(() => setPlayerFrame('playerIdle'), 230);
+  }
+  function playerAttackAnim() {
+    setPlayerFrame('playerAttack');
+    clearTimeout(playerFrameTimer);
+    playerFrameTimer = setTimeout(() => setPlayerFrame('playerIdle'), 280);
+  }
+  // 待機アニメ（2コマ）
+  setInterval(() => {
+    if (!state.playing || state.busy) return;
+    const el = entityEls.get('player');
+    const img = el && el.querySelector('img');
+    if (!img) return;
+    img.src = img.src === window.PD_ASSETS.playerIdle
+      ? window.PD_ASSETS.playerWalk1 : window.PD_ASSETS.playerIdle;
+  }, 520);
   function slashFx(x, y, dir) {
     const el = document.createElement('div');
     el.className = 'slashFx';
@@ -618,6 +645,7 @@
     $('#overOverlay').classList.add('hidden');
     $('#levelOverlay').classList.add('hidden');
     $('#gameScreen').classList.remove('hidden');
+    document.body.classList.add('playing');
     const gen = startFloor(startAt);
     log(resumeSave
       ? '地下' + startAt + '階から再開。鍵🔑を探そう。'
@@ -983,6 +1011,8 @@
       const enemy = enemyAt(nx, ny);
       if (enemy) {
         lunge('player', d);
+        playerAttackAnim();
+        if (d.x) state.facing = d.x;
         slashFx(nx, ny, d);
         knockback('e' + enemy.id, d);
         const crit = Math.random() < state.critRate;
@@ -1000,6 +1030,8 @@
         }
       } else {
         state.player = { x: nx, y: ny };
+        if (d.x) state.facing = d.x;
+        playerWalkAnim();
         sfx.move();
         render();
 
@@ -1463,7 +1495,7 @@
     if (state.sound) sfx.pickup();
   });
 
-  $('#heroImg').src = window.PD_ASSETS.player;
+  $('#heroImg').src = window.PD_ASSETS.playerIdle;
   showBest();
   refreshContinue();
 })();

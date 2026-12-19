@@ -259,3 +259,15 @@ h1{font-size:21px}
   35%{opacity:1}
   to{transform:rotate(calc(var(--rot,0deg) + 70deg)) scale(1.25);opacity:0}
 }
+
+/* ---- 盤面拡大・勇者フレームアニメ ---- */
+body.playing header{padding:6px 14px 0}
+body.playing h1{font-size:18px}
+body.playing .sub{display:none}
+.board{width:min(100%,calc(100dvh - 292px))}
+@media(max-height:760px){.board{width:min(100%,calc(100dvh - 272px))}}
+.entity .sprite img{animation:idleSquash 1.1s ease-in-out infinite}
+@keyframes idleSquash{
+  0%,100%{transform:translateY(0) scale(var(--flip,1),1)}
+  50%{transform:translateY(-4.5%) scale(var(--flip,1),1.04)}
+}
