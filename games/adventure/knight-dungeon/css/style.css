@@ -304,3 +304,24 @@ body.playing .sub{display:none}
 .board{width:min(100%,calc(100dvh - 252px))}
 @media(max-height:760px){.board{width:min(100%,calc(100dvh - 232px))}}
 .entity.player .hpBarMini{display:none}
+
+/* ---- 横画面レイアウト ---- */
+.rotateNote{display:none}
+@media(orientation:portrait){
+  .rotateNote{display:grid;place-items:center;text-align:center;position:fixed;inset:0;z-index:60;
+    background:rgba(10,8,24,.92);color:#fff;font-size:22px;font-weight:900;line-height:1.6}
+  .rotateNote span{font-size:14px;color:var(--muted)}
+}
+.app{max-width:1180px}
+.board{aspect-ratio:15/9;width:min(100%,calc((100dvh - 196px)*15/9));margin-inline:auto}
+.cells{grid-template-columns:repeat(15,1fr);grid-template-rows:repeat(9,1fr);gap:2px;padding:4px}
+.entities,.fx,.light{inset:4px}
+.entity{width:6.666%;height:11.111%}
+.slashFx{width:6.666%;height:11.111%}
+body.playing header{padding:4px 14px 0}
+body.playing h1{font-size:16px}
+.hud{margin:4px 0}
+.infoLine{margin-top:4px}
+.log{margin-top:0;min-height:18px}
+.tapControls{margin-top:4px}
+.padOverlay{grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px)}
