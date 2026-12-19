@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mini-game-portal-v27';
+const CACHE_NAME = 'mini-game-portal-v28';
 
 const CORE_PATHS = [
   './',
@@ -8,6 +8,7 @@ const CORE_PATHS = [
   './portal/js/player-summary.js',
   './portal/games.json',
   './portal/games.js',
+  './shared/css/no-double-tap-zoom.css',
   './shared/css/playing-cards.css',
   './shared/css/player-types.css',
   './shared/js/playing-cards.js',

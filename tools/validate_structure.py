@@ -174,6 +174,42 @@ def validate_portal_navigation() -> None:
         fail("player/index.html: portal root must point to repository index.html")
 
 
+def validate_no_double_tap_zoom() -> None:
+    shared_css = ROOT / "shared" / "css" / "no-double-tap-zoom.css"
+    if not shared_css.is_file():
+        fail("shared/css/no-double-tap-zoom.css is missing")
+    if "touch-action: manipulation" not in shared_css.read_text(encoding="utf-8"):
+        fail("shared/css/no-double-tap-zoom.css must set touch-action: manipulation")
+
+    pages = [
+        (ROOT / "index.html", "./shared/css/no-double-tap-zoom.css"),
+        (ROOT / "player" / "index.html", "../shared/css/no-double-tap-zoom.css"),
+    ]
+    for game_json_path in sorted(GAMES_ROOT.glob("*/*/game.json")):
+        data = json.loads(game_json_path.read_text(encoding="utf-8"))
+        if data.get("available"):
+            pages.append(
+                (
+                    game_json_path.parent / "index.html",
+                    "../../../shared/css/no-double-tap-zoom.css",
+                )
+            )
+
+    for index_path, href in pages:
+        html = index_path.read_text(encoding="utf-8")
+        if href not in html:
+            fail(f"{index_path}: shared no-double-tap-zoom stylesheet is missing")
+        viewport = re.search(r'<meta name="viewport" content="([^"]*)"', html)
+        if not viewport:
+            fail(f"{index_path}: viewport meta is missing")
+        content = viewport.group(1).replace(" ", "")
+        if "maximum-scale=1" not in content or "user-scalable=no" not in content:
+            fail(
+                f"{index_path}: viewport must include "
+                "maximum-scale=1 and user-scalable=no"
+            )
+
+
 def main() -> None:
     metadata_files = sorted(GAMES_ROOT.glob("*/*/game.json"))
     if not metadata_files:
@@ -183,6 +219,7 @@ def main() -> None:
     validate_manifest()
     validate_portal_contract()
     validate_portal_navigation()
+    validate_no_double_tap_zoom()
     print(f"OK: validated {len(metadata_files)} game definitions")
 
 
