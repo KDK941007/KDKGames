@@ -347,3 +347,21 @@ body.playing .panel{padding:0}
   background:rgba(16,13,36,.62);border-radius:10px;padding:5px 14px;
   color:#fff;font-size:13.5px;font-weight:800;backdrop-filter:blur(2px)}
 .menuLog{color:var(--muted);font-weight:800}
+
+/* ---- スタート画面を横画面1画面に収める ---- */
+body:not(.playing){height:100dvh;overflow:hidden}
+body:not(.playing) .app{padding:6px 14px}
+body:not(.playing) header{padding:2px 0 4px}
+body:not(.playing) h1{font-size:22px}
+body:not(.playing) .card{padding:10px 16px}
+#startScreen{display:grid;grid-template-columns:1fr 1fr;column-gap:20px;align-items:start}
+#startScreen .hero{grid-column:1;grid-row:1}
+#startScreen .hero img{width:84px;height:84px}
+#startScreen .lead{grid-column:1;grid-row:2;margin:4px 2px;font-size:12.5px;line-height:1.55}
+#startScreen .bestRow{grid-column:1;grid-row:3;margin:4px 0}
+#startScreen .bestBox{padding:6px}
+#startScreen .townBox{grid-column:2;grid-row:1/span 3;margin:0;max-height:calc(100dvh - 170px);overflow-y:auto}
+#startScreen #continueBtn{grid-column:1;grid-row:4}
+#startScreen #startBtn{grid-column:2;grid-row:4}
+#startScreen .portalBackBtn{grid-column:1/span 2;grid-row:5;margin-top:6px}
+#startScreen .primary{margin-top:8px;min-height:46px}
