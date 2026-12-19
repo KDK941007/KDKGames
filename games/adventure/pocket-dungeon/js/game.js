@@ -67,6 +67,17 @@
     return 'slime';
   }
 
+  const THEMES = [
+    { id: 'stone', name: '石のダンジョン', hazard: null },
+    { id: 'forest', name: '苔むす森', hazard: 'thorn' },
+    { id: 'ice', name: '氷の洞窟', hazard: 'ice' },
+    { id: 'lava', name: '溶岩窟', hazard: 'lava' },
+    { id: 'abyss', name: '深淵', hazard: 'lava' },
+  ];
+  function themeForFloor(floor) {
+    return THEMES[Math.min(Math.floor((floor - 1) / 5), THEMES.length - 1)];
+  }
+
   let enemySeq = 0;
   function makeEnemy(kind, x, y, floor) {
     const base = ENEMY_TYPES[kind];
@@ -112,6 +123,14 @@
       const chest = itemCells[potionCount] || null;
       const trapCount = floor >= 2 ? Math.min(1 + Math.floor(floor / 3), 3) : 0;
       const traps = itemCells.slice(potionCount + 1, potionCount + 1 + trapCount);
+      const theme = themeForFloor(floor);
+      const hazardCount = theme.hazard ? 3 : 0;
+      const hazards = itemCells
+        .slice(potionCount + 1 + trapCount, potionCount + 1 + trapCount + hazardCount)
+        .map(c => ({ x: c.x, y: c.y, kind: theme.hazard }));
+      const eventStart = potionCount + 1 + trapCount + hazardCount;
+      const shrine = floor % 4 === 3 ? (itemCells[eventStart] || null) : null;
+      const shop = floor % 4 === 2 ? (itemCells[eventStart] || null) : null;
       if (![...potions, chest].filter(Boolean).every(t => reachable(walls, playerStart, t))) continue;
 
       const enemies = enemyCells.map((c, i) => {
@@ -120,15 +139,15 @@
       });
 
       return {
-        floor, bossFloor, walls, playerStart, stairs, keyCell,
-        potions, chest, traps, enemies,
+        floor, bossFloor, theme, walls, playerStart, stairs, keyCell,
+        potions, chest, traps, hazards, shrine, shop, enemies,
       };
     }
     throw new Error('floor generation failed');
   }
 
   globalThis.PocketDungeonCore = {
-    SIZE, ENEMY_TYPES, DIRS, generateFloor, reachable, nextStep,
+    SIZE, ENEMY_TYPES, DIRS, THEMES, themeForFloor, generateFloor, reachable, nextStep,
   };
 
   /* ---------- ここからDOM側 ---------- */
@@ -160,8 +179,11 @@
     hp: 10, maxHp: 10, atk: 2, level: 1, xp: 0, critRate: 0.1,
     score: 0, kills: 0, hasKey: false,
     player: { x: 0, y: 0 }, walls: new Set(), stairs: null, keyCell: null,
-    potions: [], chest: null, traps: [], enemies: [],
-    recorded: false, sound: true, pendingLevelUps: 0,
+    potions: [], chest: null, traps: [], hazards: [], shrine: null, shop: null,
+    enemies: [], recorded: false, sound: true, pendingLevelUps: 0,
+    gold: 0, def: 0, poison: 0, difficulty: 'normal',
+    equipment: { weapon: null, armor: null, ring: null },
+    skills: { dash: 0, bomb: 0, heal: 0 },
   };
   const entityEls = new Map();
 
@@ -266,7 +288,18 @@
         } else if (state.traps.some(p => p.x === x && p.y === y)) {
           classes.push('trap');
           glyph = '✦';
+        } else if (state.shrine && state.shrine.x === x && state.shrine.y === y) {
+          glyph = '⛩️';
+        } else if (state.shop && state.shop.x === x && state.shop.y === y) {
+          glyph = '🧑‍🌾';
+        } else {
+          const hazard = state.hazards.find(h => h.x === x && h.y === y);
+          if (hazard) {
+            classes.push('hazard-' + hazard.kind);
+            glyph = hazard.kind === 'lava' ? '🔥' : hazard.kind === 'ice' ? '❄' : '🌿';
+          }
         }
+        if (Math.hypot(x - state.player.x, y - state.player.y) > 3.6) classes.push('fog');
         html += '<div class="' + classes.join(' ') + '">' + glyph + '</div>';
       }
     }
@@ -302,6 +335,18 @@
     $('#hudAtk').textContent = state.atk;
     $('#hudScore').textContent = state.score.toLocaleString();
     $('#hudKey').textContent = state.hasKey ? '🔑' : '—';
+    boardEl.dataset.theme = themeForFloor(state.floor).id;
+    const eq = state.equipment;
+    $('#infoLine').textContent =
+      '🪙' + state.gold + '　🛡DEF ' + state.def +
+      (state.poison > 0 ? '　☠毒 ' + state.poison : '') +
+      '　' + [eq.weapon?.name, eq.armor?.name, eq.ring?.name].filter(Boolean).join(' / ');
+    document.querySelectorAll('.skillBtn').forEach(btn => {
+      const cd = state.skills[btn.dataset.skill];
+      btn.disabled = cd > 0 || !state.playing;
+      btn.classList.toggle('ready', cd === 0 && state.playing);
+      btn.querySelector('span').textContent = cd > 0 ? 'あと' + cd + 'ターン' : '使用可能';
+    });
     lightEl.style.setProperty('--px', (state.player.x + 0.5) / SIZE * 100 + '%');
     lightEl.style.setProperty('--py', (state.player.y + 0.5) / SIZE * 100 + '%');
 
@@ -405,37 +450,68 @@
     state.potions = gen.potions;
     state.chest = gen.chest;
     state.traps = gen.traps;
+    state.hazards = gen.hazards;
+    state.shrine = gen.shrine;
+    state.shop = gen.shop;
     state.enemies = gen.enemies;
+    if (state.difficulty === 'easy') state.enemies.forEach(e => { e.atk = Math.max(1, e.atk - 1); });
+    if (state.difficulty === 'hard') state.enemies.forEach(e => { e.hp += 2; e.maxHp += 2; });
     state.hasKey = false;
     clearEntities();
     render();
     return gen;
   }
 
-  async function startGame() {
+  async function startGame(resumeSave = null) {
     state.playing = true;
     state.busy = true;
-    state.hp = state.maxHp = 10;
-    state.atk = 2;
+    const best = bestRecords();
+    state.maxHp = 10 + (best.floor >= 5 ? 2 : 0);
+    state.hp = state.maxHp;
+    state.atk = 2 + (best.floor >= 10 ? 1 : 0);
+    state.def = 0;
     state.level = 1;
     state.xp = 0;
     state.critRate = 0.1;
     state.score = 0;
+    state.gold = best.floor >= 15 ? 100 : 0;
     state.kills = 0;
+    state.poison = 0;
+    state.equipment = { weapon: null, armor: null, ring: null };
+    state.skills = { dash: 0, bomb: 0, heal: 0 };
     state.recorded = false;
     state.pendingLevelUps = 0;
+    let startAt = 1;
+    if (resumeSave) {
+      Object.assign(state, {
+        hp: resumeSave.hp, maxHp: resumeSave.maxHp, atk: resumeSave.atk,
+        def: resumeSave.def || 0, level: resumeSave.level, xp: resumeSave.xp,
+        critRate: resumeSave.critRate, score: resumeSave.score,
+        gold: resumeSave.gold || 0, kills: resumeSave.kills,
+        difficulty: resumeSave.difficulty || 'normal',
+        equipment: resumeSave.equipment || state.equipment,
+      });
+      startAt = resumeSave.floor;
+    }
     $('#startScreen').classList.add('hidden');
     $('#overOverlay').classList.add('hidden');
     $('#levelOverlay').classList.add('hidden');
     $('#gameScreen').classList.remove('hidden');
-    startFloor(1);
-    log('地下1階。鍵🔑を探そう。');
-    await floorBanner('地下 1 階');
+    const gen = startFloor(startAt);
+    log(resumeSave
+      ? '地下' + startAt + '階から再開。鍵🔑を探そう。'
+      : '地下1階。鍵🔑を探そう。');
+    startBgm();
+    saveRun();
+    await floorBanner('地下 ' + startAt + ' 階' + (gen.bossFloor ? ' 👑' : ''));
     state.busy = false;
   }
 
   function gameOver() {
     state.playing = false;
+    stopBgm();
+    clearSave();
+    vibrate([80, 60, 160]);
     sfx.over();
     const best = bestRecords();
     const isBest = state.floor > best.floor || state.score > best.score;
@@ -448,6 +524,7 @@
     $('#overBest').textContent = isBest ? '★ ベスト記録更新！' : '';
     $('#overOverlay').classList.remove('hidden');
     showBest();
+    refreshContinue();
   }
 
   /* --- 経験値・レベルアップ --- */
@@ -490,6 +567,131 @@
     });
   });
 
+  /* --- 装備・イベント・セーブ・BGM (v10) --- */
+  const EQUIPMENT_POOL = [
+    { slot: 'weapon', name: '鉄の剣', atk: 1 },
+    { slot: 'weapon', name: '騎士の剣', atk: 2 },
+    { slot: 'weapon', name: '炎の剣', atk: 3 },
+    { slot: 'armor', name: '革の鎧', def: 1 },
+    { slot: 'armor', name: '鋼の鎧', def: 2 },
+    { slot: 'ring', name: '会心の指輪', crit: 0.08 },
+    { slot: 'ring', name: '生命の指輪', maxHp: 3 },
+  ];
+  function equipValue(item) {
+    return (item.atk || 0) * 10 + (item.def || 0) * 10 +
+      (item.crit || 0) * 100 + (item.maxHp || 0) * 3;
+  }
+  function applyEquipment(item, sign) {
+    if (item.atk) state.atk += sign * item.atk;
+    if (item.def) state.def += sign * item.def;
+    if (item.crit) state.critRate += sign * item.crit;
+    if (item.maxHp) {
+      state.maxHp += sign * item.maxHp;
+      state.hp = Math.min(state.hp, state.maxHp);
+    }
+  }
+  function gainEquipment() {
+    const pool = EQUIPMENT_POOL.filter(item =>
+      state.floor >= 6 || equipValue(item) <= 20);
+    const item = pool[Math.floor(Math.random() * pool.length)];
+    const current = state.equipment[item.slot];
+    if (!current || equipValue(item) > equipValue(current)) {
+      if (current) applyEquipment(current, -1);
+      state.equipment[item.slot] = item;
+      applyEquipment(item, 1);
+      log('装備「' + item.name + '」を手に入れた！');
+      particles(state.player.x, state.player.y, '#a5f3fc');
+      sfx.pickup();
+    } else {
+      const gold = 40 + state.floor * 5;
+      state.gold += gold;
+      log('「' + item.name + '」は売却して' + gold + 'ゴールド。');
+    }
+    render();
+  }
+
+  function showEvent(icon, title, text, choices) {
+    return new Promise(resolve => {
+      $('#eventIcon').textContent = icon;
+      $('#eventTitle').textContent = title;
+      $('#eventText').textContent = text;
+      const box = $('#eventChoices');
+      box.innerHTML = '';
+      for (const choice of choices) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'choice';
+        btn.innerHTML = '<b></b><span></span>';
+        btn.querySelector('b').textContent = choice.label;
+        btn.querySelector('span').textContent = choice.note || '';
+        btn.disabled = !!choice.disabled;
+        btn.addEventListener('click', () => {
+          $('#eventOverlay').classList.add('hidden');
+          resolve(choice.id);
+        });
+        box.appendChild(btn);
+      }
+      $('#eventOverlay').classList.remove('hidden');
+    });
+  }
+
+  const SAVE_KEY = 'pocket_dungeon_save_v10';
+  function saveRun() {
+    if (!state.playing) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        floor: state.floor, hp: state.hp, maxHp: state.maxHp, atk: state.atk,
+        def: state.def, level: state.level, xp: state.xp, critRate: state.critRate,
+        score: state.score, gold: state.gold, kills: state.kills,
+        difficulty: state.difficulty, equipment: state.equipment,
+      }));
+    } catch (_) { /* 保存できなくても続行 */ }
+  }
+  function loadRun() {
+    try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); }
+    catch (_) { return null; }
+  }
+  function clearSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (_) { /* 同上 */ }
+  }
+  function refreshContinue() {
+    const save = loadRun();
+    const btn = $('#continueBtn');
+    if (save && save.floor) {
+      btn.textContent = '続きから再開（地下' + save.floor + '階・Lv' + save.level + '）';
+      btn.classList.remove('hidden');
+    } else {
+      btn.classList.add('hidden');
+    }
+    const best = bestRecords();
+    const bonuses = [];
+    if (best.floor >= 5) bonuses.push('初期HP+2');
+    if (best.floor >= 10) bonuses.push('初期ATK+1');
+    if (best.floor >= 15) bonuses.push('初期ゴールド+100');
+    $('#metaNote').textContent = bonuses.length
+      ? '到達特典：' + bonuses.join(' / ') : '';
+  }
+
+  let bgmTimer = null;
+  let bgmStep = 0;
+  const BGM_NOTES = [220, 261.6, 329.6, 261.6, 196, 261.6, 293.7, 246.9];
+  function startBgm() {
+    stopBgm();
+    bgmTimer = setInterval(() => {
+      if (!state.playing || !state.sound) return;
+      tone(BGM_NOTES[bgmStep % BGM_NOTES.length], 0.42, 'triangle', 0.016);
+      if (bgmStep % 4 === 0) tone(BGM_NOTES[bgmStep % BGM_NOTES.length] / 2, 0.8, 'sine', 0.02);
+      bgmStep++;
+    }, 460);
+  }
+  function stopBgm() {
+    if (bgmTimer) clearInterval(bgmTimer);
+    bgmTimer = null;
+  }
+  function vibrate(pattern) {
+    try { navigator.vibrate?.(pattern); } catch (_) { /* 非対応端末は無視 */ }
+  }
+
   /* --- 戦闘 --- */
   function damagePlayer(amount, sourceName) {
     if (Math.random() < 0.12) {
@@ -497,9 +699,11 @@
       dmgNumber(state.player.x, state.player.y, 'MISS');
       return;
     }
-    state.hp -= amount;
-    log(sourceName + 'の攻撃！ ' + amount + 'ダメージ。');
-    dmgNumber(state.player.x, state.player.y, '-' + amount, 'hurt');
+    const reduced = Math.max(1, amount - state.def);
+    state.hp -= reduced;
+    log(sourceName + 'の攻撃！ ' + reduced + 'ダメージ。');
+    dmgNumber(state.player.x, state.player.y, '-' + reduced, 'hurt');
+    vibrate(60);
     flashEntity('player');
     shakeBoard();
     sfx.hurt();
@@ -511,7 +715,9 @@
     state.kills++;
     const base = ENEMY_TYPES[enemy.kind];
     state.score += base.score;
+    state.gold += 5 + Math.floor(Math.random() * 10) + state.floor;
     gainXp(base.xp);
+    vibrate(25);
     particles(enemy.x, enemy.y, enemy.kind === 'boss' ? '#f59e0b' : '#ffd166');
     sfx.kill();
     if (enemy.kind === 'boss') {
@@ -521,6 +727,7 @@
       log(base.name + 'を倒した！ +' + base.score);
     }
     render();
+    if (enemy.kind !== 'boss' && Math.random() < 0.1) gainEquipment();
   }
 
   function blockedCells(exceptEnemy) {
@@ -545,6 +752,17 @@
   }
 
   function enemyTurn() {
+    for (const name of Object.keys(state.skills)) {
+      if (state.skills[name] > 0) state.skills[name]--;
+    }
+    if (state.poison > 0) {
+      state.poison--;
+      state.hp -= 1;
+      log('毒で1ダメージ。');
+      dmgNumber(state.player.x, state.player.y, '☠-1', 'hurt');
+      render();
+      if (state.hp <= 0) { state.hp = 0; render(); gameOver(); return; }
+    }
     for (const enemy of [...state.enemies]) {
       if (state.hp <= 0) break;
       enemy.turnCount++;
@@ -588,7 +806,9 @@
       state.hp = 0;
       render();
       gameOver();
+      return;
     }
+    saveRun();
   }
 
   /* --- プレイヤーの1手。ターン消費したら true --- */
@@ -654,15 +874,12 @@
             sfx.trap();
             shakeBoard();
             render();
-          } else if (Math.random() < 0.22) {
-            state.atk++;
-            log('宝箱💰から良い剣！ ATKが' + state.atk + 'になった。');
-            particles(nx, ny);
-            sfx.pickup();
-            render();
+          } else if (Math.random() < 0.45) {
+            gainEquipment();
           } else {
-            const gold = 100 + state.floor * 20;
+            const gold = 60 + state.floor * 15;
             state.score += gold;
+            state.gold += gold;
             log('宝箱💰から' + gold + 'ゴールド！');
             particles(nx, ny);
             sfx.pickup();
@@ -682,6 +899,79 @@
             gameOver();
             return true;
           }
+        } else if (state.hazards.some(h => h.x === nx && h.y === ny)) {
+          const hazard = state.hazards.find(h => h.x === nx && h.y === ny);
+          if (hazard.kind === 'lava') {
+            state.hp -= 2;
+            log('溶岩🔥で2ダメージ！');
+            dmgNumber(nx, ny, '-2', 'hurt');
+            sfx.trap();
+            shakeBoard();
+            render();
+            if (state.hp <= 0) { state.hp = 0; render(); gameOver(); return true; }
+          } else if (hazard.kind === 'thorn') {
+            state.poison = Math.max(state.poison, 3);
+            log('毒の棘🌿！ 毒状態になった。');
+            sfx.trap();
+            render();
+          } else if (hazard.kind === 'ice') {
+            const sx = nx + d.x, sy = ny + d.y;
+            if (inBoard(sx, sy) && !state.walls.has(key(sx, sy)) && !enemyAt(sx, sy)) {
+              state.player = { x: sx, y: sy };
+              log('氷❄で滑った！');
+              render();
+            } else {
+              log('氷❄の床だ。');
+            }
+          }
+        } else if (state.shrine && nx === state.shrine.x && ny === state.shrine.y) {
+          state.shrine = null;
+          render();
+          const choice = await showEvent('⛩️', '古い祠',
+            '供え物をすれば力を授かるという。',
+            [
+              { id: 'atk', label: '⚔️ 力を授かる', note: 'HP-3 / ATK+1', disabled: state.hp <= 3 },
+              { id: 'heal', label: '✚ 癒しを授かる', note: '全回復' },
+              { id: 'leave', label: '立ち去る', note: '' },
+            ]);
+          if (choice === 'atk') {
+            state.hp -= 3;
+            state.atk++;
+            log('祠の力でATKが' + state.atk + 'になった！');
+            particles(nx, ny, '#c4b5fd');
+            sfx.level();
+          } else if (choice === 'heal') {
+            state.hp = state.maxHp;
+            state.poison = 0;
+            log('祠の癒しで全回復した！');
+            particles(nx, ny, '#7dffa8');
+            sfx.pickup();
+          } else {
+            log('祠を後にした。');
+          }
+          render();
+        } else if (state.shop && nx === state.shop.x && ny === state.shop.y) {
+          render();
+          const choice = await showEvent('🧑‍🌾', '行商人',
+            '「掘り出し物があるよ」所持金 🪙' + state.gold,
+            [
+              { id: 'heal', label: '🧪 回復薬を買う', note: '🪙80 / 全回復', disabled: state.gold < 80 },
+              { id: 'equip', label: '🎁 装備を買う', note: '🪙150 / ランダム', disabled: state.gold < 150 },
+              { id: 'leave', label: '立ち去る', note: '' },
+            ]);
+          if (choice === 'heal') {
+            state.gold -= 80;
+            state.hp = state.maxHp;
+            state.poison = 0;
+            log('回復薬で全回復した！');
+            sfx.pickup();
+          } else if (choice === 'equip') {
+            state.gold -= 150;
+            gainEquipment();
+          } else {
+            log('行商人を後にした。');
+          }
+          render();
         } else if (state.stairs && nx === state.stairs.x && ny === state.stairs.y) {
           if (!state.hasKey) {
             log('階段は鍵🔑がないと使えない。');
@@ -693,7 +983,9 @@
             log(gen.bossFloor
               ? '地下' + state.floor + '階。ボスが鍵を持っている！'
               : '地下' + state.floor + '階へ降りた。HPが少し回復。');
+            saveRun();
             await floorBanner('地下 ' + state.floor + ' 階' + (gen.bossFloor ? ' 👑' : ''));
+            log(themeForFloor(state.floor).name + '。' + logEl.textContent);
             return 'descended';
           }
         }
@@ -743,6 +1035,83 @@
     if (state.playing && !maybeLevelUp()) state.busy = false;
     else if (!state.playing) state.busy = false;
   }
+
+  /* --- スキル (v10) --- */
+  const SKILL_COOLDOWN = { dash: 6, bomb: 8, heal: 14 };
+  async function useSkill(name) {
+    if (!state.playing || state.busy || state.skills[name] > 0) return;
+    state.busy = true;
+    let used = false;
+    if (name === 'dash') {
+      const target = [...state.enemies]
+        .filter(e => manhattan(e, state.player) <= 3)
+        .sort((a, b) => manhattan(a, state.player) - manhattan(b, state.player))[0];
+      if (!target) {
+        log('ダッシュ斬りの射程に敵がいない。');
+      } else {
+        const spots = DIR_LIST
+          .map(d => ({ x: target.x + d.x, y: target.y + d.y }))
+          .filter(c => inBoard(c.x, c.y) && !state.walls.has(key(c.x, c.y)) && !enemyAt(c.x, c.y));
+        if (spots.length) {
+          state.player = spots[0];
+          render();
+          await sleep(140);
+        }
+        const dmg = state.atk * 2;
+        target.hp -= dmg;
+        dmgNumber(target.x, target.y, dmg + '!', 'crit');
+        flashEntity('e' + target.id);
+        sfx.crit();
+        vibrate(40);
+        log('ダッシュ斬り！ ' + ENEMY_TYPES[target.kind].name + 'に' + dmg + 'ダメージ。');
+        if (target.hp <= 0) { await sleep(120); killEnemy(target); }
+        used = true;
+      }
+    } else if (name === 'bomb') {
+      const targets = state.enemies.filter(e => manhattan(e, state.player) <= 1);
+      if (!targets.length) {
+        log('爆弾の範囲に敵がいない。');
+      } else {
+        particles(state.player.x, state.player.y, '#fb923c');
+        shakeBoard();
+        noise(0.2, 0.09);
+        vibrate(70);
+        for (const enemy of targets) {
+          enemy.hp -= 4;
+          dmgNumber(enemy.x, enemy.y, '4', 'crit');
+          flashEntity('e' + enemy.id);
+        }
+        log('爆弾💣で周囲の敵に4ダメージ！');
+        await sleep(160);
+        for (const enemy of targets.filter(e => e.hp <= 0)) killEnemy(enemy);
+        used = true;
+      }
+    } else if (name === 'heal') {
+      if (state.hp >= state.maxHp && state.poison === 0) {
+        log('HPは満タンだ。');
+      } else {
+        const healed = Math.ceil(state.maxHp * 0.4);
+        state.hp = Math.min(state.maxHp, state.hp + healed);
+        state.poison = 0;
+        dmgNumber(state.player.x, state.player.y, '+' + healed, 'heal');
+        particles(state.player.x, state.player.y, '#7dffa8');
+        log('回復スキルでHPが' + healed + '回復した。');
+        sfx.pickup();
+        used = true;
+      }
+    }
+    render();
+    if (!used) { state.busy = false; return; }
+    state.skills[name] = SKILL_COOLDOWN[name];
+    render();
+    await sleep(170);
+    enemyTurn();
+    if (!state.playing) { state.busy = false; return; }
+    if (!maybeLevelUp()) state.busy = false;
+  }
+  document.querySelectorAll('.skillBtn').forEach(btn => {
+    btn.addEventListener('click', () => useSkill(btn.dataset.skill));
+  });
 
   /* --- 入力 --- */
   document.querySelectorAll('.dpad button').forEach(btn => {
@@ -797,9 +1166,20 @@
     }
   });
 
-  $('#startBtn').addEventListener('click', startGame);
-  $('#retryBtn').addEventListener('click', startGame);
-  $('#restartBtn').addEventListener('click', startGame);
+  document.querySelectorAll('.diffBtn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.difficulty = btn.dataset.diff;
+      document.querySelectorAll('.diffBtn').forEach(b =>
+        b.classList.toggle('selected', b === btn));
+    });
+  });
+  $('#startBtn').addEventListener('click', () => startGame());
+  $('#continueBtn').addEventListener('click', () => {
+    const save = loadRun();
+    if (save) startGame(save);
+  });
+  $('#retryBtn').addEventListener('click', () => startGame());
+  $('#restartBtn').addEventListener('click', () => startGame());
   $('#soundBtn').addEventListener('click', event => {
     state.sound = !state.sound;
     event.currentTarget.classList.toggle('off', !state.sound);
@@ -807,4 +1187,5 @@
   });
 
   showBest();
+  refreshContinue();
 })();

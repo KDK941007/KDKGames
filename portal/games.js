@@ -227,7 +227,7 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "available": true,
     "category": "adventure",
     "categoryLabel": "ADVENTURE",
-    "description": "8×8マスのダンジョンを1ターンずつ進むローグライク。レベルアップ強化と5階ごとのボス戦を乗り越え、どこまで深く潜れるか。",
+    "description": "装備・スキル・イベント・階層テーマを備えた本格ローグライク。5階ごとのボスを倒し、どこまで深く潜れるか。中断セーブ対応。",
     "entry": "./index.html",
     "icon": "./games/adventure/pocket-dungeon/icon.svg",
     "id": "pocket-dungeon",
