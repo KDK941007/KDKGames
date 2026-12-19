@@ -371,3 +371,18 @@ body.playing{height:100dvh;overflow:hidden}
 body.playing .board{position:fixed;inset:0;margin:auto;
   width:min(100dvw,calc(100dvh*15/9));height:min(100dvh,calc(100dvw*9/15));
   aspect-ratio:auto}
+
+/* ---- スタート画面を確実に1画面へ ---- */
+body:not(.playing){overflow-y:auto}
+body:not(.playing) .app{width:min(1180px,100dvw);max-width:none;padding:4px 10px}
+body:not(.playing) header{padding:0}
+body:not(.playing) h1{font-size:19px;margin:2px 0}
+body:not(.playing) .card{padding:8px 14px}
+#startScreen{grid-template-columns:1.25fr .75fr;column-gap:16px}
+#startScreen .hero img{width:62px;height:62px}
+#startScreen .lead{font-size:12px;line-height:1.5;margin:2px}
+#startScreen .bestBox{padding:4px}
+#startScreen .bestBox strong{font-size:16px}
+#startScreen .townBox{max-height:calc(100dvh - 150px);font-size:13px}
+#startScreen .primary{min-height:42px;margin-top:6px}
+#startScreen .portalBackBtn{margin-top:4px;font-size:13px}
