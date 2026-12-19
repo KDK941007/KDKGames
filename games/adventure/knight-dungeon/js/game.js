@@ -1520,6 +1520,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   /* --- 入力・初期化 --- */
   document.querySelectorAll('.padOverlay button').forEach(btn => {
     btn.addEventListener('pointerdown', event => {
+      if (btn.closest('.padOverlay').classList.contains('editing')) return;
       event.preventDefault();
       event.stopPropagation();
       takeTurn(btn.dataset.dir);
