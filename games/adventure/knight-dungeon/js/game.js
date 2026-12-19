@@ -82,6 +82,10 @@
         const nx = c.x + d.x, ny = c.y + d.y;
         if (!inBoard(nx, ny) || seen.has(key(nx, ny))) continue;
         if (!canPhase && walls.has(key(nx, ny))) continue;
+        if (!canPhase && d.x && d.y &&
+            (walls.has(key(c.x + d.x, c.y)) || walls.has(key(c.x, c.y + d.y)))) {
+          continue;  // 壁の角を斜めに抜けられない
+        }
         if (blocked.has(key(nx, ny)) && !(nx === to.x && ny === to.y)) continue;
         seen.add(key(nx, ny));
         prev.set(key(nx, ny), c);
@@ -993,7 +997,11 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           enemy.confused--;
           const d = pick(DIR_LIST);
           const nx = enemy.x + d.x, ny = enemy.y + d.y;
+          const cornerBlocked = d.x && d.y &&
+            (state.walls.has(key(enemy.x + d.x, enemy.y)) ||
+             state.walls.has(key(enemy.x, enemy.y + d.y)));
           if (inBoard(nx, ny) && !state.walls.has(key(nx, ny)) && !enemyAt(nx, ny) &&
+            !cornerBlocked &&
             !(nx === state.player.x && ny === state.player.y)) step = { x: nx, y: ny };
         } else {
           const blocked = new Set(state.enemies

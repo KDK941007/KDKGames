@@ -481,3 +481,8 @@ body.playing .board{width:min(100dvw,calc(100dvh*19/9));height:min(100dvh,calc(1
 .padOpacityTitle{display:flex;justify-content:space-between;font-weight:900;
   font-size:13px;color:var(--text);margin-bottom:4px}
 .padOpacityFloat input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+
+/* ---- 配置編集: シェードがパッド操作を塞がないように ---- */
+.padEditShade{pointer-events:none;z-index:5}
+.padEditBar,.padOpacityFloat{z-index:60}
+.padOverlay.editing{z-index:50}
