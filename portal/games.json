@@ -309,5 +309,36 @@
       "./games/board/marubatsu/index.html",
       "./games/board/marubatsu/js/game.js"
     ]
+  },
+  {
+    "available": true,
+    "category": "adventure",
+    "categoryLabel": "ADVENTURE",
+    "description": "スーファミ風ドット絵の不思議のダンジョン系ローグライク。地下30階の宝玉を持ち帰れ。倒れたら持ち物は全ロスト、倉庫の物だけが残る。",
+    "entry": "./index.html",
+    "icon": "./games/adventure/knight-dungeon/icon.svg",
+    "id": "knight-dungeon",
+    "name": "騎士と地下迷宮",
+    "schemaVersion": 1,
+    "searchTerms": [
+      "騎士と地下迷宮",
+      "ダンジョン",
+      "ローグライク",
+      "roguelike",
+      "dungeon",
+      "adventure",
+      "アドベンチャー",
+      "RPG",
+      "ドット絵"
+    ],
+    "path": "./games/adventure/knight-dungeon/",
+    "localEntry": "./games/adventure/knight-dungeon/index.html",
+    "assets": [
+      "./games/adventure/knight-dungeon/css/style.css",
+      "./games/adventure/knight-dungeon/icon.svg",
+      "./games/adventure/knight-dungeon/index.html",
+      "./games/adventure/knight-dungeon/js/assets.js",
+      "./games/adventure/knight-dungeon/js/game.js"
+    ]
   }
 ]

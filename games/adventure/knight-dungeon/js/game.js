@@ -1,0 +1,1508 @@
+'use strict';
+/* 騎士と地下迷宮: 不思議のダンジョン系ローグライク */
+(function () {
+  const MAP_W = 28, MAP_H = 20, VIEW = 9, MAX_FLOOR = 30;
+  const DIRS = {
+    up: { x: 0, y: -1 }, down: { x: 0, y: 1 },
+    left: { x: -1, y: 0 }, right: { x: 1, y: 0 },
+    upLeft: { x: -1, y: -1 }, upRight: { x: 1, y: -1 },
+    downLeft: { x: -1, y: 1 }, downRight: { x: 1, y: 1 },
+    wait: { x: 0, y: 0 },
+  };
+  const DIR_LIST = Object.values(DIRS).filter(d => d.x || d.y);
+  const key = (x, y) => x + ',' + y;
+  const inBoard = (x, y) => x >= 0 && x < MAP_W && y >= 0 && y < MAP_H;
+  const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+  const cheby = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  const rand = (n) => Math.floor(Math.random() * n);
+  const pick = (arr) => arr[rand(arr.length)];
+
+  const MONSTERS = {
+    slime:    { name: 'スライム', hp: 6,  atk: 2, def: 0, xp: 2,  minFloor: 1, ability: 'split' },
+    goblin:   { name: 'ゴブリン', hp: 9,  atk: 3, def: 0, xp: 3,  minFloor: 1 },
+    bat:      { name: 'コウモリ', hp: 7,  atk: 3, def: 0, xp: 3,  minFloor: 2, ability: 'fast' },
+    skeleton: { name: 'スケルトン', hp: 14, atk: 4, def: 1, xp: 5, minFloor: 3 },
+    spider:   { name: '毒グモ', hp: 12, atk: 4, def: 0, xp: 6,  minFloor: 5, ability: 'poison' },
+    thief:    { name: '盗賊', hp: 14, atk: 4, def: 0, xp: 8,  minFloor: 6, ability: 'steal' },
+    orc:      { name: 'オーク', hp: 22, atk: 6, def: 1, xp: 9,  minFloor: 8 },
+    ghost:    { name: 'ゴースト', hp: 16, atk: 5, def: 0, xp: 10, minFloor: 10, ability: 'phase' },
+    mage:     { name: '闇魔導士', hp: 18, atk: 5, def: 0, xp: 12, minFloor: 12, ability: 'warp' },
+    mimic:    { name: 'ミミック', hp: 26, atk: 7, def: 2, xp: 15, minFloor: 1 },
+    golem:    { name: 'ゴーレム', hp: 40, atk: 8, def: 3, xp: 18, minFloor: 16, ability: 'slow' },
+    dragon:   { name: 'ドラゴン', hp: 55, atk: 10, def: 2, xp: 30, minFloor: 22, ability: 'breath' },
+  };
+  let enemySeq = 0;
+  function makeEnemy(kind, x, y, floor) {
+    const base = MONSTERS[kind];
+    const scale = Math.floor(floor / 6);
+    return {
+      id: ++enemySeq, kind, x, y,
+      hp: base.hp + scale * 3, maxHp: base.hp + scale * 3,
+      atk: base.atk + Math.floor(floor / 8), def: base.def,
+      alert: false, confused: 0, sleep: 0, turnCount: 0, splitDone: false,
+    };
+  }
+  function monsterKindForFloor(floor) {
+    const pool = Object.keys(MONSTERS).filter(k =>
+      k !== 'mimic' && MONSTERS[k].minFloor <= floor);
+    return pick(pool);
+  }
+
+  function reachable(walls, from, to) {
+    const seen = new Set([key(from.x, from.y)]);
+    const queue = [from];
+    while (queue.length) {
+      const c = queue.shift();
+      if (c.x === to.x && c.y === to.y) return true;
+      for (const d of DIR_LIST) {
+        const nx = c.x + d.x, ny = c.y + d.y;
+        if (!inBoard(nx, ny) || walls.has(key(nx, ny)) || seen.has(key(nx, ny))) continue;
+        seen.add(key(nx, ny));
+        queue.push({ x: nx, y: ny });
+      }
+    }
+    return false;
+  }
+  function nextStep(walls, blocked, from, to, canPhase) {
+    const prev = new Map();
+    const seen = new Set([key(from.x, from.y)]);
+    const queue = [from];
+    while (queue.length) {
+      const c = queue.shift();
+      if (c.x === to.x && c.y === to.y) {
+        let cur = c;
+        while (prev.has(key(cur.x, cur.y))) {
+          const p = prev.get(key(cur.x, cur.y));
+          if (p.x === from.x && p.y === from.y) return cur;
+          cur = p;
+        }
+        return null;
+      }
+      for (const d of DIR_LIST) {
+        const nx = c.x + d.x, ny = c.y + d.y;
+        if (!inBoard(nx, ny) || seen.has(key(nx, ny))) continue;
+        if (!canPhase && walls.has(key(nx, ny))) continue;
+        if (blocked.has(key(nx, ny)) && !(nx === to.x && ny === to.y)) continue;
+        seen.add(key(nx, ny));
+        prev.set(key(nx, ny), c);
+        queue.push({ x: nx, y: ny });
+      }
+    }
+    return null;
+  }
+
+  const ITEM_KINDS = [
+    'potionHeal', 'potionHeal', 'potionPoison', 'potionAntidote', 'bread', 'bread',
+    'scrollWarp', 'scrollBlast', 'scrollIdentify', 'scrollReturn', 'scrollUncurse',
+    'wandFire', 'wandSleep', 'wandWarp', 'bagSave', 'bagFuse', 'bagEnhance',
+    'equipment', 'equipment', 'arrows',
+  ];
+
+  function generateFloor(floor) {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const walls = new Set();
+      for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) walls.add(key(x, y));
+      const rooms = [];
+      const roomCount = 6 + rand(3);
+      for (let i = 0; i < roomCount; i++) {
+        const w = 4 + rand(4), h = 3 + rand(3);
+        const rx = 1 + rand(MAP_W - w - 1), ry = 1 + rand(MAP_H - h - 1);
+        if (rooms.some(r => rx < r.x + r.w + 1 && rx + w + 1 > r.x &&
+          ry < r.y + r.h + 1 && ry + h + 1 > r.y)) continue;
+        rooms.push({ x: rx, y: ry, w, h });
+        for (let y = ry; y < ry + h; y++) for (let x = rx; x < rx + w; x++) walls.delete(key(x, y));
+      }
+      if (rooms.length < 5) continue;
+      const centers = rooms.map(r => ({
+        x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor(r.h / 2),
+      }));
+      const carve = (a, b) => {
+        let { x, y } = a;
+        while (x !== b.x) { walls.delete(key(x, y)); x += Math.sign(b.x - x); }
+        while (y !== b.y) { walls.delete(key(x, y)); y += Math.sign(b.y - y); }
+        walls.delete(key(x, y));
+      };
+      for (let i = 1; i < centers.length; i++) carve(centers[i - 1], centers[i]);
+      carve(centers[centers.length - 1], centers[0]);
+
+      const floors = [];
+      for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+        if (!walls.has(key(x, y))) floors.push({ x, y });
+      }
+      const shuffled = [...floors].sort(() => Math.random() - 0.5);
+      const playerStart = shuffled.pop();
+      const far = shuffled.filter(c => manhattan(c, playerStart) >= 12);
+      if (!far.length) continue;
+      const stairs = floor >= MAX_FLOOR ? null : far[0];
+      const gem = floor >= MAX_FLOOR ? far[0] : null;
+      if (!reachable(walls, playerStart, far[0])) continue;
+      const rest = shuffled.filter(c => c !== far[0]);
+      const used = new Set();
+      const take = (filter) => {
+        const cell = rest.find(c => !used.has(key(c.x, c.y)) && (!filter || filter(c)));
+        if (cell) used.add(key(cell.x, cell.y));
+        return cell || null;
+      };
+
+      const isMonsterHouse = floor % 7 === 4;
+      const isShop = floor % 5 === 3;
+      const enemies = [];
+      const enemyCount = Math.min(4 + Math.floor(floor / 2), 12);
+      for (let i = 0; i < enemyCount; i++) {
+        const cell = take(c => manhattan(c, playerStart) >= 6);
+        if (cell) enemies.push(makeEnemy(monsterKindForFloor(floor), cell.x, cell.y, floor));
+      }
+      if (isMonsterHouse) {
+        const room = pick(rooms.filter(r =>
+          manhattan({ x: r.x, y: r.y }, playerStart) >= 8)) || rooms[rooms.length - 1];
+        for (let y = room.y; y < room.y + room.h; y++) {
+          for (let x = room.x; x < room.x + room.w; x++) {
+            if (Math.random() < 0.45 && !used.has(key(x, y)) &&
+              !(x === playerStart.x && y === playerStart.y)) {
+              used.add(key(x, y));
+              const e = makeEnemy(monsterKindForFloor(floor), x, y, floor);
+              e.alert = true;
+              enemies.push(e);
+            }
+          }
+        }
+      }
+      const floorItems = [];
+      const itemCount = 5 + rand(3) + (isMonsterHouse ? 4 : 0);
+      for (let i = 0; i < itemCount; i++) {
+        const cell = take();
+        if (cell) floorItems.push({ x: cell.x, y: cell.y, kind: pick(ITEM_KINDS) });
+      }
+      const shopItems = [];
+      if (isShop) {
+        for (let i = 0; i < 4; i++) {
+          const cell = take(c => manhattan(c, playerStart) >= 6);
+          if (cell) {
+            shopItems.push({
+              x: cell.x, y: cell.y, kind: pick(ITEM_KINDS),
+              price: 60 + floor * 12 + rand(60),
+            });
+          }
+        }
+      }
+      const chest = take();
+      const trapKinds = ['warp', 'sleep', 'mine', 'poisonArrow', 'pit'];
+      const hiddenTraps = [];
+      const trapCount = floor >= 2 ? 3 : 1;
+      for (let i = 0; i < trapCount; i++) {
+        const cell = take();
+        if (cell) hiddenTraps.push({ x: cell.x, y: cell.y, kind: pick(trapKinds), revealed: false });
+      }
+      return {
+        floor, walls, rooms, playerStart, stairs, gem, enemies,
+        floorItems, shopItems, chest, hiddenTraps, isMonsterHouse, isShop,
+      };
+    }
+    throw new Error('floor generation failed');
+  }
+
+  globalThis.KnightDungeonCore = {
+    MAP_W, MAP_H, VIEW, MAX_FLOOR, MONSTERS, DIRS,
+    generateFloor, reachable, nextStep,
+  };
+
+  if (typeof document === 'undefined') return;
+
+  const store = globalThis.MiniGamePortalPlayerStore || null;
+  const $ = s => document.querySelector(s);
+  const boardEl = $('#board'), cellsEl = $('#cells'),
+    entitiesEl = $('#entities'), fxEl = $('#fx'), lightEl = $('#light');
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const A = window.KD_ASSETS;
+  const img = name => '<img src="' + A[name] + '" alt="" draggable="false">';
+
+/* --- アイテム定義 --- */
+const ITEM_DEFS = {
+potionHeal: { name: '回復ポーション', icon: 'potion', note: 'HPを20回復', unidentified: true},
+potionPoison: { name: '毒ポーション', icon: 'potion', note: '毒状態になる', unidentified: true},
+potionAntidote: { name: '解毒ポーション', icon: 'potion', note: '毒を治す', unidentified: true},
+bread: { name: 'パン', icon: 'bread', note: '満腹度+60'},
+scrollWarp: { name: 'ワープの巻物', icon: 'scroll', note: '別の場所へ飛ぶ', unidentified: true},
+scrollBlast: { name: '爆発の巻物', icon: 'scroll', note: '周囲の敵に15ダメージ', unidentified: true},
+scrollIdentify: { name: '識別の巻物', icon: 'scroll', note: '持ち物すべての正体が分かる', unidentified: true},
+scrollReturn: { name: '帰還の巻物', icon: 'scroll', note: '持ち物を持って地上へ戻る', unidentified: true},
+scrollUncurse: { name: '解呪の巻物', icon: 'scroll', note: '装備の呪いを解く', unidentified: true},
+wandFire: { name: '炎の杖', icon: 'wand', note: '一番近い敵に12ダメージ', unidentified: true, wand: true},
+wandSleep: { name: '眠りの杖', icon: 'wand', note: '一番近い敵を眠らせる', unidentified: true, wand: true},
+wandWarp: { name: 'ワープの杖', icon: 'wand', note: '一番近い敵を飛ばす', unidentified: true, wand: true},
+arrows: { name: '矢の束', icon: 'sword', note: '一番近い敵に8ダメージ'},
+bagSave: { name: '保存の鞄', icon: 'bag', note: 'アイテムを4つまで入れられる', bag: true},
+bagFuse: { name: '合成の鞄', icon: 'bag', note: '同種装備2つを合成する', bag: true},
+bagEnhance: { name: '強化の鞄', icon: 'bag', note: '入れた装備の+値が1上がる（1回で壊れる）', bag: true},
+};
+const SEALS = { fire: '炎', crit: '会心', guard: '守', poisonGuard: '毒無効', hunger: '満腹'};
+const WEAPONS = [
+{ name: '鉄の剣', atk: 2}, { name: '騎士の剣', atk: 4},
+{ name: '炎の剣', atk: 6}, { name: '竜殺しの剣', atk: 9},
+];
+const SHIELDS = [
+{ name: '木の盾', def: 1}, { name: '鉄の盾', def: 2},
+{ name: '騎士の盾', def: 3}, { name: '竜鱗の盾', def: 5},
+];
+function makeAliases() {
+const shuffle = arr => [...arr].sort(() => Math.random() - 0.5);
+const potions = shuffle(['あかいポーション', 'あおいポーション', 'みどりのポーション', 'むらさきのポーション']);
+const scrolls = shuffle(['ぼろぼろの巻物', 'きんの巻物', 'ぬれた巻物', 'かたい巻物', 'うすい巻物', 'あかい巻物']);
+const wands = shuffle(['まがった杖', 'ほそい杖', 'かたい杖', 'ひかる杖']);
+return {
+potionHeal: potions[0], potionPoison: potions[1], potionAntidote: potions[2],
+scrollWarp: scrolls[0], scrollBlast: scrolls[1], scrollIdentify: scrolls[2],
+scrollReturn: scrolls[3], scrollUncurse: scrolls[4],
+wandFire: wands[0], wandSleep: wands[1], wandWarp: wands[2],
+};
+}
+function makeEquipment(floor) {
+const isWeapon = Math.random() < 0.5;
+const pool = (isWeapon? WEAPONS: SHIELDS)
+.filter((_, i) => floor >= i * 7);
+const base = pick(pool);
+const seals = [];
+if (Math.random() < 0.35) {
+seals.push(pick(isWeapon? ['fire', 'crit']: ['guard', 'poisonGuard', 'hunger']));
+}
+return {
+kind: 'equipment', slot: isWeapon? 'weapon': 'shield',
+name: base.name, atk: base.atk || 0, def: base.def || 0,
+plus: rand(3), seals, cursed: Math.random() < 0.1, equipped: false,
+};
+}
+function makeItem(kind, floor) {
+if (kind === 'equipment') return makeEquipment(floor || 1);
+const def = ITEM_DEFS[kind];
+if (def && def.bag) return { kind, contents: []};
+if (def && def.wand) return { kind, charges: 3 + rand(3)};
+return { kind};
+}
+function equipmentName(item) {
+const seals = item.seals && item.seals.length
+? '': '';
+return item.name + (item.plus? '+' + item.plus: '') + seals +
+(item.equipped? '（装備中）': '');
+}
+
+/* --- 状態 --- */
+const state = {
+playing: false, busy: false, floor: 1, walls: new Set(),
+player: { x: 1, y: 1}, stairs: null, gem: null, enemies: [],
+floorItems: [], shopItems: [], chest: null, hiddenTraps: [],
+hp: 15, maxHp: 15, baseAtk: 3, level: 1, xp: 0,
+score: 0, gold: 0, kills: 0, hunger: 100, turnCount: 0,
+poison: 0, sleepTurns: 0, inventory: [], facing: 1,
+aliases: {}, identified: {}, recorded: false, wanted: false,
+};
+const entityEls = new Map();
+
+function equippedItem(slot) {
+return state.inventory.find(i =>
+i.kind === 'equipment' && i.slot === slot && i.equipped) || null;
+}
+function playerAtk() {
+const w = equippedItem('weapon');
+return state.baseAtk + (w? w.atk + w.plus: 0);
+}
+function playerDef() {
+const s = equippedItem('shield');
+return s? s.def + s.plus: 0;
+}
+function equippedSeals() {
+const seals = new Set();
+for (const item of state.inventory) {
+if (item.kind === 'equipment' && item.equipped && item.seals) {
+item.seals.forEach(s => seals.add(s));
+}
+}
+return seals;
+}
+function itemDisplayName(item) {
+if (item.kind === 'equipment') return equipmentName(item);
+const def = ITEM_DEFS[item.kind];
+if (!def) return item.kind;
+if (def.unidentified &&!state.identified[item.kind]) {
+return state.aliases[item.kind] || def.name;
+}
+let name = def.name;
+if (def.bag) name += '（' + (item.contents? item.contents.length: 0) + '個入り）';
+if (def.wand) name += '（残り' + item.charges + '回）';
+return name;
+}
+function itemNote(item) {
+if (item.kind === 'equipment') {
+const parts = [];
+if (item.atk) parts.push('ATK+' + (item.atk + item.plus));
+if (item.def) parts.push('DEF+' + (item.def + item.plus));
+if (item.seals && item.seals.length) {
+parts.push('印:' + item.seals.map(s => SEALS[s]).join('・'));
+}
+return parts.join(' ');
+}
+const def = ITEM_DEFS[item.kind];
+if (def.unidentified &&!state.identified[item.kind]) return '正体不明';
+if (def.bag && item.contents && item.contents.length) {
+return item.contents.map(itemDisplayName).join('、');
+}
+return def.note;
+}
+
+/* --- 町（倉庫・持ち出し） --- */
+const TOWN_KEY = 'knight_dungeon_town_v1';
+const SAVE_KEY = 'knight_dungeon_save_v1';
+function loadTown() {
+try {
+const town = JSON.parse(localStorage.getItem(TOWN_KEY) || 'null');
+if (town && Array.isArray(town.warehouse) && Array.isArray(town.carried)) return town;
+} catch (_) { /* 続行 */}
+return { warehouse: [], carried: []};
+}
+function saveTown(town) {
+try { localStorage.setItem(TOWN_KEY, JSON.stringify(town));} catch (_) { /* 続行 */}
+}
+function renderTown() {
+const town = loadTown();
+const renderList = (el, items, emptyText, onTap) => {
+el.innerHTML = '';
+if (!items.length) {
+el.innerHTML = '<span class="townEmpty">' + emptyText + '</span>';
+return;
+}
+items.forEach((item, index) => {
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'townItem';
+btn.textContent = item.kind === 'equipment'
+? equipmentName({...item, equipped: false})
+: (ITEM_DEFS[item.kind]? ITEM_DEFS[item.kind].name: item.kind);
+btn.addEventListener('click', () => onTap(index));
+el.appendChild(btn);
+});
+};
+renderList($('#carriedList'), town.carried, 'なし（パンとポーションを持って出発）', (index) => {
+const [item] = town.carried.splice(index, 1);
+town.warehouse.push(item);
+saveTown(town);
+renderTown();
+});
+renderList($('#warehouseList'), town.warehouse, '空っぽ', (index) => {
+if (town.carried.length >= 12) return;
+const [item] = town.warehouse.splice(index, 1);
+town.carried.push(item);
+saveTown(town);
+renderTown();
+});
+}
+
+/* --- 記録 --- */
+function bestRecords() {
+if (!store) return { floor: 0, score: 0};
+const records = store.getRecords? store.getRecords('knight-dungeon'): null;
+return {
+floor: records && records.bestFloor? records.bestFloor: 0,
+score: records && records.bestScore? records.bestScore: 0,
+};
+}
+function recordResult(cleared) {
+if (state.recorded ||!store) return;
+state.recorded = true;
+try {
+if (store.recordPlay) store.recordPlay('knight-dungeon');
+if (store.setRecord) {
+store.setRecord('knight-dungeon', 'bestFloor', state.floor);
+store.setRecord('knight-dungeon', 'bestScore', state.score);
+}
+if (cleared && store.recordValue) {
+store.recordValue('knight-dungeon', 'clears', 1);
+}
+} catch (_) { /* 続行 */}
+}
+
+/* --- サウンド（簡易） --- */
+let audioCtx = null, soundOn = true;
+function beep(freq, dur, type) {
+if (!soundOn) return;
+try {
+audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+const osc = audioCtx.createOscillator();
+const gain = audioCtx.createGain();
+osc.type = type || 'square';
+osc.frequency.value = freq;
+gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+osc.connect(gain).connect(audioCtx.destination);
+osc.start();
+osc.stop(audioCtx.currentTime + dur);
+} catch (_) { /* 続行 */}
+}
+const sfx = {
+move: () => beep(220, 0.05),
+slash: () => beep(660, 0.08, 'sawtooth'),
+hurt: () => beep(140, 0.15, 'sawtooth'),
+pickup: () => { beep(880, 0.07); setTimeout(() => beep(1320, 0.09), 60);},
+level: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.12), i * 90)),
+trap: () => beep(90, 0.25, 'sawtooth'),
+};
+function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
+
+  /* --- 描画 --- */
+  function log(text) { $('#log').textContent = text; }
+  function viewOrigin() {
+    return {
+      x: Math.max(0, Math.min(MAP_W - VIEW, state.player.x - Math.floor(VIEW / 2))),
+      y: Math.max(0, Math.min(MAP_H - VIEW, state.player.y - Math.floor(VIEW / 2))),
+    };
+  }
+  function cellTransform(x, y) {
+    const o = viewOrigin();
+    return 'translate(' + (x - o.x) * 100 + '%,' + (y - o.y) * 100 + '%)';
+  }
+  function enemyAt(x, y) {
+    return state.enemies.find(e => e.x === x && e.y === y) || null;
+  }
+  function clearEntities() {
+    entityEls.forEach(el => el.remove());
+    entityEls.clear();
+  }
+  function upsertEntity(id, cls, html, x, y, hpRatio) {
+    let el = entityEls.get(id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'entity ' + cls;
+      el.innerHTML = '<span class="sprite">' + html + '</span>' +
+        '<span class="hpBarMini"><i></i></span>';
+      entitiesEl.appendChild(el);
+      entityEls.set(id, el);
+    }
+    el.style.transform = cellTransform(x, y);
+    const o = viewOrigin();
+    el.style.display =
+      (x >= o.x && x < o.x + VIEW && y >= o.y && y < o.y + VIEW) ? '' : 'none';
+    if (hpRatio !== undefined) {
+      const bar = el.querySelector('.hpBarMini i');
+      if (bar) bar.style.width = Math.max(0, hpRatio * 100) + '%';
+    }
+    return el;
+  }
+  function render() {
+    $('#hudFloor').textContent = state.floor;
+    $('#hudHpText').textContent = state.hp + '/' + state.maxHp;
+    $('#hpFill').style.width = Math.max(0, state.hp / state.maxHp * 100) + '%';
+    $('#hudLevel').textContent = state.level;
+    $('#hudAtk').textContent = playerAtk();
+    $('#hudScore').textContent = state.score.toLocaleString();
+    $('#hudGold').textContent = state.gold;
+    $('#infoLine').textContent =
+      '🍞' + state.hunger + '　🎒' + state.inventory.length + '/12' +
+      '　🛡DEF ' + playerDef() + '　EXP ' + state.xp + '/' + (6 + (state.level - 1) * 6) +
+      (state.poison > 0 ? '　☠毒' : '') + (state.sleepTurns > 0 ? '　💤睡眠' : '');
+
+    const o = viewOrigin();
+    let html = '';
+    for (let vy = 0; vy < VIEW; vy++) {
+      for (let vx = 0; vx < VIEW; vx++) {
+        const x = o.x + vx, y = o.y + vy;
+        const classes = ['cell'];
+        let glyph = '';
+        if (!inBoard(x, y) || state.walls.has(key(x, y))) {
+          classes.push('wall');
+        } else if (state.gem && state.gem.x === x && state.gem.y === y) {
+          glyph = img('gem');
+        } else if (state.stairs && state.stairs.x === x && state.stairs.y === y) {
+          glyph = img('stairs');
+        } else if (state.chest && state.chest.x === x && state.chest.y === y) {
+          glyph = img('chest');
+        } else if (state.shopItems.some(i => i.x === x && i.y === y)) {
+          const item = state.shopItems.find(i => i.x === x && i.y === y);
+          glyph = img(item.kind === 'equipment' ? 'sword' : ITEM_DEFS[item.kind].icon);
+          classes.push('shopCell');
+        } else if (state.floorItems.some(i => i.x === x && i.y === y)) {
+          const item = state.floorItems.find(i => i.x === x && i.y === y);
+          glyph = img(item.kind === 'equipment' ? 'sword' : ITEM_DEFS[item.kind].icon);
+        } else if (state.hiddenTraps.some(h => h.x === x && h.y === y && h.revealed)) {
+          glyph = img('trap');
+          classes.push('trapCell');
+        }
+        if (cheby({ x, y }, state.player) > 4.6) classes.push('dark');
+        html += '<div class="' + classes.join(' ') + '">' + glyph + '</div>';
+      }
+    }
+    cellsEl.innerHTML = html;
+
+    const seen = new Set();
+    const playerEl = upsertEntity('player', 'player', img('knightIdle'),
+      state.player.x, state.player.y);
+    playerEl.style.setProperty('--flip', state.facing < 0 ? -1 : 1);
+    seen.add('player');
+    for (const enemy of state.enemies) {
+      const id = 'e' + enemy.id;
+      upsertEntity(id, 'enemy', img(enemy.kind), enemy.x, enemy.y,
+        enemy.hp / enemy.maxHp);
+      seen.add(id);
+    }
+    entityEls.forEach((el, id) => {
+      if (!seen.has(id)) { el.remove(); entityEls.delete(id); }
+    });
+  }
+
+  /* --- 演出 --- */
+  function dmgNumber(x, y, text, cls) {
+    const el = document.createElement('div');
+    el.className = 'dmgNumber ' + (cls || '');
+    el.textContent = text;
+    const o = viewOrigin();
+    el.style.left = (x - o.x + 0.5) / VIEW * 100 + '%';
+    el.style.top = (y - o.y) / VIEW * 100 + '%';
+    fxEl.appendChild(el);
+    setTimeout(() => el.remove(), 750);
+  }
+  function particles(x, y, color) {
+    const o = viewOrigin();
+    for (let i = 0; i < 10; i++) {
+      const el = document.createElement('div');
+      el.className = 'particle';
+      el.style.background = color || '#ffd166';
+      el.style.left = (x - o.x + 0.5) / VIEW * 100 + '%';
+      el.style.top = (y - o.y + 0.5) / VIEW * 100 + '%';
+      el.style.setProperty('--dx', (Math.random() * 70 - 35) + 'px');
+      el.style.setProperty('--dy', (Math.random() * 70 - 45) + 'px');
+      fxEl.appendChild(el);
+      setTimeout(() => el.remove(), 650);
+    }
+  }
+  function shakeBoard() {
+    boardEl.classList.remove('shake');
+    void boardEl.offsetWidth;
+    boardEl.classList.add('shake');
+  }
+  function lunge(id, dir) {
+    const el = entityEls.get(id);
+    if (!el) return;
+    el.style.setProperty('--lx', dir.x * 52 + '%');
+    el.style.setProperty('--ly', dir.y * 52 + '%');
+    el.classList.remove('lunge');
+    void el.offsetWidth;
+    el.classList.add('lunge');
+  }
+  function knockback(id, dir) {
+    const el = entityEls.get(id);
+    if (!el) return;
+    el.style.setProperty('--kx', dir.x * 26 + '%');
+    el.style.setProperty('--ky', dir.y * 26 + '%');
+    el.classList.remove('knock');
+    void el.offsetWidth;
+    el.classList.add('knock');
+  }
+  function slashFx(x, y, dir) {
+    const el = document.createElement('div');
+    el.className = 'slashFx';
+    const o = viewOrigin();
+    el.style.left = (x - o.x) / VIEW * 100 + '%';
+    el.style.top = (y - o.y) / VIEW * 100 + '%';
+    el.style.setProperty('--rot',
+      (Math.atan2(dir.y, dir.x) * 180 / Math.PI + 90) + 'deg');
+    fxEl.appendChild(el);
+    setTimeout(() => el.remove(), 260);
+  }
+  function flashEntity(id) {
+    const el = entityEls.get(id);
+    if (!el) return;
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+  }
+  let knightFrameTimer = null;
+  function setKnightFrame(name) {
+    const el = entityEls.get('player');
+    const image = el && el.querySelector('img');
+    if (image) image.src = A[name];
+  }
+  function knightWalkAnim() {
+    setKnightFrame('knightWalk1');
+    clearTimeout(knightFrameTimer);
+    knightFrameTimer = setTimeout(() => setKnightFrame('knightWalk2'), 110);
+    setTimeout(() => setKnightFrame('knightIdle'), 230);
+  }
+  function knightAttackAnim() {
+    setKnightFrame('knightAttack');
+    clearTimeout(knightFrameTimer);
+    knightFrameTimer = setTimeout(() => setKnightFrame('knightIdle'), 280);
+  }
+  setInterval(() => {
+    if (!state.playing || state.busy) return;
+    const el = entityEls.get('player');
+    const image = el && el.querySelector('img');
+    if (!image) return;
+    image.src = image.src === A.knightIdle ? A.knightWalk1 : A.knightIdle;
+  }, 520);
+  async function floorBanner(text) {
+    const banner = $('#floorBanner');
+    banner.textContent = text;
+    banner.classList.remove('hidden');
+    await sleep(650);
+    banner.classList.add('hidden');
+  }
+  function showEvent(icon, title, text, choices) {
+    return new Promise(resolve => {
+      $('#eventIcon').textContent = icon;
+      $('#eventTitle').textContent = title;
+      $('#eventText').textContent = text;
+      const box = $('#eventChoices');
+      box.innerHTML = '';
+      for (const choice of choices) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'choice';
+        btn.innerHTML = '<b></b><span></span>';
+        btn.querySelector('b').textContent = choice.label;
+        btn.querySelector('span').textContent = choice.note || '';
+        btn.disabled = !!choice.disabled;
+        btn.addEventListener('click', () => {
+          $('#eventOverlay').classList.add('hidden');
+          resolve(choice.id);
+        });
+        box.appendChild(btn);
+      }
+      $('#eventOverlay').classList.remove('hidden');
+    });
+  }
+
+  /* --- フロア・開始・終了 --- */
+  function startFloor(floor) {
+    const gen = generateFloor(floor);
+    state.floor = floor;
+    state.walls = gen.walls;
+    state.player = { ...gen.playerStart };
+    state.stairs = gen.stairs;
+    state.gem = gen.gem;
+    state.enemies = gen.enemies;
+    state.floorItems = gen.floorItems;
+    state.shopItems = gen.shopItems;
+    state.chest = gen.chest;
+    state.hiddenTraps = gen.hiddenTraps;
+    clearEntities();
+    render();
+    if (gen.isMonsterHouse) log('モンスターハウスだ！ 囲まれる前に逃げるか戦うか…。');
+    else if (gen.isShop) log('店がある。商品に乗ると買える。');
+    return gen;
+  }
+  function saveRun() {
+    if (!state.playing) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        floor: state.floor, hp: state.hp, maxHp: state.maxHp,
+        baseAtk: state.baseAtk, level: state.level, xp: state.xp,
+        score: state.score, gold: state.gold, kills: state.kills,
+        hunger: state.hunger, inventory: state.inventory,
+        aliases: state.aliases, identified: state.identified,
+      }));
+    } catch (_) { /* 続行 */ }
+  }
+  function loadRun() {
+    try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); }
+    catch (_) { return null; }
+  }
+  function clearSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (_) { /* 続行 */ }
+  }
+  async function startGame(resumeSave) {
+    state.playing = true;
+    state.busy = true;
+    state.maxHp = 15;
+    state.hp = 15;
+    state.baseAtk = 3;
+    state.level = 1;
+    state.xp = 0;
+    state.score = 0;
+    state.gold = 0;
+    state.kills = 0;
+    state.hunger = 100;
+    state.turnCount = 0;
+    state.poison = 0;
+    state.sleepTurns = 0;
+    state.wanted = false;
+    state.aliases = makeAliases();
+    state.identified = {};
+    state.recorded = false;
+    let startAt = 1;
+    if (resumeSave) {
+      Object.assign(state, {
+        hp: resumeSave.hp, maxHp: resumeSave.maxHp, baseAtk: resumeSave.baseAtk,
+        level: resumeSave.level, xp: resumeSave.xp, score: resumeSave.score,
+        gold: resumeSave.gold, kills: resumeSave.kills, hunger: resumeSave.hunger,
+        inventory: resumeSave.inventory, aliases: resumeSave.aliases,
+        identified: resumeSave.identified,
+      });
+      startAt = resumeSave.floor;
+    } else {
+      const town = loadTown();
+      state.inventory = town.carried.splice(0, 12);
+      if (!state.inventory.length) {
+        state.inventory = [makeItem('bread', 1), makeItem('potionHeal', 1)];
+      }
+      saveTown(town);
+    }
+    $('#startScreen').classList.add('hidden');
+    $('#overOverlay').classList.add('hidden');
+    $('#gameScreen').classList.remove('hidden');
+    document.body.classList.add('playing');
+    startFloor(startAt);
+    log(resumeSave ? '地下' + startAt + '階から再開。' : '地下1階。宝玉は地下30階だ。');
+    saveRun();
+    await floorBanner('地下 ' + startAt + ' 階');
+    state.busy = false;
+  }
+  function endRun(kind) {
+    state.playing = false;
+    clearSave();
+    const town = loadTown();
+    if (kind === 'death') {
+      town.carried = [];
+      log('力尽きた…持ち物は全て失った。');
+    } else {
+      town.carried = state.inventory.map(item =>
+        item.kind === 'equipment' ? { ...item, equipped: false } : item);
+    }
+    saveTown(town);
+    recordResult(kind === 'clear');
+    const best = bestRecords();
+    $('#overTitle').textContent =
+      kind === 'clear' ? '宝玉を持ち帰った！' :
+      kind === 'return' ? '地上へ帰還した' : '力尽きた…';
+    $('#overText').textContent =
+      kind === 'clear' ? '地下30階の宝玉を手に入れ、騎士は帰還した！ 持ち物は町に持ち帰った。' :
+      kind === 'return' ? '帰還の巻物で地上へ戻った。持ち物は倉庫に預けられる。' :
+      '地下' + state.floor + '階で倒れた。持ち物とお金は全て失った。倉庫の物だけが残る。';
+    $('#overFloor').textContent = state.floor;
+    $('#overScore').textContent = state.score.toLocaleString();
+    $('#overBest').textContent =
+      'BEST FLOOR ' + Math.max(best.floor, state.floor) +
+      ' / BEST SCORE ' + Math.max(best.score, state.score).toLocaleString();
+    $('#overOverlay').classList.remove('hidden');
+    renderTown();
+    refreshStartScreen();
+  }
+  function refreshStartScreen() {
+    const best = bestRecords();
+    $('#bestFloor').textContent = best.floor || '-';
+    $('#bestScore').textContent = best.score ? best.score.toLocaleString() : '-';
+    $('#continueBtn').classList.toggle('hidden', !loadRun());
+  }
+
+  /* --- 戦闘 --- */
+  function gainXp(amount) {
+    state.xp += amount;
+    while (state.xp >= 6 + (state.level - 1) * 6) {
+      state.xp -= 6 + (state.level - 1) * 6;
+      state.level++;
+      state.maxHp += 4;
+      state.hp = Math.min(state.maxHp, state.hp + 10);
+      if (state.level % 3 === 0) state.baseAtk++;
+      log('レベルアップ！ LV' + state.level + 'になった。');
+      particles(state.player.x, state.player.y, '#a5f3fc');
+      sfx.level();
+    }
+  }
+  function killEnemy(enemy) {
+    state.enemies = state.enemies.filter(e => e !== enemy);
+    state.kills++;
+    const base = MONSTERS[enemy.kind];
+    state.score += base.xp * 10 + state.floor * 2;
+    log(base.name + 'を倒した！');
+    particles(enemy.x, enemy.y, '#f0abfc');
+    if (Math.random() < 0.25) {
+      const gold = 10 + rand(30) + state.floor * 2;
+      state.gold += gold;
+      log(gold + 'ゴールドを手に入れた。');
+    } else if (Math.random() < 0.12) {
+      state.floorItems.push({ x: enemy.x, y: enemy.y, kind: pick(ITEM_KINDS) });
+    }
+    gainXp(base.xp);
+    render();
+  }
+  function damagePlayer(amount, sourceName) {
+    if (Math.random() < 0.1) {
+      log(sourceName + 'の攻撃をかわした！');
+      dmgNumber(state.player.x, state.player.y, 'MISS');
+      return;
+    }
+    const reduced = Math.max(1, amount - playerDef() -
+      (equippedSeals().has('guard') ? 1 : 0));
+    state.hp -= reduced;
+    log(sourceName + 'の攻撃！ ' + reduced + 'ダメージ。');
+    dmgNumber(state.player.x, state.player.y, '-' + reduced, 'hurt');
+    vibrate(60);
+    flashEntity('player');
+    shakeBoard();
+    sfx.hurt();
+    render();
+  }
+  function checkDeath() {
+    if (state.hp <= 0) {
+      state.hp = 0;
+      render();
+      endRun('death');
+      return true;
+    }
+    return false;
+  }
+
+  function enemyTurn() {
+    state.turnCount++;
+    if (state.turnCount % (equippedSeals().has('hunger') ? 16 : 8) === 0) {
+      if (state.hunger > 0) {
+        state.hunger--;
+        if (state.hunger === 20) log('お腹が空いてきた…。');
+        if (state.hunger === 0) log('空腹で力が入らない！');
+      } else {
+        state.hp -= 1;
+        log('空腹で1ダメージ。');
+        dmgNumber(state.player.x, state.player.y, '🍞-1', 'hurt');
+        if (checkDeath()) return;
+      }
+    }
+    if (state.poison > 0) {
+      state.poison--;
+      state.hp -= 1;
+      dmgNumber(state.player.x, state.player.y, '☠-1', 'hurt');
+      if (checkDeath()) return;
+    }
+    for (const enemy of [...state.enemies]) {
+      if (!state.playing) return;
+      enemy.turnCount++;
+      const base = MONSTERS[enemy.kind];
+      if (enemy.sleep > 0) { enemy.sleep--; continue; }
+      const dist = cheby(enemy, state.player);
+      if (dist > 8 && !enemy.alert) continue;
+      enemy.alert = true;
+      const moves = base.ability === 'fast' ? 2 : 1;
+      for (let m = 0; m < moves; m++) {
+        if (!state.playing) return;
+        if (cheby(enemy, state.player) === 1) {
+          const dir = { x: state.player.x - enemy.x, y: state.player.y - enemy.y };
+          lunge('e' + enemy.id, dir);
+          slashFx(state.player.x, state.player.y, dir);
+          knockback('player', dir);
+          if (base.ability === 'steal' && Math.random() < 0.5 && state.gold > 0) {
+            const stolen = Math.min(state.gold, 30 + rand(70));
+            state.gold -= stolen;
+            log('盗賊に' + stolen + 'ゴールド盗まれた！');
+            enemy.alert = false;
+            const cells = [];
+            for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+              if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
+            }
+            const dest = pick(cells);
+            enemy.x = dest.x; enemy.y = dest.y;
+            clearEntities();
+          } else {
+            damagePlayer(enemy.atk, base.name);
+            if (base.ability === 'poison' && Math.random() < 0.4 &&
+              !equippedSeals().has('poisonGuard')) {
+              state.poison = Math.max(state.poison, 4);
+              log('毒を受けた！');
+            }
+            if (checkDeath()) return;
+          }
+          break;
+        }
+        if (base.ability === 'breath' && dist >= 2 && dist <= 3 &&
+          enemy.turnCount % 3 === 0) {
+          log('ドラゴンの炎ブレス！');
+          particles(state.player.x, state.player.y, '#fb923c');
+          damagePlayer(enemy.atk + 2, '炎ブレス');
+          if (checkDeath()) return;
+          break;
+        }
+        if (base.ability === 'warp' && dist >= 2 && dist <= 4 &&
+          enemy.turnCount % 4 === 0) {
+          const cells = [];
+          for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+            if (!state.walls.has(key(x, y)) && !enemyAt(x, y) &&
+              !(x === state.player.x && y === state.player.y)) cells.push({ x, y });
+          }
+          const dest = pick(cells);
+          state.player = dest;
+          clearEntities();
+          log('闇魔導士にワープさせられた！');
+          break;
+        }
+        if (base.ability === 'slow' && enemy.turnCount % 2 === 0) break;
+        let step = null;
+        if (enemy.confused > 0) {
+          enemy.confused--;
+          const d = pick(DIR_LIST);
+          const nx = enemy.x + d.x, ny = enemy.y + d.y;
+          if (inBoard(nx, ny) && !state.walls.has(key(nx, ny)) && !enemyAt(nx, ny) &&
+            !(nx === state.player.x && ny === state.player.y)) step = { x: nx, y: ny };
+        } else {
+          const blocked = new Set(state.enemies
+            .filter(e => e !== enemy).map(e => key(e.x, e.y)));
+          step = nextStep(state.walls, blocked, enemy, state.player,
+            base.ability === 'phase');
+          if (step && step.x === state.player.x && step.y === state.player.y) step = null;
+          if (step && enemyAt(step.x, step.y)) step = null;
+        }
+        if (step) { enemy.x = step.x; enemy.y = step.y; }
+      }
+    }
+    render();
+    saveRun();
+  }
+
+  /* --- プレイヤーの1手 --- */
+  async function playerStep(dirName) {
+    const d = DIRS[dirName];
+    if (!d) return false;
+    if (dirName !== 'wait') {
+      const nx = state.player.x + d.x;
+      const ny = state.player.y + d.y;
+      if (!inBoard(nx, ny) || state.walls.has(key(nx, ny))) {
+        log('壁に阻まれた。');
+        return false;
+      }
+      const enemy = enemyAt(nx, ny);
+      if (enemy) {
+        lunge('player', d);
+        knightAttackAnim();
+        if (d.x) state.facing = d.x;
+        slashFx(nx, ny, d);
+        knockback('e' + enemy.id, d);
+        const crit = Math.random() < (equippedSeals().has('crit') ? 0.2 : 0.1);
+        let dmg = Math.max(1, playerAtk() - enemy.def) * (crit ? 2 : 1);
+        if (equippedSeals().has('fire')) dmg += 2;
+        enemy.hp -= dmg;
+        enemy.alert = true;
+        dmgNumber(nx, ny, crit ? dmg + '!' : String(dmg), crit ? 'crit' : '');
+        flashEntity('e' + enemy.id);
+        sfx.slash();
+        if (enemy.hp <= 0) {
+          await sleep(120);
+          killEnemy(enemy);
+        } else {
+          if (enemy.kind === 'slime' && !enemy.splitDone && Math.random() < 0.4) {
+            enemy.splitDone = true;
+            const cell = DIR_LIST
+              .map(dd => ({ x: enemy.x + dd.x, y: enemy.y + dd.y }))
+              .find(c => inBoard(c.x, c.y) && !state.walls.has(key(c.x, c.y)) &&
+                !enemyAt(c.x, c.y) && !(c.x === state.player.x && c.y === state.player.y));
+            if (cell) {
+              const child = makeEnemy('slime', cell.x, cell.y, state.floor);
+              child.alert = true;
+              state.enemies.push(child);
+              log('スライムが分裂した！');
+            }
+          } else {
+            log(MONSTERS[enemy.kind].name + 'に' + dmg + 'ダメージ' +
+              (crit ? '（会心！）' : '') + '。');
+          }
+          render();
+        }
+        return true;
+      }
+      state.player = { x: nx, y: ny };
+      if (d.x) state.facing = d.x;
+      knightWalkAnim();
+      sfx.move();
+      render();
+
+      if (state.gem && nx === state.gem.x && ny === state.gem.y) {
+        state.score += 5000;
+        log('宝玉を手に入れた！');
+        particles(nx, ny, '#7dd3fc');
+        sfx.level();
+        await sleep(500);
+        endRun('clear');
+        return true;
+      }
+      if (state.stairs && nx === state.stairs.x && ny === state.stairs.y) {
+        log('階段を降りた。');
+        await sleep(250);
+        startFloor(state.floor + 1);
+        await floorBanner('地下 ' + state.floor + ' 階');
+        return true;
+      }
+      const shopIdx = state.shopItems.findIndex(i => i.x === nx && i.y === ny);
+      if (shopIdx >= 0) {
+        const shopItem = state.shopItems[shopIdx];
+        const item = makeItem(shopItem.kind, state.floor);
+        const choice = await showEvent('🏪', '店',
+          itemDisplayName(item) + '：' + shopItem.price + 'ゴールド（所持 ' + state.gold + '）',
+          [
+            { id: 'buy', label: '買う', note: shopItem.price + 'ゴールド',
+              disabled: state.gold < shopItem.price || state.inventory.length >= 12 },
+            { id: 'steal', label: '盗む', note: '警備兵が襲ってくる' },
+            { id: 'leave', label: 'やめる', note: '' },
+          ]);
+        if (choice === 'buy') {
+          state.gold -= shopItem.price;
+          state.shopItems.splice(shopIdx, 1);
+          state.inventory.push(item);
+          log(itemDisplayName(item) + 'を買った。');
+          sfx.pickup();
+        } else if (choice === 'steal') {
+          state.shopItems.splice(shopIdx, 1);
+          if (state.inventory.length < 12) state.inventory.push(item);
+          state.wanted = true;
+          log('盗んだ！ 警備兵が現れた！');
+          sfx.trap();
+          shakeBoard();
+          for (let i = 0; i < 3; i++) {
+            const cell = DIR_LIST
+              .map(dd => ({ x: nx + dd.x * 2, y: ny + dd.y * 2 }))
+              .find(c => inBoard(c.x, c.y) && !state.walls.has(key(c.x, c.y)) &&
+                !enemyAt(c.x, c.y));
+            if (cell) {
+              const guard = makeEnemy('skeleton', cell.x, cell.y, state.floor + 6);
+              guard.alert = true;
+              state.enemies.push(guard);
+            }
+          }
+        }
+        render();
+        return true;
+      }
+      if (state.chest && nx === state.chest.x && ny === state.chest.y) {
+        state.chest = null;
+        if (Math.random() < 0.2) {
+          const mimic = makeEnemy('mimic', nx, ny, state.floor);
+          mimic.alert = true;
+          state.enemies.push(mimic);
+          const escape = DIR_LIST
+            .map(dd => ({ x: nx + dd.x, y: ny + dd.y }))
+            .find(c => inBoard(c.x, c.y) && !state.walls.has(key(c.x, c.y)) && !enemyAt(c.x, c.y));
+          if (escape) state.player = escape;
+          log('宝箱はミミックだった！');
+          sfx.trap();
+          shakeBoard();
+        } else if (state.inventory.length < 12) {
+          const item = makeItem(pick(ITEM_KINDS), state.floor);
+          state.inventory.push(item);
+          log('宝箱から' + itemDisplayName(item) + 'を手に入れた！');
+          particles(nx, ny);
+          sfx.pickup();
+        } else {
+          const gold = 80 + state.floor * 10;
+          state.gold += gold;
+          log('宝箱から' + gold + 'ゴールド！');
+          sfx.pickup();
+        }
+        render();
+        return true;
+      }
+      const trap = state.hiddenTraps.find(h => h.x === nx && h.y === ny);
+      if (trap) {
+        state.hiddenTraps = state.hiddenTraps.filter(h => h !== trap);
+        sfx.trap();
+        shakeBoard();
+        if (trap.kind === 'warp') {
+          const cells = [];
+          for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+            if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
+          }
+          state.player = pick(cells);
+          clearEntities();
+          log('ワープ罠！ 別の場所へ飛ばされた。');
+        } else if (trap.kind === 'sleep') {
+          state.sleepTurns = 3;
+          log('眠り罠！ 眠ってしまった…（3ターン行動不能）');
+        } else if (trap.kind === 'mine') {
+          state.hp -= 8;
+          log('地雷だ！ 爆発で8ダメージ。');
+          dmgNumber(nx, ny, '-8', 'hurt');
+          for (const e of [...state.enemies]) {
+            if (cheby(e, { x: nx, y: ny }) <= 1) {
+              e.hp -= 8;
+              if (e.hp <= 0) killEnemy(e);
+            }
+          }
+          if (checkDeath()) return true;
+        } else if (trap.kind === 'poisonArrow') {
+          if (equippedSeals().has('poisonGuard')) log('毒矢罠！ しかし毒無効の印が防いだ。');
+          else { state.poison = Math.max(state.poison, 4); log('毒矢罠！ 毒状態になった。'); }
+        } else if (trap.kind === 'pit') {
+          if (state.floor >= MAX_FLOOR) {
+            log('落とし穴だが、これ以上深くはない。');
+          } else {
+            log('落とし穴！ 次の階へ落ちた…。');
+            render();
+            await sleep(400);
+            startFloor(state.floor + 1);
+            await floorBanner('地下 ' + state.floor + ' 階');
+            return true;
+          }
+        }
+        render();
+        return true;
+      }
+      const itemIdx = state.floorItems.findIndex(i => i.x === nx && i.y === ny);
+      if (itemIdx >= 0) {
+        const floorItem = state.floorItems[itemIdx];
+        if (state.inventory.length >= 12) {
+          log('持ち物がいっぱいで拾えない。');
+        } else {
+          state.floorItems.splice(itemIdx, 1);
+          const item = makeItem(floorItem.kind, state.floor);
+          state.inventory.push(item);
+          log(itemDisplayName(item) + 'を拾った。');
+          sfx.pickup();
+        }
+        render();
+        return true;
+      }
+    }
+    return true;
+  }
+  async function takeTurn(dirName) {
+    if (!state.playing || state.busy) return;
+    state.busy = true;
+    if (state.sleepTurns > 0) {
+      state.sleepTurns--;
+      log('眠っている…（残り' + state.sleepTurns + 'ターン）');
+      render();
+      await sleep(220);
+      enemyTurn();
+      state.busy = false;
+      return;
+    }
+    const consumed = await playerStep(dirName);
+    if (!state.playing) { state.busy = false; return; }
+    if (consumed) {
+      await sleep(120);
+      enemyTurn();
+    }
+    state.busy = false;
+  }
+
+  /* --- 持ち物 --- */
+  function toggleEquip(index) {
+    const item = state.inventory[index];
+    if (!item || item.kind !== 'equipment') return false;
+    if (item.equipped) {
+      if (item.cursed) { log('呪われていて外せない！ 解呪の巻物が必要だ。'); return false; }
+      item.equipped = false;
+      log(equipmentName(item) + 'を外した。');
+    } else {
+      const current = equippedItem(item.slot);
+      if (current) {
+        if (current.cursed) { log('呪われた装備が外せない！'); return false; }
+        current.equipped = false;
+      }
+      item.equipped = true;
+      log(equipmentName(item) + 'を装備した！' +
+        (item.cursed ? ' ……呪われている！ 外せなくなった。' : ''));
+      sfx.pickup();
+    }
+    render();
+    return true;
+  }
+  function openInventory() {
+    if (!state.playing || state.busy) return;
+    const box = $('#inventoryList');
+    box.innerHTML = '';
+    if (!state.inventory.length) {
+      box.innerHTML = '<p class="invEmpty">何も持っていない。</p>';
+    }
+    const hasBag = state.inventory.some(i => ITEM_DEFS[i.kind] && ITEM_DEFS[i.kind].bag);
+    state.inventory.forEach((item, index) => {
+      const def = ITEM_DEFS[item.kind];
+      const row = document.createElement('div');
+      row.className = 'invRow';
+      const iconName = item.kind === 'equipment'
+        ? (item.slot === 'weapon' ? 'sword' : 'shield') : def.icon;
+      row.innerHTML = img(iconName) +
+        '<span class="invTexts"><span class="invName"></span><span class="invNote"></span></span>' +
+        '<span class="invBtns"></span>';
+      row.querySelector('.invName').textContent = itemDisplayName(item);
+      row.querySelector('.invNote').textContent = itemNote(item);
+      const btns = row.querySelector('.invBtns');
+      const addBtn = (label, fn) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'invBtn';
+        btn.textContent = label;
+        btn.addEventListener('click', fn);
+        btns.appendChild(btn);
+      };
+      if (item.kind === 'equipment') {
+        addBtn(item.equipped ? '外す' : '装備', () => {
+          if (toggleEquip(index)) { closeInventory(); consumeTurnAfterItem(); }
+          else openInventory();
+        });
+      } else if (def.bag) {
+        if (item.contents && item.contents.length) {
+          addBtn('出す', () => { takeFromBag(index); openInventory(); });
+        }
+      } else {
+        addBtn(def.wand ? '振る' : '使う', () => useItem(index));
+      }
+      if (hasBag && !(def && def.bag) && !item.equipped) {
+        addBtn('鞄へ', () => { putIntoBag(index); openInventory(); });
+      }
+      box.appendChild(row);
+    });
+    $('#inventoryOverlay').classList.remove('hidden');
+  }
+  function closeInventory() {
+    $('#inventoryOverlay').classList.add('hidden');
+  }
+  async function consumeTurnAfterItem() {
+    state.busy = true;
+    render();
+    await sleep(160);
+    enemyTurn();
+    state.busy = false;
+  }
+  function putIntoBag(index) {
+    const item = state.inventory[index];
+    const bagIndex = state.inventory.findIndex(i => {
+      const def = ITEM_DEFS[i.kind];
+      if (!def || !def.bag) return false;
+      if (i.kind === 'bagSave') return i.contents.length < 4;
+      if (i.kind === 'bagFuse') {
+        return item.kind === 'equipment' && i.contents.length < 2 &&
+          (i.contents.length === 0 || i.contents[0].slot === item.slot);
+      }
+      if (i.kind === 'bagEnhance') return item.kind === 'equipment';
+      return false;
+    });
+    if (bagIndex < 0) { log('入れられる鞄がない。'); return; }
+    const bag = state.inventory[bagIndex];
+    state.inventory.splice(index, 1);
+    if (bag.kind === 'bagEnhance') {
+      item.plus = Math.min(9, item.plus + 1);
+      log('強化の鞄！ ' + equipmentName(item) + 'になった。鞄は壊れた。');
+      state.inventory.splice(state.inventory.indexOf(bag), 1);
+      state.inventory.push(item);
+      sfx.level();
+    } else if (bag.kind === 'bagFuse') {
+      bag.contents.push(item);
+      log(itemDisplayName(item) + 'を合成の鞄に入れた。');
+      if (bag.contents.length === 2) {
+        const [a, b] = bag.contents;
+        const seals = [...new Set([...(a.seals || []), ...(b.seals || [])])];
+        const fused = { ...a, plus: Math.min(9, a.plus + b.plus + 1),
+          seals, cursed: false, equipped: false };
+        bag.contents = [fused];
+        log('合成成功！ ' + equipmentName(fused) + 'になった。');
+        sfx.level();
+      }
+    } else {
+      bag.contents.push(item);
+      log(itemDisplayName(item) + 'を保存の鞄に入れた。');
+    }
+    render();
+  }
+  function takeFromBag(index) {
+    const bag = state.inventory[index];
+    if (!bag.contents || !bag.contents.length) return;
+    if (state.inventory.length >= 12) { log('持ち物がいっぱいで出せない。'); return; }
+    const item = bag.contents.shift();
+    state.inventory.push(item);
+    log(itemDisplayName(item) + 'を鞄から出した。');
+    render();
+  }
+  async function useItem(index) {
+    const item = state.inventory[index];
+    if (!item || state.busy) return;
+    const kind = item.kind;
+    closeInventory();
+    state.busy = true;
+    let used = true;
+    const wasUnidentified = ITEM_DEFS[kind] && ITEM_DEFS[kind].unidentified &&
+      !state.identified[kind];
+    const nearestEnemy = () => [...state.enemies]
+      .sort((a, b) => manhattan(a, state.player) - manhattan(b, state.player))[0];
+    if (kind === 'potionHeal') {
+      const healed = Math.min(20, state.maxHp - state.hp);
+      state.hp += healed;
+      dmgNumber(state.player.x, state.player.y, '+' + healed, 'heal');
+      log('回復ポーションを使った。HPが' + healed + '回復。');
+      sfx.pickup();
+    } else if (kind === 'potionPoison') {
+      if (equippedSeals().has('poisonGuard')) log('毒ポーションだった！ しかし毒無効の印が防いだ。');
+      else { state.poison = Math.max(state.poison, 5); log('毒ポーションだった！ 毒状態になった…。'); }
+      sfx.trap();
+    } else if (kind === 'potionAntidote') {
+      state.poison = 0;
+      log('解毒ポーションを使った。毒が治った。');
+      sfx.pickup();
+    } else if (kind === 'bread') {
+      state.hunger = Math.min(100, state.hunger + 60);
+      log('パンを食べた。満腹度' + state.hunger + '。');
+      sfx.pickup();
+    } else if (kind === 'scrollIdentify') {
+      for (const k of Object.keys(ITEM_DEFS)) state.identified[k] = true;
+      log('識別の巻物！ 持ち物すべての正体が分かった。');
+      sfx.level();
+    } else if (kind === 'scrollUncurse') {
+      let count = 0;
+      for (const i of state.inventory) {
+        if (i.kind === 'equipment' && i.cursed) { i.cursed = false; count++; }
+      }
+      log('解呪の巻物！ ' + (count ? count + '個の呪いが解けた。' : '呪われた装備はなかった。'));
+      sfx.level();
+    } else if (kind === 'scrollReturn') {
+      log('帰還の巻物！ 地上へ戻る…。');
+      state.inventory.splice(index, 1);
+      if (wasUnidentified) state.identified[kind] = true;
+      sfx.level();
+      await sleep(500);
+      endRun('return');
+      state.busy = false;
+      return;
+    } else if (kind === 'scrollWarp') {
+      const cells = [];
+      for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+        if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
+      }
+      particles(state.player.x, state.player.y, '#c4b5fd');
+      state.player = pick(cells);
+      clearEntities();
+      log('ワープの巻物！ 別の場所へ飛んだ。');
+      sfx.level();
+    } else if (kind === 'scrollBlast') {
+      const targets = state.enemies.filter(e => cheby(e, state.player) <= 2);
+      shakeBoard();
+      vibrate(80);
+      for (const enemy of targets) {
+        enemy.hp -= 15;
+        enemy.alert = true;
+        dmgNumber(enemy.x, enemy.y, '15', 'crit');
+        flashEntity('e' + enemy.id);
+      }
+      log('爆発の巻物！ 周囲の敵に15ダメージ。');
+      await sleep(180);
+      for (const enemy of targets.filter(e => e.hp <= 0)) killEnemy(enemy);
+    } else if (kind === 'arrows' || kind === 'wandFire' ||
+      kind === 'wandSleep' || kind === 'wandWarp') {
+      const target = nearestEnemy();
+      if (!target) { log('対象の敵がいない。'); used = false; }
+      else if (kind === 'wandSleep') {
+        target.sleep = 5;
+        target.alert = true;
+        log(MONSTERS[target.kind].name + 'を眠らせた！');
+        sfx.level();
+      } else if (kind === 'wandWarp') {
+        const cells = [];
+        for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+          if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
+        }
+        const dest = pick(cells);
+        target.x = dest.x;
+        target.y = dest.y;
+        clearEntities();
+        log(MONSTERS[target.kind].name + 'をワープさせた！');
+        sfx.level();
+      } else {
+        const dmg = kind === 'arrows' ? 8 : 12;
+        target.hp -= dmg;
+        target.alert = true;
+        dmgNumber(target.x, target.y, String(dmg), 'crit');
+        flashEntity('e' + target.id);
+        log((kind === 'arrows' ? '矢を放った！ ' : '炎の杖！ ') +
+          MONSTERS[target.kind].name + 'に' + dmg + 'ダメージ。');
+        sfx.slash();
+        await sleep(160);
+        if (target.hp <= 0) killEnemy(target);
+      }
+      if (used && ITEM_DEFS[kind].wand) {
+        item.charges--;
+        if (item.charges <= 0) {
+          log('杖は砕け散った。');
+        } else {
+          used = false; // 杖は残る（ターンだけ消費）
+          if (wasUnidentified) {
+            state.identified[kind] = true;
+            log('（' + state.aliases[kind] + 'の正体は' + ITEM_DEFS[kind].name + 'だった）');
+          }
+          render();
+          await sleep(160);
+          enemyTurn();
+          state.busy = false;
+          return;
+        }
+      }
+    }
+    if (!used) { state.busy = false; return; }
+    if (wasUnidentified) {
+      state.identified[kind] = true;
+      log('（' + state.aliases[kind] + 'の正体は' + ITEM_DEFS[kind].name + 'だった）');
+    }
+    state.inventory.splice(index, 1);
+    render();
+    await sleep(160);
+    enemyTurn();
+    state.busy = false;
+  }
+
+  /* --- 入力・初期化 --- */
+  document.querySelectorAll('.padOverlay button').forEach(btn => {
+    btn.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      takeTurn(btn.dataset.dir);
+    });
+  });
+  let touchStart = null;
+  boardEl.addEventListener('touchstart', event => {
+    const t = event.touches[0];
+    touchStart = { x: t.clientX, y: t.clientY };
+  }, { passive: true });
+  boardEl.addEventListener('touchend', event => {
+    if (!touchStart) return;
+    const t = event.changedTouches[0];
+    const dx = t.clientX - touchStart.x;
+    const dy = t.clientY - touchStart.y;
+    touchStart = null;
+    if (Math.hypot(dx, dy) < 24) return;
+    const angle = Math.atan2(dy, dx);
+    const sector = Math.round(angle / (Math.PI / 4));
+    const dirs = ['right', 'downRight', 'down', 'downLeft',
+      'left', 'upLeft', 'up', 'upRight'];
+    takeTurn(dirs[(sector + 8) % 8]);
+  }, { passive: true });
+  document.addEventListener('keydown', event => {
+    const map = {
+      ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+      w: 'up', s: 'down', a: 'left', d: 'right',
+      q: 'upLeft', e: 'upRight', z: 'downLeft', c: 'downRight',
+      ' ': 'wait',
+    };
+    const dir = map[event.key];
+    if (dir) { event.preventDefault(); takeTurn(dir); }
+  });
+  $('#waitBtn').addEventListener('click', () => takeTurn('wait'));
+  $('#inventoryBtn').addEventListener('click', openInventory);
+  $('#inventoryCloseBtn').addEventListener('click', closeInventory);
+  $('#startBtn').addEventListener('click', () => startGame(null));
+  $('#continueBtn').addEventListener('click', () => startGame(loadRun()));
+  $('#retryBtn').addEventListener('click', () => {
+    $('#overOverlay').classList.add('hidden');
+    startGame(null);
+  });
+  $('#restartBtn').addEventListener('click', async () => {
+    if (state.busy) return;
+    const choice = await showEvent('⚠', '最初から',
+      '現在の冒険を捨てて最初から潜る？ 持ち物は失われる。',
+      [
+        { id: 'yes', label: '最初から潜る', note: '持ち物は全ロスト' },
+        { id: 'no', label: 'やめる', note: '' },
+      ]);
+    if (choice === 'yes') {
+      const town = loadTown();
+      town.carried = [];
+      saveTown(town);
+      clearSave();
+      startGame(null);
+    }
+  });
+  $('#soundBtn').addEventListener('click', () => {
+    soundOn = !soundOn;
+    $('#soundBtn').textContent = soundOn ? '♪' : '✕';
+  });
+  $('#heroImg').src = A.knightIdle;
+  renderTown();
+  refreshStartScreen();
+})();
