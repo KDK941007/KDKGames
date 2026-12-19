@@ -193,3 +193,16 @@ h1{font-size:21px}
   .board{width:min(100%,calc(100dvh - 372px))}
   .dpad{grid-template-columns:repeat(3,43px);grid-template-rows:repeat(3,43px)}
 }
+
+/* ---- v12: タップ操作・生成イラスト ---- */
+.board{width:min(100%,calc(100dvh - 300px))}
+@media(max-height:700px){.board{width:min(100%,calc(100dvh - 272px))}}
+.tapControls{display:flex;align-items:center;gap:8px;margin-top:8px}
+.tapHint{flex:1;color:var(--muted);font-size:11.5px;font-weight:800;line-height:1.4}
+#waitBtn,#restartBtn{min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:12px;
+  background:var(--panel);color:var(--text);font-weight:900}
+.tapControls .portalBackBtn{margin:0;padding:8px 2px;white-space:nowrap}
+.entity .sprite img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.cell img{width:88%;height:88%;object-fit:contain;pointer-events:none;
+  filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
+.hero img{width:120px;height:120px;object-fit:contain}
