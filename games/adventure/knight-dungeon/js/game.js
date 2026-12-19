@@ -1230,8 +1230,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       };
       if (item.kind === 'equipment') {
         addBtn(item.equipped ? '外す' : '装備', () => {
-          if (toggleEquip(index)) { closeInventory(); consumeTurnAfterItem(); }
-          else openInventory();
+          toggleEquip(index);  // 装備の付け外しはターン消費なし
+          openInventory();
         });
       } else if (def.bag) {
         if (item.contents && item.contents.length) {
