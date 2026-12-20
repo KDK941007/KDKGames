@@ -212,7 +212,7 @@
       const stairs = gem ? null : far[0];
       if (!reachable(walls, playerStart, far[0])) continue;
       const rest = shuffled.filter(c => c !== far[0]);
-      const used = new Set();
+      const used = new Set([key(far[0].x, far[0].y), key(playerStart.x, playerStart.y)]);
       const take = (filter) => {
         const cell = rest.find(c => !used.has(key(c.x, c.y)) && (!filter || filter(c)));
         if (cell) used.add(key(cell.x, cell.y));
@@ -220,7 +220,7 @@
       };
 
       const isMonsterHouse = floor % 7 === 4;
-      const isShop = floor % 5 === 3;
+      let isShop = floor % 5 === 3;
       const enemies = [];
       // 序盤（1-5階）は出現数を1体減らして緩和
       const enemyCount = floor <= 5
@@ -231,12 +231,18 @@
         if (cell) enemies.push(makeEnemy(monsterKindForFloor(floor), cell.x, cell.y, floor));
       }
       if (isMonsterHouse) {
-        const room = pick(rooms.filter(r =>
-          manhattan({ x: r.x, y: r.y }, playerStart) >= 8)) || rooms[rooms.length - 1];
+        const houseRooms = rooms.filter(r =>
+          manhattan({ x: r.x, y: r.y }, playerStart) >= 8 &&
+          !(playerStart.x >= r.x && playerStart.x < r.x + r.w &&
+            playerStart.y >= r.y && playerStart.y < r.y + r.h));
+        const room = pick(houseRooms) ||
+          rooms.filter(r => !(playerStart.x >= r.x &&
+            playerStart.x < r.x + r.w && playerStart.y >= r.y &&
+            playerStart.y < r.y + r.h)).pop() || rooms[rooms.length - 1];
         for (let y = room.y; y < room.y + room.h; y++) {
           for (let x = room.x; x < room.x + room.w; x++) {
-            if (rng() < 0.45 && !used.has(key(x, y)) &&
-              !(x === playerStart.x && y === playerStart.y)) {
+            if (enemies.length < 30 && rng() < 0.45 && !used.has(key(x, y)) &&
+              cheby({ x, y }, playerStart) > 1) {
               used.add(key(x, y));
               const e = makeEnemy(monsterKindForFloor(floor), x, y, floor);
               e.alert = true;
@@ -268,12 +274,17 @@
       const shopItems = [];
       let shopkeeper = null;
       if (isShop) {
-        const room = rooms
-          .filter(r => r.w >= 5 && r.h >= 3 &&
-            manhattan({ x: r.x, y: r.y }, playerStart) >= 8 &&
+        const shopRoomCandidates = minW => rooms
+          .filter(r => r.w >= minW && r.h >= 3 &&
             !(playerStart.x >= r.x && playerStart.x < r.x + r.w &&
-              playerStart.y >= r.y && playerStart.y < r.y + r.h))
-          .sort((a, b) => b.w - a.w)[0];
+              playerStart.y >= r.y && playerStart.y < r.y + r.h) &&
+            !(far[0].x >= r.x && far[0].x < r.x + r.w &&
+              far[0].y >= r.y && far[0].y < r.y + r.h))
+          .sort((a, b) =>
+            (manhattan({ x: b.x, y: b.y }, playerStart) >= 8) -
+            (manhattan({ x: a.x, y: a.y }, playerStart) >= 8) || b.w - a.w);
+        const room = shopRoomCandidates(5)[0] || shopRoomCandidates(3)[0];
+        if (!room) isShop = false;  // 店を置けないフロアは店なし扱い
         if (room) {
           const cx = room.x + Math.floor(room.w / 2);
           const cy = room.y + Math.floor(room.h / 2);
@@ -294,6 +305,15 @@
               x: c.x, y: c.y, kind,
               price: 50 + floor * 8 + rand(50),
             });
+          }
+          // 店主・商品マスに敵や床アイテムが重なっていたら取り除く
+          const shopCells = new Set([key(cx, cy),
+            ...shopItems.map(i => key(i.x, i.y))]);
+          for (let i = enemies.length - 1; i >= 0; i--) {
+            if (shopCells.has(key(enemies[i].x, enemies[i].y))) enemies.splice(i, 1);
+          }
+          for (let i = floorItems.length - 1; i >= 0; i--) {
+            if (shopCells.has(key(floorItems[i].x, floorItems[i].y))) floorItems.splice(i, 1);
           }
           // 店には食料を必ず1つ置く（満腹度で詰まないように）
           if (shopItems.length &&
@@ -435,19 +455,19 @@ potionPower: potions[4], scrollConfuse: scrolls[6], scrollRecruit: scrolls[7],
 };
 }
 function makeEquipment(floor) {
-const isWeapon = Math.random() < 0.5;
+const isWeapon = rng() < 0.5;
 const pool = (isWeapon? WEAPONS: SHIELDS)
 .filter((_, i) => floor >= i * 5);
 const base = pick(pool);
 const seals = [];
-if (Math.random() < 0.35) {
+if (rng() < 0.35) {
 seals.push(pick(isWeapon? ['fire', 'crit', 'triple']:
 ['guard', 'poisonGuard', 'hunger', 'evade', 'reflect']));
 }
 return {
 kind: 'equipment', slot: isWeapon? 'weapon': 'shield',
 name: base.name, atk: base.atk || 0, def: base.def || 0,
-plus: rand(3), seals, cursed: Math.random() < 0.1, equipped: false,
+plus: rand(3), seals, cursed: rng() < 0.1, equipped: false,
 };
 }
 function makeItem(kind, floor) {
@@ -556,6 +576,7 @@ const fl = EQUIP_FLAVOR[item.name];
 return fl ? note + '｜' + fl : note;
 }
 const def = ITEM_DEFS[item.kind];
+if (!def) return '正体不明';
 if (def.unidentified &&!state.identified[item.kind]) return '正体不明';
 if (def.bag && item.contents && item.contents.length) {
 return item.contents.map(itemDisplayName).join('、');
@@ -569,9 +590,17 @@ const SAVE_KEY = 'knight_dungeon_save_v1';
 function loadTown() {
 try {
 const town = JSON.parse(localStorage.getItem(TOWN_KEY) || 'null');
-if (town && Array.isArray(town.warehouse) && Array.isArray(town.carried)) return town;
+if (town && typeof town === 'object') {
+const validItem = i => i && typeof i === 'object' &&
+  typeof i.kind === 'string' && (i.kind === 'equipment' || ITEM_DEFS[i.kind]);
+return {
+  warehouse: Array.isArray(town.warehouse) ? town.warehouse.filter(validItem) : [],
+  carried: Array.isArray(town.carried) ? town.carried.filter(validItem) : [],
+  gold: Number.isFinite(town.gold) ? Math.max(0, town.gold) : 0,
+};
+}
 } catch (_) { /* 続行 */}
-return { warehouse: [], carried: []};
+return { warehouse: [], carried: [], gold: 0 };
 }
 function saveTown(town) {
 try { localStorage.setItem(TOWN_KEY, JSON.stringify(town));} catch (_) { /* 続行 */}
@@ -700,12 +729,19 @@ function loadRecords() {
   try {
     const r = JSON.parse(localStorage.getItem(RECORDS_KEY) || 'null');
     if (r && typeof r === 'object') {
-      return { clears: r.clears || 0, deepest: r.deepest || 0,
-        totalKills: r.totalKills || 0, seen: r.seen || {},
-        endlessDeepest: r.endlessDeepest || 0, titles: r.titles || {},
-        bossKills: r.bossKills || 0, questClears: r.questClears || 0,
-        hardClears: r.hardClears || 0, recruited: r.recruited || 0,
-        history: Array.isArray(r.history) ? r.history : [] };
+      const num = v => Number.isFinite(v) ? v : 0;
+      const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+      return { clears: num(r.clears), deepest: num(r.deepest),
+        totalKills: num(r.totalKills), seen: obj(r.seen),
+        endlessDeepest: num(r.endlessDeepest), titles: obj(r.titles),
+        bossKills: num(r.bossKills), questClears: num(r.questClears),
+        hardClears: num(r.hardClears), recruited: num(r.recruited),
+        history: Array.isArray(r.history)
+          ? r.history.filter(h => h && typeof h === 'object').map(h => ({
+              date: String(h.date || ''), result: String(h.result || ''),
+              floor: num(h.floor), score: num(h.score),
+              mode: String(h.mode || ''), difficulty: String(h.difficulty || 'normal'),
+            })) : [] };
     }
   } catch (_) { /* 続行 */ }
   return { clears: 0, deepest: 0, totalKills: 0, seen: {}, endlessDeepest: 0, titles: {}, bossKills: 0, questClears: 0, hardClears: 0, recruited: 0, history: [] };
@@ -805,7 +841,10 @@ function drawQuest() {
 function loadQuest() {
   try {
     const q = JSON.parse(localStorage.getItem(QUEST_KEY) || 'null');
-    if (q && q.type && q.label) return q;
+    if (q && ['floor', 'kills', 'bring'].includes(q.type) && q.label &&
+        Number.isFinite(q.rewardGold) &&
+        (q.type === 'bring' ? ITEM_DEFS[q.target]
+          : Number.isFinite(q.target) && Number.isFinite(q.progress))) return q;
   } catch (_) { /* 続行 */ }
   return drawQuest();
 }
@@ -956,6 +995,18 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
   }
   function enemyAt(x, y) {
     return state.enemies.find(e => e.x === x && e.y === y) || null;
+  }
+  // ワープ先候補: 壁・敵・仲間・プレイヤー・階段・宝玉のマスを避ける
+  function warpCells() {
+    const cells = [];
+    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+      if (state.walls.has(key(x, y)) || enemyAt(x, y) || allyAt(x, y)) continue;
+      if (x === state.player.x && y === state.player.y) continue;
+      if (state.stairs && x === state.stairs.x && y === state.stairs.y) continue;
+      if (state.gem && x === state.gem.x && y === state.gem.y) continue;
+      cells.push({ x, y });
+    }
+    return cells;
   }
   function clearEntities() {
     entityEls.forEach(el => el.remove());
@@ -1444,11 +1495,106 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
   function loadRun() {
     try {
       const save = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-      if (!save || typeof save !== 'object') return null;
+      if (!save || typeof save !== 'object' || Array.isArray(save)) return null;
       if (!Number.isFinite(save.floor) || !Array.isArray(save.inventory)) return null;
-      if (save.version >= 2 &&
+      if ((save.version >= 2 || Array.isArray(save.walls)) &&
           (!Array.isArray(save.walls) || !Array.isArray(save.enemies) ||
-           !save.player || !Number.isFinite(save.player.x))) return null;
+           !save.player || !Number.isFinite(save.player.x) ||
+           !Number.isFinite(save.player.y))) return null;
+      // 正規化: 破損・旧形式でも再開で落ちないようにする
+      const num = (v, d) => Number.isFinite(v) ? v : d;
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      save.floor = clamp(Math.floor(save.floor), 1, save.endless ? 9999 : MAX_FLOOR);
+      save.maxHp = clamp(num(save.maxHp, 15), 1, 9999);
+      save.hp = clamp(num(save.hp, save.maxHp), 1, save.maxHp);
+      save.baseAtk = clamp(num(save.baseAtk, 3), 0, 999);
+      save.level = clamp(num(save.level, 1), 1, 999);
+      save.xp = Math.max(0, num(save.xp, 0));
+      save.score = Math.max(0, num(save.score, 0));
+      save.gold = Math.max(0, num(save.gold, 0));
+      save.kills = Math.max(0, num(save.kills, 0));
+      save.hunger = clamp(num(save.hunger, 100), 0, 100);
+      save.special = clamp(num(save.special, 0), 0, 100);
+      save.turnCount = Math.max(0, num(save.turnCount, 0));
+      save.poison = Math.max(0, num(save.poison, 0));
+      save.sleepTurns = Math.max(0, num(save.sleepTurns, 0));
+      const validItem = i => i && typeof i === 'object' &&
+        typeof i.kind === 'string' &&
+        (i.kind === 'equipment' || ITEM_DEFS[i.kind]);
+      const sanitizeItem = i => {
+        if (i.kind === 'equipment') {
+          i.plus = clamp(num(i.plus, 0), 0, 9);
+          i.atk = Math.max(0, num(i.atk, 0));
+          i.def = Math.max(0, num(i.def, 0));
+          i.seals = Array.isArray(i.seals) ? i.seals.filter(s => SEALS[s]) : [];
+          i.name = typeof i.name === 'string' ? i.name : '装備';
+          i.slot = i.slot === 'shield' ? 'shield' : 'weapon';
+        }
+        if (ITEM_DEFS[i.kind] && ITEM_DEFS[i.kind].bag) {
+          i.contents = Array.isArray(i.contents)
+            ? i.contents.filter(validItem).map(sanitizeItem) : [];
+        }
+        if (ITEM_DEFS[i.kind] && ITEM_DEFS[i.kind].wand) {
+          i.charges = clamp(num(i.charges, 3), 0, 99);
+        }
+        return i;
+      };
+      save.inventory = save.inventory.filter(validItem).map(sanitizeItem).slice(0, 12);
+      const validCreature = c => c && typeof c === 'object' && MONSTERS[c.kind] &&
+        Number.isFinite(c.x) && Number.isFinite(c.y) &&
+        inBoard(c.x, c.y) && Number.isFinite(c.hp) && c.hp > 0;
+      const sanitizeCreature = c => {
+        c.maxHp = Math.max(c.hp, num(c.maxHp, c.hp));
+        c.atk = Math.max(0, num(c.atk, MONSTERS[c.kind].atk));
+        c.def = Math.max(0, num(c.def, MONSTERS[c.kind].def));
+        c.id = Number.isFinite(c.id) ? c.id : ++enemySeq;
+        enemySeq = Math.max(enemySeq, c.id);
+        return c;
+      };
+      if (Array.isArray(save.enemies)) {
+        save.enemies = save.enemies.filter(validCreature).map(sanitizeCreature);
+      }
+      save.allies = Array.isArray(save.allies)
+        ? save.allies.filter(validCreature).map(sanitizeCreature).slice(0, 2) : [];
+      const validEntry = e => e && typeof e === 'object' &&
+        Number.isFinite(e.x) && Number.isFinite(e.y) && inBoard(e.x, e.y);
+      save.floorItems = Array.isArray(save.floorItems)
+        ? save.floorItems.filter(e => validEntry(e) &&
+            (e.kind === 'equipment' || ITEM_DEFS[e.kind])) : [];
+      save.shopItems = Array.isArray(save.shopItems)
+        ? save.shopItems.filter(e => validEntry(e) &&
+            (e.kind === 'equipment' || ITEM_DEFS[e.kind]) &&
+            Number.isFinite(e.price)) : [];
+      save.hiddenTraps = Array.isArray(save.hiddenTraps)
+        ? save.hiddenTraps.filter(e => validEntry(e) &&
+            ['warp', 'sleep', 'mine', 'poisonArrow', 'pit', 'summon', 'spin']
+              .includes(e.kind)) : [];
+      save.terrain = Array.isArray(save.terrain)
+        ? save.terrain.filter(e => validEntry(e) &&
+            (e.kind === 'grass' || e.kind === 'water')) : [];
+      save.explored = Array.isArray(save.explored)
+        ? save.explored.filter(k => typeof k === 'string') : [];
+      const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+      save.aliases = { ...makeAliases(), ...obj(save.aliases) };
+      save.identified = obj(save.identified);
+      for (const f of ['stairs', 'gem', 'chest', 'fountain', 'altar', 'shopkeeper']) {
+        if (save[f] && !validEntry(save[f])) save[f] = null;
+      }
+      // 出口なしフロアの救済: 階段も宝玉も無ければ階段を置く
+      if (Array.isArray(save.walls) && !save.stairs && !save.gem &&
+          save.player) {
+        const wallSet = new Set(save.walls);
+        outer:
+        for (let y = 1; y < MAP_H - 1; y++) {
+          for (let x = MAP_W - 2; x >= 1; x--) {
+            if (!wallSet.has(key(x, y)) &&
+                !(x === save.player.x && y === save.player.y)) {
+              save.stairs = { x, y };
+              break outer;
+            }
+          }
+        }
+      }
       return save;
     } catch (_) { return null; }
   }
@@ -1588,9 +1734,17 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     saveTown(town);
     if (kind !== 'death') {
       const questId = loadQuest().id;
-      for (const item of state.inventory) {
+      const kinds = [];
+      const collect = items => {
+        for (const item of items) {
+          kinds.push(item.kind);
+          if (Array.isArray(item.contents)) collect(item.contents);
+        }
+      };
+      collect(state.inventory);
+      for (const k of kinds) {
         if (loadQuest().id !== questId) break;
-        questProgress('bring', item.kind);
+        questProgress('bring', k);
       }
     }
     if (kind === 'clear') {
@@ -1958,10 +2112,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
             state.gold -= stolen;
             log('盗賊に' + stolen + 'ゴールド盗まれた！');
             enemy.alert = false;
-            const cells = [];
-            for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-              if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
-            }
+            const cells = warpCells();
             const dest = pick(cells);
             enemy.x = dest.x; enemy.y = dest.y;
             clearEntities();
@@ -1975,10 +2126,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
             log('大盗賊に' + itemDisplayName(item) + 'を盗まれた！');
             sfx.trap();
             enemy.alert = false;
-            const cells = [];
-            for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-              if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
-            }
+            const cells = warpCells();
             const dest = pick(cells);
             enemy.x = dest.x; enemy.y = dest.y;
             clearEntities();
@@ -2017,11 +2165,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
         if (base.ability === 'warp' && dist >= 2 && dist <= 4 &&
           hasLineOfSight(enemy, state.player) &&
           enemy.turnCount % 4 === 0) {
-          const cells = [];
-          for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-            if (!state.walls.has(key(x, y)) && !enemyAt(x, y) &&
-              !(x === state.player.x && y === state.player.y)) cells.push({ x, y });
-          }
+          const cells = warpCells();
           const dest = pick(cells);
           state.player = dest;
           clearEntities();
@@ -2038,7 +2182,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
             (state.walls.has(key(enemy.x + d.x, enemy.y)) ||
              state.walls.has(key(enemy.x, enemy.y + d.y)));
           if (inBoard(nx, ny) && !state.walls.has(key(nx, ny)) && !enemyAt(nx, ny) &&
-            !cornerBlocked &&
+            !allyAt(nx, ny) && !cornerBlocked &&
             !(nx === state.player.x && ny === state.player.y)) step = { x: nx, y: ny };
         } else {
           const blocked = new Set([
@@ -2240,7 +2384,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
             let n = 0;
             for (const slot of ['weapon', 'shield']) {
               const eq = equippedItem(slot);
-              if (eq) { eq.plus = Math.min(9, eq.plus + 1); n++; }
+              if (eq && eq.plus < 9) { eq.plus++; n++; }
             }
             if (n) state.altar = null;
             log(n ? '祭壇の光で装備が強化された！' : '装備していないので何も起きなかった…。');
@@ -2345,10 +2489,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
         shakeBoard();
         vibrate(80);
         if (trap.kind === 'warp') {
-          const cells = [];
-          for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-            if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
-          }
+          const cells = warpCells();
           state.player = pick(cells);
           clearEntities();
           log('ワープ罠！ 別の場所へ飛ばされた。');
@@ -2459,6 +2600,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     levelRing(state.player.x, state.player.y);
     const dmg = playerAtk() * 2 + 10;
     for (const enemy of [...state.enemies]) {
+      if (!state.playing) break;
       if (cheby(enemy, state.player) > 2) continue;
       enemy.hp -= dmg;
       enemy.alert = true;
@@ -2575,6 +2717,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
 
   /* --- 持ち物 --- */
   function toggleEquip(index) {
+    if (state.sleepTurns > 0) { log('眠っていて操作できない…。'); return false; }
     const item = state.inventory[index];
     if (!item || item.kind !== 'equipment') return false;
     if (item.equipped) {
@@ -2648,7 +2791,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       const row = document.createElement('div');
       row.className = 'invRow';
       const iconName = item.kind === 'equipment'
-        ? (item.slot === 'weapon' ? 'sword' : 'shield') : def.icon;
+        ? (item.slot === 'weapon' ? 'sword' : 'shield') : (def ? def.icon : 'potion');
       row.innerHTML = img(iconName) +
         '<span class="invTexts"><span class="invName"></span><span class="invNote"></span></span>' +
         '<span class="invBtns"></span>';
@@ -2668,12 +2811,12 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
           toggleEquip(index);  // 装備の付け外しはターン消費なし
           openInventory();
         });
-      } else if (def.bag) {
+      } else if (def && def.bag) {
         if (item.contents && item.contents.length) {
           addBtn('出す', async () => { await takeFromBag(index); openInventory(); });
         }
       } else {
-        addBtn(def.wand ? '振る' : '使う', () => useItem(index));
+        addBtn(def && def.wand ? '振る' : '使う', () => useItem(index));
       }
       if (hasBag && !(def && def.bag) && !item.equipped) {
         addBtn('鞄へ', async () => { await putIntoBag(index); openInventory(); });
@@ -2696,6 +2839,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     state.busy = false;
   }
   async function putIntoBag(index) {
+    if (state.sleepTurns > 0) { log('眠っていて操作できない…。'); return; }
     const item = state.inventory[index];
     const candidates = state.inventory
       .map((i, bagIdx) => ({ i, bagIdx }))
@@ -2822,11 +2966,19 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     saveRun();
   }
   function dropItem(index) {
+    if (state.sleepTurns > 0) { log('眠っていて操作できない…。'); return; }
     const item = state.inventory[index];
     if (!item || item.equipped) return;
     if (state.floorItems.some(i => i.x === state.player.x && i.y === state.player.y) ||
         state.shopItems.some(i => i.x === state.player.x && i.y === state.player.y)) {
       log('足元に物があって置けない。少し移動してから置こう。');
+      return;
+    }
+    const onFacility = [state.stairs, state.gem, state.chest, state.fountain,
+      state.altar, state.shopkeeper].some(f =>
+      f && f.x === state.player.x && f.y === state.player.y);
+    if (onFacility) {
+      log('ここには置けない。少し移動してから置こう。');
       return;
     }
     state.inventory.splice(index, 1);
@@ -2837,6 +2989,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     saveRun();
   }
   async function takeFromBag(index) {
+    if (state.sleepTurns > 0) { log('眠っていて操作できない…。'); return; }
     const bag = state.inventory[index];
     if (!bag.contents || !bag.contents.length) return;
     if (state.inventory.length >= 12) { log('持ち物がいっぱいで出せない。'); return; }
@@ -2860,6 +3013,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
   async function useItem(index) {
     const item = state.inventory[index];
     if (!item || state.busy) return;
+    if (state.sleepTurns > 0) { log('眠っていてアイテムが使えない…。'); return; }
     const kind = item.kind;
     closeInventory();
     state.busy = true;
@@ -2953,10 +3107,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       state.busy = false;
       return;
     } else if (kind === 'scrollWarp') {
-      const cells = [];
-      for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-        if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
-      }
+      const cells = warpCells();
       particles(state.player.x, state.player.y, '#c4b5fd');
       state.player = pick(cells);
       clearEntities();
@@ -3002,10 +3153,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
         sfx.level();
       } else if (kind === 'wandWarp') {
         await projectile(state.player.x, state.player.y, target.x, target.y, PROJECTILE_ART.wandWarp);
-        const cells = [];
-        for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-          if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
-        }
+        const cells = warpCells();
         const dest = pick(cells);
         target.x = dest.x;
         target.y = dest.y;
@@ -3212,6 +3360,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     $('#soundBtn').textContent = soundOn ? '♪' : '✕';
   });
   $('#inventoryBtn').addEventListener('click', () => {
+    if (state.busy) return;
     $('#menuOverlay').classList.add('hidden');
     openInventory();
   });
@@ -3285,6 +3434,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     startGame(null, { endless: state.endless });
   });
   $('#backToStartBtn').addEventListener('click', () => {
+    if (state.busy) return;
     saveRun();
     $('#menuOverlay').classList.add('hidden');
     $('#gameScreen').classList.add('hidden');
@@ -3320,8 +3470,19 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
   const PAD_DEFAULTS = { size: 54, opacity: 85, x: null, y: null };
   let padSettings = { ...PAD_DEFAULTS };
   try {
-    padSettings = { ...padSettings,
-      ...JSON.parse(localStorage.getItem('kd_pad_settings') || '{}') };
+    const rawPad = JSON.parse(localStorage.getItem('kd_pad_settings') || '{}');
+    if (rawPad && typeof rawPad === 'object') {
+      if (Number.isFinite(rawPad.size)) {
+        padSettings.size = Math.max(38, Math.min(80, rawPad.size));
+      }
+      if (Number.isFinite(rawPad.opacity)) {
+        padSettings.opacity = Math.max(20, Math.min(100, rawPad.opacity));
+      }
+      if (Number.isFinite(rawPad.x) && Number.isFinite(rawPad.y)) {
+        padSettings.x = Math.max(0, rawPad.x);
+        padSettings.y = Math.max(0, rawPad.y);
+      }
+    }
   } catch (e) { /* ignore */ }
   function savePadSettings() {
     try {
@@ -3333,7 +3494,8 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     padEl.style.gridTemplateRows = 'repeat(3,' + padSettings.size + 'px)';
     padEl.style.opacity = padSettings.opacity / 100;
     if (padSettings.x === null) {
-      padEl.style.left = '10px'; padEl.style.top = 'auto';
+      padEl.style.left = 'calc(10px + env(safe-area-inset-left))';
+      padEl.style.top = 'auto';
       padEl.style.right = 'auto'; padEl.style.bottom = '10px';
     } else {
       padEl.style.left = padSettings.x + 'px';
@@ -3354,6 +3516,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     padEl.classList.toggle('editing', on);
   }
   $('#padSettingsBtn').addEventListener('click', () => {
+    if (state.busy) return;
     $('#menuOverlay').classList.add('hidden');
     setPadEditing(true);
   });
