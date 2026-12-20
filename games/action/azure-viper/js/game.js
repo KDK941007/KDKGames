@@ -18,6 +18,7 @@
     { id: 'missile', label: 'MISSILE' },
     { id: 'double', label: 'DOUBLE' },
     { id: 'laser', label: 'LASER' },
+    { id: 'wave', label: 'WAVE' },
     { id: 'option', label: 'OPTION' },
     { id: 'barrier', label: 'BARRIER' },
   ];
@@ -46,7 +47,7 @@
     normal: { label: 'ふつう', lives: 3, enemyHp: 1, bulletSpd: 1, scoreMul: 1 },
     hard:   { label: 'きびしい', lives: 2, enemyHp: 1.35, bulletSpd: 1.25, scoreMul: 1.5 },
   };
-  const settings = { sound: true, vibrate: true, sensitivity: 1.35, difficulty: 'normal', ship: 'viper', autoPower: false };
+  const settings = { sound: true, vibrate: true, sensitivity: 1.35, difficulty: 'normal', ship: 'viper', autoPower: false, btnPos: null };
   try {
     const saved = JSON.parse(localStorage.getItem('azure_viper_settings') || '{}');
     if (saved && typeof saved === 'object') {
@@ -56,6 +57,7 @@
       if (DIFFS[saved.difficulty]) settings.difficulty = saved.difficulty;
       if (SHIPS[saved.ship]) settings.ship = saved.ship;
       if (typeof saved.autoPower === 'boolean') settings.autoPower = saved.autoPower;
+      if (saved.btnPos && typeof saved.btnPos === 'object') settings.btnPos = saved.btnPos;
     }
   } catch (e) { /* ignore */ }
   function saveSettings() {
@@ -94,7 +96,20 @@
     power: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.12, 'square', 0.06), i * 80)),
     hit: () => tone(220, 0.3, 'sawtooth', 0.1, 55),
     bossWarn: () => [0, 200, 400].forEach(t => setTimeout(() => tone(392, 0.18, 'square', 0.07), t)),
-    bomb: () => { tone(90, 0.7, 'sawtooth', 0.14, 28); tone(440, 0.5, 'triangle', 0.08, 110); },
+    bomb: () => { tone(90, 0.7, 'sawtooth', 0.14, 28); tone(440, 0.5, 'triangle', 0.08, 110);
+      tone(55, 1.0, 'sine', 0.16, 24); setTimeout(() => tone(140, 0.5, 'sawtooth', 0.1, 35), 90); },
+    powerSlot: idx => [440, 494, 523, 587, 659, 784, 880].slice(0, 3)
+      .forEach((f, i) => setTimeout(() => tone(f * (1 + idx * 0.12), 0.11, 'square', 0.06), i * 70)),
+    warnAlarm: () => [0, 320, 640, 960].forEach((ms, i) =>
+      setTimeout(() => tone(i % 2 ? 587 : 880, 0.22, 'square', 0.06), ms)),
+    forceLaunch: () => tone(300, 0.22, 'sawtooth', 0.06, 1200),
+    forceRecall: () => tone(1200, 0.22, 'sawtooth', 0.05, 300),
+    forceHit: () => tone(1400, 0.05, 'square', 0.03, 900),
+    oneUp: () => [659, 784, 988, 1319].forEach((f, i) =>
+      setTimeout(() => tone(f, 0.14, 'square', 0.06), i * 90)),
+    achieve: () => [784, 988, 1175, 1568].forEach((f, i) =>
+      setTimeout(() => tone(f, 0.16, 'triangle', 0.08), i * 110)),
+    wave: () => tone(520, 0.14, 'sine', 0.035, 1040),
   };
   const BGM_NOTES = {
     stage: [220, 0, 262, 0, 330, 0, 262, 0, 294, 0, 349, 0, 330, 262, 220, 0],
@@ -123,13 +138,38 @@
     stageClearTimer: 0, shake: 0, flash: 0, loop: 1, continues: 3,
     bossDeath: null, furthestStage: 1, bombs: 2, combo: 0, comboTimer: 0,
     maxCombo: 0, kills: 0, noMiss: true, midbossSpawned: false, bombFx: 0,
+    practice: false, practiceStage: 0, runNoMiss: true, bombsUsed: 0,
+    stageMaxCombo: 0, oneUpSpawned: false, bonusTimer: 0, warp: 0,
+    historySaved: false,
   };
   const player = {
     x: 120, y: H / 2, r: 13, speedLv: 0, missile: false, missileLv: 0,
-    double: false, laser: false, laserLv: 0, options: 0, barrier: 0,
+    double: false, laser: false, laserLv: 0, wave: false, waveLv: 0,
+    options: 0, barrier: 0,
     invuln: 0, dead: 0, fireTimer: 0, engineTimer: 0,
-    trail: [],
+    trail: [], tilt: 0, prevY: H / 2,
   };
+  // フォースポッド「イージスポッド」: 前方装着で敵弾を防ぎ、射出して攻撃できる
+  const pod = { owned: false, mode: 'attached', x: 0, y: 0, vx: 0, vy: 0, hp: 0, maxHp: 14, r: 21, flash: 0 };
+  function resetPod() { pod.owned = false; pod.mode = 'attached'; pod.hp = 0; }
+  function grantPod(x, y) {
+    pod.owned = true; pod.mode = 'attached'; pod.hp = pod.maxHp;
+    pod.x = player.x + 52; pod.y = player.y;
+    popups.push({ x: x !== undefined ? x : player.x, y: (y !== undefined ? y : player.y) - 34,
+      text: '🛡 イージスポッド装着！', life: 1.4, big: true });
+    sfx.oneUp();
+    unlockAchievement('pod');
+  }
+  function togglePod() {
+    if (!pod.owned || !state.playing || state.paused || player.dead > 0) return;
+    if (pod.mode === 'attached') {
+      pod.mode = 'launched'; pod.vx = 780; pod.vy = 0;
+      sfx.forceLaunch();
+    } else {
+      pod.mode = 'returning';
+      sfx.forceRecall();
+    }
+  }
   let bullets = [], enemyBullets = [], enemies = [], capsules = [],
       particles = [], missiles = [], stars = [], rocks = [], popups = [], rings = [];
   let spawnTimer = 0, formationCount = 0;
@@ -151,6 +191,7 @@
     catch (e) { return 0; }
   }
   function saveBest() {
+    if (state.practice) return;
     saveRecords();
     try {
       if (state.score > bestScore()) {
@@ -172,12 +213,31 @@
         (rec.difficulty ? '（' + rec.difficulty + '）' : '') +
         (rec.date ? ' ' + rec.date : '')
       : '';
+    refreshPractice();
+    refreshAchievements();
+    refreshHistory();
     const r = loadRecords();
     const el = $('#recordLine');
     if (el) el.textContent = r.totalKills > 0
       ? '記録：最高到達 STAGE ' + r.furthestStage + ' ／ 最大コンボ ' + r.maxCombo +
         ' ／ 総撃破数 ' + r.totalKills.toLocaleString()
       : '';
+  }
+  function refreshPractice() {
+    const wrap = $('#practiceRow');
+    if (!wrap || !document.createElement) return;
+    const unlocked = Math.max(1, loadRecords().furthestStage || 1);
+    wrap.innerHTML = '';
+    for (let i = 0; i < STAGES.length; i++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'diffBtn practiceBtn';
+      btn.textContent = 'STAGE ' + (i + 1);
+      btn.disabled = i + 1 > unlocked;
+      if (btn.disabled) btn.classList.add('locked');
+      btn.addEventListener('click', () => startGame({ practiceStage: i }));
+      wrap.appendChild(btn);
+    }
   }
   function loadRecords() {
     try {
@@ -194,10 +254,76 @@
     try { localStorage.setItem('azure_viper_records', JSON.stringify(r)); } catch (e) {}
     return r;
   }
+  const ACHIEVEMENTS = [
+    { id: 'firstClear', label: '初クリア', desc: 'STAGE 1をクリア' },
+    { id: 'noMissClear', label: 'ノーミスクリア', desc: '1周をノーミスでクリア' },
+    { id: 'combo100', label: 'コンボマスター', desc: '100コンボ達成' },
+    { id: 'noBombClear', label: 'ボム温存', desc: 'ボム未使用で1周クリア' },
+    { id: 'loop2', label: '2周目突入', desc: '全ステージクリア' },
+    { id: 'score100k', label: 'スコア100,000', desc: '1プレイで10万点' },
+    { id: 'pod', label: 'イージスポッド', desc: 'フォースポッドを装着' },
+    { id: 'partsBreak', label: '部位破壊', desc: 'ボスの部位を全て破壊' },
+  ];
+  function loadAchievements() {
+    try {
+      const a = JSON.parse(localStorage.getItem('azure_viper_achievements') || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+  function unlockAchievement(id) {
+    const list = loadAchievements();
+    if (list.includes(id)) return;
+    list.push(id);
+    try { localStorage.setItem('azure_viper_achievements', JSON.stringify(list)); } catch (e) {}
+    const def = ACHIEVEMENTS.find(a => a.id === id);
+    if (def && state.playing) {
+      popups.push({ x: W / 2, y: 86, text: '🏅 称号獲得「' + def.label + '」', life: 2.2, big: true });
+      sfx.achieve();
+    }
+    refreshAchievements();
+  }
+  function refreshAchievements() {
+    const el = $('#achieveList');
+    if (!el) return;
+    const got = loadAchievements();
+    el.innerHTML = ACHIEVEMENTS.map(a =>
+      '<div class="achieve' + (got.includes(a.id) ? ' got' : '') + '">' +
+      (got.includes(a.id) ? '🏅' : '🔒') + ' <b>' + a.label + '</b><span>' + a.desc + '</span></div>'
+    ).join('');
+  }
+  function loadHistory() {
+    try {
+      const h = JSON.parse(localStorage.getItem('azure_viper_history') || '[]');
+      return Array.isArray(h) ? h : [];
+    } catch (e) { return []; }
+  }
+  function saveHistory(result) {
+    if (state.practice || state.historySaved || state.score <= 0) return;
+    state.historySaved = true;
+    const now = new Date();
+    const h = loadHistory();
+    h.unshift({ score: state.score, stage: state.stage + 1, loop: state.loop,
+      ship: ship().name, difficulty: diff().label, result,
+      date: (now.getMonth() + 1) + '/' + now.getDate() });
+    try { localStorage.setItem('azure_viper_history', JSON.stringify(h.slice(0, 10))); } catch (e) {}
+    refreshHistory();
+  }
+  function refreshHistory() {
+    const el = $('#historyList');
+    if (!el) return;
+    const h = loadHistory();
+    el.innerHTML = h.length ? h.map((r, i) =>
+      '<div class="histRow"><span>' + (i + 1) + '. ' + r.score.toLocaleString() + '</span>' +
+      '<span>STAGE ' + r.stage + (r.loop > 1 ? ' ' + r.loop + '周目' : '') + '</span>' +
+      '<span>' + r.ship + '</span><span>' + r.difficulty + '</span>' +
+      '<span>' + r.result + '</span><span>' + r.date + '</span></div>').join('')
+      : '<div class="histRow">まだ記録がない</div>';
+  }
   function comboMul() { return 1 + Math.min(state.combo, 60) * 0.02; }
   function addScore(base, x, y) {
     const pts = Math.round(base * diff().scoreMul * state.loop * comboMul());
     state.score += pts;
+    if (state.score >= 100000) unlockAchievement('score100k');
     if (x !== undefined) popups.push({ x, y, text: '+' + pts.toLocaleString(), life: 0.9 });
     return pts;
   }
@@ -205,6 +331,7 @@
   function resetPower() {
     player.speedLv = 0; player.missile = false; player.missileLv = 0;
     player.double = false; player.laser = false; player.laserLv = 0;
+    player.wave = false; player.waveLv = 0;
     player.options = 0; player.barrier = 0;
     state.powerGauge = 0;
     renderPowerMeter();
@@ -215,8 +342,9 @@
       const maxed =
         (s.id === 'speed' && player.speedLv >= 4) ||
         (s.id === 'missile' && player.missileLv >= 2) ||
-        (s.id === 'double' && player.double && !player.laser) ||
+        (s.id === 'double' && player.double && !player.laser && !player.wave) ||
         (s.id === 'laser' && player.laserLv >= 3) ||
+        (s.id === 'wave' && player.waveLv >= 3) ||
         (s.id === 'option' && player.options >= 2) ||
         (s.id === 'barrier' && player.barrier >= 3);
       return '<div class="slot' + (state.powerGauge === i + 1 ? ' sel' : '') +
@@ -231,13 +359,14 @@
     let ok = true;
     if (id === 'speed') { if (player.speedLv < 4) player.speedLv++; else ok = false; }
     else if (id === 'missile') { if (player.missileLv < 2) { player.missileLv++; player.missile = true; } else ok = false; }
-    else if (id === 'double') { if (!player.double) { player.double = true; player.laser = false; player.laserLv = 0; } else ok = false; }
-    else if (id === 'laser') { if (player.laserLv < 3) { player.laserLv++; player.laser = true; player.double = false; } else ok = false; }
+    else if (id === 'double') { if (!player.double) { player.double = true; player.laser = false; player.laserLv = 0; player.wave = false; player.waveLv = 0; } else ok = false; }
+    else if (id === 'laser') { if (player.laserLv < 3) { player.laserLv++; player.laser = true; player.double = false; player.wave = false; player.waveLv = 0; } else ok = false; }
+    else if (id === 'wave') { if (player.waveLv < 3) { player.waveLv++; player.wave = true; player.double = false; player.laser = false; player.laserLv = 0; } else ok = false; }
     else if (id === 'option') { if (player.options < 2) player.options++; else ok = false; }
     else if (id === 'barrier') { player.barrier = 3; }
     if (!ok) return;
     state.powerGauge = 0;
-    sfx.power();
+    sfx.powerSlot(idx);
     burst(player.x, player.y, '#ffd166', 14);
     renderPowerMeter();
   }
@@ -265,19 +394,27 @@
     missiles = []; rocks = []; popups = []; rings = []; state.bossDeath = null;
     spawnTimer = 1.2; formationCount = 0;
     state.noMiss = true; state.midbossSpawned = false; state.combo = 0; state.comboTimer = 0;
+    state.stageMaxCombo = 0; state.oneUpSpawned = false; state.bonusTimer = 0; state.bonusDone = false;
+    state.warp = 0.9;
     state.furthestStage = Math.max(state.furthestStage, n + 1);
     player.x = 120; player.y = H / 2; player.dead = 0; player.invuln = 2;
     player.trail = [];
-    $('#hudStage').textContent = (state.loop > 1 ? state.loop + '周目 ' : '') + 'STAGE ' + (n + 1);
+    $('#hudStage').textContent = (state.practice ? '練習 ' : '') +
+      (state.loop > 1 ? state.loop + '周目 ' : '') + 'STAGE ' + (n + 1);
     $('#bossBar').classList.add('hidden');
     startBgm(state.stage >= 4 ? 'stage5' : state.stage === 3 ? 'stage4' : 'stage');
     updateHud();
   }
-  function startGame() {
+  function startGame(opts) {
+    const practiceStage = opts && Number.isFinite(opts.practiceStage) ? opts.practiceStage : null;
+    state.practice = practiceStage !== null;
+    state.practiceStage = practiceStage || 0;
     state.score = 0; state.lives = diff().lives; state.playing = true; state.paused = false;
-    state.loop = 1; state.continues = 3; state.furthestStage = 1;
+    state.loop = 1; state.continues = state.practice ? 0 : 3; state.furthestStage = 1;
     state.bombs = ship().bombs; state.combo = 0; state.comboTimer = 0;
     state.maxCombo = 0; state.kills = 0; player.r = ship().r;
+    state.runNoMiss = true; state.bombsUsed = 0; state.historySaved = false;
+    resetPod();
     $('#pauseOverlay').classList.add('hidden');
     $('#pauseBtn').textContent = '⏸';
     resetPower();
@@ -286,13 +423,15 @@
     $('#gameScreen').classList.remove('hidden');
     document.body.classList.add('playing');
     audio();
-    startStage(0);
+    startStage(state.practice ? state.practiceStage : 0);
     lastTs = performance.now();
     requestAnimationFrame(frame);
   }
   function backToStart() {
+    const wasPlaying = state.playing;
     state.playing = false; state.paused = false;
     stopBgm();
+    if (wasPlaying) saveHistory('帰還');
     saveBest();
     $('#pauseOverlay').classList.add('hidden');
     $('#pauseBtn').textContent = '⏸';
@@ -319,19 +458,22 @@
   function endGame(cleared) {
     state.playing = false;
     stopBgm();
+    saveHistory(cleared ? 'クリア' : '撃墜');
     saveBest();
     document.body.classList.remove('playing');
     $('#gameScreen').classList.add('hidden');
     $('#overScreen').classList.remove('hidden');
     $('#overHero').textContent = cleared ? '🏆' : '💥';
-    $('#overTitle').textContent = cleared ? '全ステージクリア！' : 'ゲームオーバー';
+    $('#overTitle').textContent = state.practice
+      ? (cleared ? '練習クリア！' : '練習終了')
+      : cleared ? '全ステージクリア！' : 'ゲームオーバー';
     $('#overText').textContent = cleared
       ? '最終要塞の中枢を破壊し、蒼天に平和が戻った。'
       : 'STAGE ' + (state.stage + 1) + ' で撃墜された…。';
     $('#overScore').textContent = state.score.toLocaleString();
     $('#overBest').textContent = bestScore().toLocaleString();
     const contBtn = $('#continueBtn');
-    contBtn.classList.toggle('hidden', cleared || state.continues <= 0);
+    contBtn.classList.toggle('hidden', cleared || state.practice || state.continues <= 0);
     contBtn.textContent = 'コンティニュー（残り' + state.continues + '回・スコア引き継ぎ）';
   }
   function updateHud() {
@@ -346,6 +488,8 @@
   function killEnemy(e) {
     state.combo++; state.comboTimer = 2.5;
     state.maxCombo = Math.max(state.maxCombo, state.combo);
+    state.stageMaxCombo = Math.max(state.stageMaxCombo, state.combo);
+    if (state.combo >= 100) unlockAchievement('combo100');
     state.kills++;
     addScore(e.score, e.x, e.y - 18);
     if (state.combo > 0 && state.combo % 20 === 0) {
@@ -354,12 +498,18 @@
     sfx.explosion();
     explode(e.x, e.y, e.kind === 'heavy' || e.kind === 'spreader' || e.kind === 'midboss');
     debris(e.x, e.y, e.kind === 'midboss' ? 16 : 6);
+    if (e.oneUpCarrier) {
+      capsules.push({ x: e.x, y: e.y, r: 14, t: 0, oneUp: true });
+    }
     if (e.kind === 'midboss') {
       dropCapsule(e.x, e.y);
+      if (!pod.owned) capsules.push({ x: e.x - 30, y: e.y + 30, r: 14, t: 0, force: true });
       if (state.bombs < 5) { state.bombs++; popups.push({ x: e.x, y: e.y - 44, text: '💣+1', life: 1.1 }); }
     } else if (e.formation) {
       const mates = enemies.filter(o => o.formation && o.hp > 0 && o !== e);
       if (mates.length === 0) dropCapsule(e.x, e.y);
+    } else if (!pod.owned && e.kind === 'heavy' && Math.random() < 0.3) {
+      capsules.push({ x: e.x, y: e.y, r: 14, t: 0, force: true });
     } else if (e.kind === 'heavy' || e.kind === 'turret' || Math.random() < 0.08) {
       dropCapsule(e.x, e.y);
     }
@@ -385,10 +535,32 @@
       updateHud();
     }
   }
+  function damageBossPart(boss, part, dmg, x, y) {
+    if (!part.alive) return;
+    part.hp -= dmg;
+    part.flash = 0.08;
+    burst(x, y, '#fde68a', 5);
+    if (part.hp <= 0) {
+      part.alive = false;
+      addScore(2000, boss.x - 30, boss.y + part.dy - 30);
+      popups.push({ x: boss.x - 60, y: boss.y + part.dy,
+        text: '部位破壊！', life: 1.3, big: true });
+      explode(boss.x - 30, boss.y + part.dy, true);
+      debris(boss.x - 30, boss.y + part.dy, 14);
+      sfx.bigExplosion();
+      state.shake = Math.max(state.shake, 0.45);
+      if (boss.parts.every(pt => !pt.alive)) {
+        boss.partsBroken = true;
+        unlockAchievement('partsBreak');
+        popups.push({ x: W / 2, y: 120, text: '⚠ ボスが暴走状態に！', life: 1.8, big: true });
+      }
+    }
+  }
   // ボム：画面全体攻撃＋敵弾消去
   function useBomb() {
     if (!state.playing || state.paused || player.dead > 0 || state.bombs <= 0) return false;
     state.bombs--;
+    state.bombsUsed++;
     state.bombFx = 0.55; state.flash = Math.max(state.flash, 0.55);
     state.shake = Math.max(state.shake, 0.7);
     sfx.bomb(); vibrate([70, 40, 140]);
@@ -437,8 +609,10 @@
     e.hp = Math.max(1, Math.round(e.hp * diff().enemyHp * (1 + (state.loop - 1) * 0.35)));
     e.flash = 0;
     e.maxHp = e.hp;
+    e.id = ++spawnEnemy.seq;
     enemies.push(e);
   }
+  spawnEnemy.seq = 0;
   function spawnWave() {
     const st = state.stage;
     const roll = Math.random();
@@ -470,9 +644,14 @@
   function spawnBoss() {
     const cfg = STAGES[state.stage];
     const bossHp = Math.round(cfg.bossHp * diff().enemyHp * (1 + (state.loop - 1) * 0.5));
+    const partHp = Math.round(bossHp * 0.16);
     state.boss = { x: W + 160, y: H / 2, hp: bossHp, maxHp: bossHp,
       r: cfg.final ? 92 : 78, t: 0, phase: 'enter', fireTimer: 1, spiral: 0,
-      entered: false, final: !!cfg.final, flash: 0 };
+      entered: false, final: !!cfg.final, flash: 0, partsBroken: false,
+      parts: [
+        { dy: -108, hp: partHp, maxHp: partHp, r: 34, alive: true, fireTimer: 1.4, flash: 0 },
+        { dy: 108, hp: partHp, maxHp: partHp, r: 34, alive: true, fireTimer: 2.0, flash: 0 },
+      ] };
     $('#bossBar').classList.remove('hidden');
     startBgm(cfg.final ? 'final' : 'boss');
   }
@@ -486,6 +665,7 @@
     keys[e.key.toLowerCase()] = true;
     if (e.key === ' ') { e.preventDefault(); activatePower(); }
     if (e.key.toLowerCase() === 'x' || e.key.toLowerCase() === 'b') useBomb();
+    if (e.key.toLowerCase() === 'c') togglePod();
     if ((e.key === 'Escape' || e.key.toLowerCase() === 'p') && state.playing) setPaused(!state.paused);
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(e.key.toLowerCase())) e.preventDefault();
   });
@@ -512,15 +692,78 @@
   const endDrag = () => { drag = null; };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
-  $('#powerBtn').addEventListener('pointerdown', e => {
-    e.preventDefault(); e.stopPropagation(); activatePower();
-  });
-  const bombBtn = $('#bombBtn');
-  if (bombBtn) bombBtn.addEventListener('pointerdown', e => {
-    e.preventDefault(); e.stopPropagation(); useBomb();
+  // ボタン配置カスタマイズ（POWER/BOMB/FORCEをドラッグ移動、位置を保存）
+  const BTN_DEFS = [
+    { id: 'power', sel: '#powerBtn', def: { x: 0.945, y: 0.865 }, action: activatePower },
+    { id: 'bomb', sel: '#bombBtn', def: { x: 0.845, y: 0.865 }, action: useBomb },
+    { id: 'force', sel: '#forceBtn', def: { x: 0.745, y: 0.865 }, action: togglePod },
+  ];
+  let btnEditMode = false;
+  function applyBtnPos() {
+    for (const def of BTN_DEFS) {
+      const el = $(def.sel);
+      if (!el || !el.style) continue;
+      const pos = (settings.btnPos && settings.btnPos[def.id]) || def.def;
+      el.style.left = (pos.x * 100) + '%';
+      el.style.top = (pos.y * 100) + '%';
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+      el.style.transform = 'translate(-50%,-50%)';
+      el.classList.toggle('editing', btnEditMode);
+    }
+  }
+  for (const def of BTN_DEFS) {
+    const el = $(def.sel);
+    if (!el) continue;
+    let dragBtn = null;
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      if (btnEditMode) {
+        dragBtn = true;
+        if (el.setPointerCapture) el.setPointerCapture(e.pointerId);
+      } else {
+        def.action();
+      }
+    });
+    el.addEventListener('pointermove', e => {
+      if (!dragBtn || !btnEditMode) return;
+      const wrap = $('#stageWrap');
+      if (!wrap || !wrap.getBoundingClientRect) return;
+      const rect = wrap.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      settings.btnPos = settings.btnPos || {};
+      settings.btnPos[def.id] = {
+        x: Math.max(0.04, Math.min(0.97, (e.clientX - rect.left) / rect.width)),
+        y: Math.max(0.06, Math.min(0.95, (e.clientY - rect.top) / rect.height)),
+      };
+      applyBtnPos();
+    });
+    const endBtnDrag = () => {
+      if (dragBtn) { dragBtn = null; saveSettings(); }
+    };
+    el.addEventListener('pointerup', endBtnDrag);
+    el.addEventListener('pointercancel', endBtnDrag);
+  }
+  function setBtnEditMode(v) {
+    btnEditMode = v;
+    const btn = $('#btnLayoutBtn');
+    if (btn) btn.textContent = v ? '✅ 配置を確定' : '🎛 ボタン配置を変更';
+    const hint = $('#btnLayoutHint');
+    if (hint) hint.classList.toggle('hidden', !v);
+    if (v) setPaused(false);
+    applyBtnPos();
+  }
+  const layoutBtn = $('#btnLayoutBtn');
+  if (layoutBtn) layoutBtn.addEventListener('click', () => setBtnEditMode(!btnEditMode));
+  const layoutResetBtn = $('#btnLayoutResetBtn');
+  if (layoutResetBtn) layoutResetBtn.addEventListener('click', () => {
+    settings.btnPos = null;
+    saveSettings();
+    applyBtnPos();
   });
   function setPaused(v) {
     if (!state.playing) return;
+    if (v && btnEditMode) setBtnEditMode(false);
     state.paused = v;
     $('#pauseBtn').textContent = v ? '▶' : '⏸';
     $('#pauseOverlay').classList.toggle('hidden', !v);
@@ -545,7 +788,7 @@
     }
     player.dead = 1.6;
     state.lives--;
-    state.combo = 0; state.comboTimer = 0; state.noMiss = false;
+    state.combo = 0; state.comboTimer = 0; state.noMiss = false; state.runNoMiss = false;
     state.shake = 0.6;
     sfx.bigExplosion();
     vibrate([80, 40, 120]);
@@ -554,8 +797,19 @@
   }
   function fireFrom(x, y) {
     const sd = ship().dmg;
-    if (player.laser) {
-      bullets.push({ x: x + 26, y, vx: 900, vy: 0, r: 4 + player.laserLv * 2, dmg: player.laserLv + sd, laser: true, laserLv: player.laserLv });
+    if (player.wave) {
+      // 波動砲: 上下にうねる貫通弾。アズールバイパーの得意武器（威力+1）
+      const dmg = sd + (player.waveLv >= 3 ? 1 : 0) + (settings.ship === 'viper' ? 1 : 0);
+      for (const dir of [-1, 1]) {
+        bullets.push({ x: x + 24, y, baseY: y, vx: 660, vy: dir * (150 + player.waveLv * 45),
+          r: 6 + player.waveLv * 2.5, dmg, wave: true, waveLv: player.waveLv, hitIds: new Set() });
+      }
+      sfx.wave();
+    } else if (player.laser) {
+      // レーザーはクリムゾンファングの得意武器（威力+1）
+      bullets.push({ x: x + 26, y, vx: 900, vy: 0, r: 4 + player.laserLv * 2,
+        dmg: player.laserLv + sd + (settings.ship === 'crimson' ? 1 : 0),
+        laser: true, laserLv: player.laserLv });
     } else {
       bullets.push({ x: x + 26, y, vx: 760, vy: 0, r: 4, dmg: sd });
       if (player.double) bullets.push({ x: x + 16, y: y - 6, vx: 620, vy: -300, r: 4, dmg: sd });
@@ -567,6 +821,23 @@
     return { x: p.x - 6, y: p.y + (i === 0 ? 26 : -26) * 0.4 };
   }
 
+  function proceedNextStage() {
+    if (state.stage === 0) unlockAchievement('firstClear');
+    if (state.practice) { endGame(true); return; }
+    if (state.stage >= STAGES.length - 1) {
+      unlockAchievement('loop2');
+      if (state.runNoMiss) unlockAchievement('noMissClear');
+      if (state.bombsUsed === 0) unlockAchievement('noBombClear');
+      state.loop++;
+      state.lives++;
+      popups.push({ x: W / 2, y: H / 2 - 90,
+        text: state.loop + '周目突入！ スコア' + state.loop + '倍', life: 2.2, big: true });
+      updateHud();
+      startStage(0);
+    } else {
+      startStage(state.stage + 1);
+    }
+  }
   function update(dt) {
     const cfg = STAGES[state.stage];
     state.time += dt;
@@ -608,6 +879,9 @@
           vx: -190 - Math.random() * 90, vy: (Math.random() - 0.5) * 36,
           life: 0.28, color: Math.random() < 0.5 ? '#67e8f9' : '#38bdf8', s: 3.5, drag: 0.5 });
       }
+      const vyNow = dt > 0 ? (player.y - player.prevY) / dt : 0;
+      player.prevY = player.y;
+      player.tilt += (Math.max(-0.32, Math.min(0.32, vyNow * 0.0009)) - player.tilt) * Math.min(1, dt * 10);
       player.trail.unshift({ x: player.x, y: player.y });
       if (player.trail.length > 40) player.trail.pop();
       if (player.invuln > 0) player.invuln -= dt;
@@ -617,6 +891,7 @@
       if (player.fireTimer <= 0) {
         player.fireTimer = player.laser ? ship().fireInt + 0.03 : ship().fireInt;
         fireFrom(player.x, player.y);
+        if (pod.owned && pod.mode === 'attached') fireFrom(pod.x, pod.y);
         for (let i = 0; i < player.options; i++) {
           const o = optionPos(i);
           fireFrom(o.x, o.y);
@@ -647,8 +922,25 @@
       }
     }
 
+    // 隠し1UP: 金色の敵が中盤過ぎに一度だけ横切る
+    if (!state.oneUpSpawned && !state.boss && state.time >= cfg.length * 0.72 &&
+        state.stageClearTimer <= 0 && state.bonusTimer <= 0) {
+      state.oneUpSpawned = true;
+      spawnEnemy('dart', W + 40, 90 + Math.random() * (H - 180), { oneUpCarrier: true });
+    }
+    // ボーナスステージ: カプセルが降り注ぐ
+    if (state.bonusTimer > 0) {
+      state.bonusTimer -= dt;
+      state.bonusTick = (state.bonusTick || 0) - dt;
+      if (state.bonusTick <= 0) {
+        state.bonusTick = 0.32;
+        capsules.push({ x: 120 + Math.random() * (W - 240), y: -20, r: 13, t: 0, vy: 150 });
+      }
+      if (state.bonusTimer <= 0) proceedNextStage();
+    }
+    if (state.warp > 0) state.warp -= dt;
     // 敵出現
-    if (!state.boss && state.stageClearTimer <= 0) {
+    if (!state.boss && state.stageClearTimer <= 0 && state.bonusTimer <= 0) {
       if (!state.midbossSpawned && state.time >= cfg.length / 2) {
         state.midbossSpawned = true;
         spawnEnemy('midboss', W + 90, H / 2);
@@ -663,14 +955,17 @@
         }
       } else if (!state.bossWarned) {
         state.bossWarned = true;
-        sfx.bossWarn();
+        sfx.bossWarn(); sfx.warnAlarm();
         setTimeout(spawnBoss, 1600);
       }
     }
 
     // 弾
     for (const b of bullets) {
+      if (b.wave) b.vy += (b.baseY - b.y) * 26 * dt;
       b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.wave && Math.random() < 0.8) particles.push({ x: b.x - 14, y: b.y,
+        vx: -60, vy: 0, life: 0.24, color: 'rgba(192,132,252,.8)', s: 4, drag: 1 });
       if (b.laser && Math.random() < 0.8) particles.push({ x: b.x - 26, y: b.y,
         vx: -70, vy: (Math.random() - 0.5) * 30, life: 0.22,
         color: 'rgba(103,232,249,.75)', s: 3, drag: 1 });
@@ -778,7 +1073,20 @@
       } else {
         boss.y = H / 2 + Math.sin(boss.t * 0.8) * 130;
         boss.fireTimer -= dt;
-        const enraged = boss.hp < boss.maxHp * 0.4;
+        const enraged = boss.hp < boss.maxHp * 0.4 || boss.partsBroken;
+        for (const part of boss.parts) {
+          if (part.flash > 0) part.flash -= dt;
+          if (!part.alive || player.dead > 0) continue;
+          part.fireTimer -= dt;
+          if (part.fireTimer <= 0) {
+            part.fireTimer = 1.7;
+            const dx = player.x - (boss.x - 30), dy = player.y - (boss.y + part.dy);
+            const d = Math.hypot(dx, dy) || 1;
+            const spd = 260 * diff().bulletSpd;
+            enemyBullets.push({ x: boss.x - 56, y: boss.y + part.dy,
+              vx: dx / d * spd, vy: dy / d * spd, r: 6 });
+          }
+        }
         if (boss.fireTimer <= 0 && player.dead <= 0) {
           boss.fireTimer = enraged ? 0.55 : 0.9;
           const pat = Math.floor(boss.t / 4) % (boss.final ? 4 : 3);
@@ -823,17 +1131,37 @@
       if (b.dead) continue;
       for (const e of enemies) {
         if (e.hp > 0 && hitTest(b, e, e.r)) {
+          if (b.wave && b.hitIds.has(e.id)) continue;
           e.hp -= b.dmg || 2;
           e.flash = 0.08;
-          b.dead = true;
+          if (b.wave) b.hitIds.add(e.id); else b.dead = true;
           burst(b.x, b.y, '#fde68a', 4);
           if (e.hp <= 0) killEnemy(e);
-          break;
+          if (!b.wave) break;
         }
       }
-      if (!b.dead && boss && boss.entered && hitTest(b, boss, boss.r)) {
-        b.dead = true;
-        damageBoss(b.dmg || 2, b.x, b.y);
+      if (!b.dead && boss && boss.entered) {
+        let hitPart = false;
+        for (const part of boss.parts) {
+          if (!part.alive) continue;
+          const px = boss.x - 30, py = boss.y + part.dy;
+          if (Math.hypot(b.x - px, b.y - py) < b.r + part.r) {
+            if (!(b.wave && b.hitIds.has('part' + part.dy))) {
+              if (b.wave) b.hitIds.add('part' + part.dy); else b.dead = true;
+              damageBossPart(boss, part, b.dmg || 2, b.x, b.y);
+            }
+            hitPart = true;
+            break;
+          }
+        }
+        if (!hitPart && hitTest(b, boss, boss.r)) {
+          if (b.wave) {
+            if (!b.hitIds.has('boss')) { b.hitIds.add('boss'); damageBoss(b.dmg || 2, b.x, b.y); }
+          } else {
+            b.dead = true;
+            damageBoss(b.dmg || 2, b.x, b.y);
+          }
+        }
       }
     }
     bullets = bullets.filter(b => !b.dead);
@@ -850,7 +1178,7 @@
         sfx.explosion();
         state.shake = Math.max(state.shake, 0.3);
       }
-      if (bd.t <= 0) { state.bossDeath = null; state.stageClearTimer = 2.2; }
+      if (bd.t <= 0) { state.bossDeath = null; state.stageClearTimer = 2.2; state.warp = 0.9; }
     }
     // ステージクリア遷移（全クリア後は2周目へ）
     if (state.stageClearTimer > 0) {
@@ -864,24 +1192,38 @@
         }
         if (state.bombs < 5) state.bombs++;
         saveRecords();
-        if (state.stage >= STAGES.length - 1) {
-          state.loop++;
-          state.lives++;
-          popups.push({ x: W / 2, y: H / 2 - 90,
-            text: state.loop + '周目突入！ スコア' + state.loop + '倍', life: 2.2, big: true });
-          updateHud();
-          startStage(0);
+        // ボーナスステージ条件: ノーミス＋25コンボ以上でクリア
+        if (!state.practice && state.noMiss && state.stageMaxCombo >= 25 && !state.bonusDone) {
+          state.bonusDone = true;
+          state.bonusTimer = 8;
+          state.bonusTick = 0;
+          enemyBullets = [];
+          popups.push({ x: W / 2, y: H / 2 - 120,
+            text: '🎁 ボーナスステージ！', life: 2.4, big: true });
+          sfx.oneUp();
         } else {
-          startStage(state.stage + 1);
+          proceedNextStage();
         }
       }
     }
 
     // カプセル
-    for (const c of capsules) { c.x -= 110 * dt; c.t += dt; }
+    for (const c of capsules) { c.x -= 110 * dt; c.y += (c.vy || 0) * dt; c.t += dt; }
     capsules = capsules.filter(c => {
-      if (c.x < -30) return false;
+      if (c.x < -30 || c.y > H + 30) return false;
       if (player.dead <= 0 && Math.hypot(c.x - player.x, c.y - player.y) < c.r + 22) {
+        if (c.oneUp) {
+          state.lives++;
+          popups.push({ x: c.x, y: c.y - 26, text: '1UP!', life: 1.6, big: true });
+          sfx.oneUp(); vibrate(60);
+          updateHud();
+          return false;
+        }
+        if (c.force) {
+          grantPod(c.x, c.y);
+          updateHud();
+          return false;
+        }
         if (state.powerGauge >= POWER_SLOTS.length && state.bombs < 5) {
           state.bombs++;
           popups.push({ x: c.x, y: c.y - 24, text: '💣+1', life: 1 });
@@ -897,6 +1239,67 @@
       }
       return true;
     });
+
+    // フォースポッド更新
+    if (pod.owned) {
+      if (pod.flash > 0) pod.flash -= dt;
+      if (player.dead > 0) {
+        pod.mode = 'attached';
+        pod.x = player.x + 52; pod.y = player.y;
+      } else if (pod.mode === 'attached') {
+        pod.x += (player.x + 52 - pod.x) * Math.min(1, dt * 14);
+        pod.y += (player.y - pod.y) * Math.min(1, dt * 14);
+      } else if (pod.mode === 'launched') {
+        pod.x += pod.vx * dt;
+        pod.vx = Math.max(0, pod.vx - 900 * dt);
+        if (pod.x > W - 80 || pod.vx <= 0) pod.mode = 'returning';
+      } else { // returning
+        const tx = player.x + 52, ty = player.y;
+        const dx = tx - pod.x, dy = ty - pod.y;
+        const d = Math.hypot(dx, dy) || 1;
+        pod.x += dx / d * 950 * dt; pod.y += dy / d * 950 * dt;
+        if (d < 26) pod.mode = 'attached';
+      }
+      // 敵弾を吸収して防ぐ
+      enemyBullets = enemyBullets.filter(b => {
+        if (Math.hypot(b.x - pod.x, b.y - pod.y) < b.r + pod.r) {
+          pod.hp--;
+          pod.flash = 0.1;
+          sfx.forceHit();
+          burst(b.x, b.y, '#67e8f9', 4);
+          if (pod.hp <= 0) {
+            explode(pod.x, pod.y, false);
+            popups.push({ x: pod.x, y: pod.y - 30, text: 'イージスポッド破壊…', life: 1.4 });
+            resetPod();
+          }
+          return false;
+        }
+        return true;
+      });
+      // 体当たりダメージ
+      if (pod.owned) {
+        for (const e of enemies) {
+          e.podCd = Math.max(0, (e.podCd || 0) - dt);
+          if (e.hp > 0 && e.podCd <= 0 &&
+              Math.hypot(e.x - pod.x, e.y - pod.y) < e.r + pod.r) {
+            e.podCd = 0.35;
+            e.hp -= pod.mode === 'attached' ? 2 : 4;
+            e.flash = 0.08;
+            burst(e.x, e.y, '#67e8f9', 6);
+            if (e.hp <= 0) killEnemy(e);
+          }
+        }
+        enemies = enemies.filter(e => e.hp > 0);
+        if (boss && boss.entered && pod.mode !== 'attached') {
+          boss.podCd = Math.max(0, (boss.podCd || 0) - dt);
+          if (boss.podCd <= 0 &&
+              Math.hypot(boss.x - pod.x, boss.y - pod.y) < boss.r + pod.r) {
+            boss.podCd = 0.4;
+            damageBoss(6, pod.x, pod.y);
+          }
+        }
+      }
+    }
 
     // 被弾判定
     if (player.dead <= 0 && player.invuln <= 0) {
@@ -1081,17 +1484,21 @@
       const pulse = 1 + Math.sin(c.t * 8) * 0.15;
       ctx.save();
       ctx.translate(c.x, c.y); ctx.scale(pulse, pulse);
-      ctx.fillStyle = '#f97316';
+      ctx.fillStyle = c.oneUp ? '#22c55e' : c.force ? '#0891b2' : '#f97316';
       ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = c.oneUp ? '#bbf7d0' : c.force ? '#a5f3fc' : 'transparent';
+      ctx.lineWidth = 2.5; ctx.stroke();
       ctx.fillStyle = '#fff7ed';
-      ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('P', 0, 1);
+      ctx.font = 'bold ' + (c.oneUp ? 10 : 13) + 'px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(c.oneUp ? '1UP' : c.force ? 'F' : 'P', 0, 1);
       ctx.restore();
     }
     // 敵
     for (const e of enemies) {
-      const size = e.kind === 'midboss' ? 156 : e.kind === 'heavy' ? 84 :
+      const baseSize = e.kind === 'midboss' ? 156 : e.kind === 'heavy' ? 84 :
         e.kind === 'spreader' ? 66 : e.kind === 'turret' ? 52 : 48;
+      const size = baseSize * (1 + Math.max(0, e.flash) * 1.6);
       if (!drawSprite(imgs[e.img], e.x, e.y, size, size)) {
         ctx.fillStyle = '#ff5d73';
         ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.fill();
@@ -1101,6 +1508,12 @@
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 4, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = 1;
+      }
+      if (e.oneUpCarrier) {
+        ctx.strokeStyle = 'rgba(250,204,21,.95)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 8 + Math.sin(e.t * 8) * 2.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(250,204,21,.35)';
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 4, 0, Math.PI * 2); ctx.fill();
       }
       if (e.kind === 'crawler' || e.kind === 'spreader') {
         ctx.strokeStyle = e.kind === 'crawler' ? 'rgba(94,234,212,.85)' : 'rgba(255,209,102,.9)';
@@ -1128,13 +1541,43 @@
         ctx.beginPath(); ctx.arc(boss.x, boss.y, boss.r, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = 1;
       }
+      for (const part of boss.parts) {
+        const px = boss.x - 30, py = boss.y + part.dy;
+        if (!part.alive) {
+          ctx.fillStyle = 'rgba(30,30,40,.8)';
+          ctx.beginPath(); ctx.arc(px, py, part.r * 0.8, 0, Math.PI * 2); ctx.fill();
+          if (Math.random() < 0.25) particles.push({ x: px, y: py,
+            vx: -40, vy: -50, life: 0.5, color: 'rgba(148,163,184,.7)', s: 5, drag: 0.5 });
+          continue;
+        }
+        if (!drawSprite(imgs.enemyHeavy, px, py, 76, 76)) {
+          ctx.fillStyle = '#991b1b';
+          ctx.beginPath(); ctx.arc(px, py, part.r, 0, Math.PI * 2); ctx.fill();
+        }
+        if (part.flash > 0) {
+          ctx.globalAlpha = Math.min(0.85, part.flash * 9);
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(px, py, part.r + 3, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        ctx.fillStyle = 'rgba(0,0,0,.6)';
+        ctx.fillRect(px - 26, py - 46, 52, 6);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(px - 26, py - 46, 52 * Math.max(0, part.hp / part.maxHp), 6);
+      }
       const corePulse = 14 + Math.sin(boss.t * 6) * 4;
       ctx.fillStyle = boss.final ? 'rgba(74,222,128,.9)' : 'rgba(255,60,80,.85)';
       ctx.beginPath(); ctx.arc(boss.x - 18, boss.y, corePulse, 0, Math.PI * 2); ctx.fill();
     }
     // 自弾・ミサイル
     for (const b of bullets) {
-      if (b.laser) {
+      if (b.wave) {
+        const rr = b.r * (1 + Math.sin(performance.now() / 60 + b.y) * 0.18);
+        ctx.strokeStyle = 'rgba(192,132,252,.9)'; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(b.x, b.y, rr, -1.1, 1.1); ctx.stroke();
+        ctx.strokeStyle = 'rgba(233,213,255,.95)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(b.x, b.y, rr * 0.62, -1.1, 1.1); ctx.stroke();
+      } else if (b.laser) {
         const th = 3 + (b.laserLv || 1) * 2.5;
         ctx.fillStyle = 'rgba(103,232,249,.45)';
         ctx.fillRect(b.x - 30, b.y - th, 46, th * 2);
@@ -1162,6 +1605,24 @@
       ctx.fillStyle = '#ffe4e6';
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.45, 0, Math.PI * 2); ctx.fill();
     }
+    // フォースポッド
+    if (pod.owned && player.dead <= 0) {
+      const bob = Math.sin(performance.now() / 180) * 3;
+      if (!drawSprite(imgs.forcePod, pod.x, pod.y + bob, 52, 52)) {
+        ctx.fillStyle = '#0891b2';
+        ctx.beginPath(); ctx.arc(pod.x, pod.y + bob, pod.r, 0, Math.PI * 2); ctx.fill();
+      }
+      if (pod.flash > 0) {
+        ctx.globalAlpha = Math.min(0.8, pod.flash * 8);
+        ctx.fillStyle = '#a5f3fc';
+        ctx.beginPath(); ctx.arc(pod.x, pod.y + bob, pod.r + 3, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = 'rgba(0,0,0,.6)';
+      ctx.fillRect(pod.x - 20, pod.y + bob - 34, 40, 5);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(pod.x - 20, pod.y + bob - 34, 40 * Math.max(0, pod.hp / pod.maxHp), 5);
+    }
     // オプション
     if (player.dead <= 0) {
       for (let i = 0; i < player.options; i++) {
@@ -1188,7 +1649,11 @@
           ctx.lineTo(player.x - 24, player.y + wid);
           ctx.closePath(); ctx.fill();
         }
-        if (!drawSprite(imgs[ship().img], player.x, player.y, ship().size, ship().size)) {
+        ctx.save();
+        ctx.translate(player.x, player.y); ctx.rotate(player.tilt || 0);
+        const drewShip = drawSprite(imgs[ship().img], 0, 0, ship().size, ship().size);
+        ctx.restore();
+        if (!drewShip) {
           ctx.fillStyle = '#4da3ff';
           ctx.beginPath();
           ctx.moveTo(player.x + 26, player.y);
@@ -1287,6 +1752,46 @@
       ctx.fillText('STAGE CLEAR!', 0, 0);
       ctx.restore();
     }
+    // 前景レイヤー（手前を速く流れて速度感を出す）
+    ctx.fillStyle = 'rgba(226,232,255,.10)';
+    for (let i = 0; i < 6; i++) {
+      const fx = ((i * 317 - state.scroll * 2.7) % (W + 420) + W + 420) % (W + 420) - 210;
+      const fy = i % 2 === 0 ? 34 + (i * 29) % 70 : H - 40 - (i * 23) % 70;
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, 130, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(2,6,24,.28)';
+    for (let i = 0; i < 5; i++) {
+      const fx = ((i * 421 - state.scroll * 3.4) % (W + 360) + W + 360) % (W + 360) - 180;
+      const top = i % 2 === 0;
+      ctx.beginPath();
+      if (top) { ctx.moveTo(fx, 0); ctx.lineTo(fx + 90, 0); ctx.lineTo(fx + 40, 56); }
+      else { ctx.moveTo(fx, H); ctx.lineTo(fx + 90, H); ctx.lineTo(fx + 40, H - 56); }
+      ctx.closePath(); ctx.fill();
+    }
+    if (state.bonusTimer > 0) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffd166';
+      ctx.font = 'bold 30px sans-serif';
+      ctx.fillText('🎁 ボーナスステージ ' + Math.ceil(state.bonusTimer), W / 2, 64);
+    }
+    // ワープ演出（ステージ遷移）
+    if (state.warp > 0) {
+      const k = Math.min(1, state.warp / 0.9);
+      ctx.strokeStyle = 'rgba(165,243,252,' + (0.55 * k) + ')';
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 42; i++) {
+        const a = (i / 42) * Math.PI * 2;
+        const r0 = 60 + (1 - k) * 420, r1 = r0 + 90 * k + 30;
+        ctx.beginPath();
+        ctx.moveTo(W / 2 + Math.cos(a) * r0, H / 2 + Math.sin(a) * r0 * 0.56);
+        ctx.lineTo(W / 2 + Math.cos(a) * r1, H / 2 + Math.sin(a) * r1 * 0.56);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.28 * k) + ')';
+      ctx.fillRect(0, 0, W, H);
+    }
     if (state.bombFx > 0) {
       ctx.fillStyle = 'rgba(255,209,102,' + (state.bombFx * 0.35) + ')';
       ctx.fillRect(0, 0, W, H);
@@ -1372,10 +1877,14 @@
   refreshBest();
   syncSettingsUi();
   renderPowerMeter();
+  applyBtnPos();
 
   // テスト用フック
   window.__azureViper = { state, player, settings, startGame, spawnBoss, spawnWave,
     spawnEnemy, activatePower, update, dropCapsule, setPaused, backToStart,
     continueGame, endGame, useBomb, startStage, STAGES, SHIPS, loadRecords,
-    get enemies() { return enemies; }, get bullets() { return bullets; } };
+    pod, togglePod, grantPod, proceedNextStage, unlockAchievement, loadAchievements,
+    loadHistory, applyBtnPos, setBtnEditMode, damageBossPart, ACHIEVEMENTS,
+    get enemies() { return enemies; }, get bullets() { return bullets; },
+    get capsules() { return capsules; }, get enemyBullets() { return enemyBullets; } };
 })();

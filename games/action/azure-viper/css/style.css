@@ -73,3 +73,35 @@ body.playing .app{width:100%;max-width:none;padding:0;height:100dvh;display:grid
 .bombBtn:active{background:#ff5d73;color:#fff}
 .hudCombo{color:#ffd166}
 .powerMeter{right:182px}
+
+/* ---- 第3弾: フォースボタン・ボタン配置・称号/履歴/練習 ---- */
+.forceBtn{position:absolute;right:182px;bottom:10px;width:76px;height:76px;border-radius:50%;
+  border:2px solid #22d3ee;background:rgba(8,47,73,.88);color:#a5f3fc;font-weight:1000;font-size:13px;
+  cursor:pointer;touch-action:none;z-index:6}
+.forceBtn:active{background:#0891b2;color:#fff}
+.powerBtn,.bombBtn{z-index:6}
+.powerBtn.editing,.bombBtn.editing,.forceBtn.editing{outline:3px dashed #ffd166;outline-offset:3px;
+  animation:btnEditPulse .7s ease-in-out infinite alternate}
+@keyframes btnEditPulse{from{box-shadow:0 0 0 rgba(255,209,102,0)}to{box-shadow:0 0 22px rgba(255,209,102,.85)}}
+.btnLayoutHint{position:absolute;top:44px;left:50%;transform:translateX(-50%);z-index:15;
+  background:rgba(2,6,24,.85);border:1px solid #ffd166;color:#ffe9a8;border-radius:999px;
+  padding:7px 16px;font-size:13px;font-weight:900;white-space:nowrap;pointer-events:none}
+.powerMeter{right:268px}
+.panelBox{max-width:640px;margin:12px auto;text-align:left;background:rgba(20,28,64,.7);
+  border:1px solid #2b3a7a;border-radius:14px;padding:10px 14px}
+.panelTitle{font-weight:1000;color:#ffd166;margin-bottom:8px;font-size:14px}
+.achieveList{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.achieve{display:flex;gap:6px;align-items:baseline;font-size:12.5px;color:#64748b;
+  background:rgba(2,6,24,.45);border-radius:9px;padding:6px 9px}
+.achieve b{color:#94a3b8}
+.achieve span{color:#64748b;font-size:11px}
+.achieve.got{color:#e0f2fe}
+.achieve.got b{color:#ffd166}
+.achieve.got span{color:#a5b4fc}
+.historyList{display:grid;gap:4px}
+.histRow{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:#c7d2fe;
+  background:rgba(2,6,24,.45);border-radius:9px;padding:5px 10px}
+.histRow span:first-child{font-weight:1000;color:#ffd166;min-width:92px}
+.practiceRow{display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.practiceBtn.locked{opacity:.38;cursor:not-allowed}
+@media(max-width:560px){.achieveList{grid-template-columns:1fr}}

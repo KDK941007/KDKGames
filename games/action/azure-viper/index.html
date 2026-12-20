@@ -14,16 +14,21 @@
     <div class="kicker">HORIZONTAL SCROLLING SHOOTER</div>
     <h1>アズールバイパー</h1>
     <div class="subtitle">〜 蒼天の翼 〜</div>
-    <p class="lead">全5ステージの横スクロールシューティング。カプセルでパワーメーターを進め、ミサイル・レーザー・オプション・バリアを装備し、中ボスと最終ボスを撃破せよ。</p>
+    <p class="lead">全5ステージの横スクロールシューティング。カプセルでパワーメーターを進め、ミサイル・ダブル・レーザー・波動砲・オプション・バリアを装備し、フォースポッド「イージスポッド」と共に中ボスと最終ボスを撃破せよ。</p>
     <div class="howto">
       <div>🖱 ドラッグ／矢印キー・WASD：移動（ショットは自動連射）</div>
       <div>⚡ POWERボタン／スペース：パワーメーターで選択中の装備を確定</div>
       <div>💣 BOMBボタン／Xキー：画面全体攻撃＋敵弾消去（残数制）</div>
+      <div>🛡 FORCEボタン／Cキー：イージスポッドを射出・回収（前方装着で敵弾を防ぐ。中ボス等が落とす青いFカプセルで装着）</div>
+      <div>🌊 武器はダブル／レーザー／波動砲から選択。機種ごとに得意武器あり</div>
+      <div>🎁 ノーミス＋25コンボでクリアするとボーナスステージ。金色の敵は隠し1UP</div>
       <div>🔥 連続撃破でコンボ倍率アップ。ノーミスでステージクリアボーナス</div>
       <div>🛡 バリア中は被弾を防げる。地形にぶつかるとミス</div>
     </div>
     <div class="bestBox">HI-SCORE <strong id="bestStart">0</strong><div id="bestDetail" class="bestDetail"></div>
       <div id="recordLine" class="bestDetail"></div></div>
+    <div class="panelBox"><div class="panelTitle">🏅 称号</div><div id="achieveList" class="achieveList"></div></div>
+    <div class="panelBox"><div class="panelTitle">📜 スコア履歴（直近10件）</div><div id="historyList" class="historyList"></div></div>
     <div class="settingRow" role="group" aria-label="自機選択">
       <span>自機</span>
       <button class="shipBtn" data-ship="viper" type="button">🛩 アズールバイパー（バランス型）</button>
@@ -39,6 +44,10 @@
       <input id="sensStart" type="range" min="0.8" max="2.2" step="0.1" value="1.35">
       <span id="sensStartVal">1.4</span></div>
     <button id="startBtn" class="primaryBtn" type="button">▶ 出撃する</button>
+    <div class="settingRow" role="group" aria-label="練習モード">
+      <span>🎯 練習（スコア記録対象外）</span>
+      <span id="practiceRow" class="practiceRow"></span>
+    </div>
     <div class="startFooter">
       <button id="autoPowerBtn" class="miniBtn" type="button">⚡ 自動確定 OFF</button>
       <button id="soundBtn" class="miniBtn" type="button">🔊 SOUND ON</button>
@@ -47,7 +56,7 @@
   </section>
 
   <section id="gameScreen" class="screen hidden">
-    <div class="stageWrap">
+    <div class="stageWrap" id="stageWrap">
       <canvas id="gameCanvas" width="960" height="540" aria-label="ゲーム画面"></canvas>
       <div id="hud" class="hud">
         <span id="hudScore">SCORE 0</span>
@@ -58,9 +67,11 @@
       </div>
       <div id="bossBar" class="bossBar hidden"><span>BOSS</span><div class="bossGauge"><i id="bossFill"></i></div></div>
       <div id="powerMeter" class="powerMeter"></div>
+      <button id="forceBtn" class="forceBtn" type="button">🛡<br>FORCE</button>
       <button id="bombBtn" class="bombBtn" type="button">💣<br>BOMB</button>
       <button id="powerBtn" class="powerBtn" type="button">⚡<br>POWER</button>
       <button id="pauseBtn" class="pauseBtn" type="button" aria-label="ポーズ">⏸</button>
+      <div id="btnLayoutHint" class="btnLayoutHint hidden">POWER / BOMB / FORCE ボタンをドラッグして配置を変更できます（ポーズで確定）</div>
       <div id="pauseOverlay" class="pauseOverlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
         <div class="pausePanel">
           <h2 id="pauseTitle">PAUSE</h2>
@@ -72,6 +83,8 @@
             <button id="soundPauseBtn" class="miniBtn" type="button">🔊 SOUND ON</button>
             <button id="vibrateBtn" class="miniBtn" type="button">📳 振動 ON</button>
             <button id="autoPowerPauseBtn" class="miniBtn" type="button">⚡ 自動確定 OFF</button>
+            <button id="btnLayoutBtn" class="miniBtn" type="button">🎛 ボタン配置を変更</button>
+            <button id="btnLayoutResetBtn" class="miniBtn" type="button">↩ ボタン配置リセット</button>
           </div>
           <button id="pauseBackBtn" class="miniBtn dangerBtn" type="button">🏰 スタート画面に戻る</button>
         </div>
