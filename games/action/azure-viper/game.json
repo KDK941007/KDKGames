@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "azure-viper",
+  "name": "アズールバイパー",
+  "category": "action",
+  "categoryLabel": "ACTION",
+  "description": "〜蒼天の翼〜 横スクロールシューティング。パワーメーターでミサイル・レーザー・オプション・バリアを装備し、全3ステージのボスを撃破せよ。",
+  "searchTerms": [
+    "アズールバイパー",
+    "シューティング",
+    "横スクロール",
+    "STG",
+    "shooter",
+    "action",
+    "アクション",
+    "宇宙"
+  ],
+  "icon": "./icon.svg",
+  "entry": "./index.html",
+  "available": true
+}

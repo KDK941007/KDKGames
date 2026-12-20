@@ -135,6 +135,36 @@
   },
   {
     "schemaVersion": 1,
+    "id": "azure-viper",
+    "name": "アズールバイパー",
+    "category": "action",
+    "categoryLabel": "ACTION",
+    "description": "〜蒼天の翼〜 横スクロールシューティング。パワーメーターでミサイル・レーザー・オプション・バリアを装備し、全3ステージのボスを撃破せよ。",
+    "searchTerms": [
+      "アズールバイパー",
+      "シューティング",
+      "横スクロール",
+      "STG",
+      "shooter",
+      "action",
+      "アクション",
+      "宇宙"
+    ],
+    "icon": "./games/action/azure-viper/icon.svg",
+    "entry": "./index.html",
+    "available": true,
+    "path": "./games/action/azure-viper/",
+    "localEntry": "./games/action/azure-viper/index.html",
+    "assets": [
+      "./games/action/azure-viper/css/style.css",
+      "./games/action/azure-viper/icon.svg",
+      "./games/action/azure-viper/index.html",
+      "./games/action/azure-viper/js/assets.js",
+      "./games/action/azure-viper/js/game.js"
+    ]
+  },
+  {
+    "schemaVersion": 1,
     "id": "othello",
     "name": "オセロ",
     "category": "board",

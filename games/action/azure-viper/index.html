@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no,maximum-scale=1">
+<meta name="theme-color" content="#050816">
+<title>アズールバイパー 〜蒼天の翼〜</title>
+<link rel="stylesheet" href="../../../shared/css/no-double-tap-zoom.css">
+<link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+<main class="app">
+  <section id="startScreen" class="screen">
+    <div class="kicker">HORIZONTAL SCROLLING SHOOTER</div>
+    <h1>アズールバイパー</h1>
+    <div class="subtitle">〜 蒼天の翼 〜</div>
+    <p class="lead">全3ステージの横スクロールシューティング。カプセルでパワーメーターを進め、ミサイル・レーザー・オプション・バリアを装備してボスを撃破せよ。</p>
+    <div class="howto">
+      <div>🖱 ドラッグ／矢印キー・WASD：移動（ショットは自動連射）</div>
+      <div>⚡ POWERボタン／スペース：パワーメーターで選択中の装備を確定</div>
+      <div>🛡 バリア中は被弾を防げる。地形にぶつかるとミス</div>
+    </div>
+    <div class="bestBox">HI-SCORE <strong id="bestStart">0</strong></div>
+    <button id="startBtn" class="primaryBtn" type="button">▶ 出撃する</button>
+    <div class="startFooter">
+      <button id="soundBtn" class="miniBtn" type="button">🔊 SOUND ON</button>
+      <a class="miniBtn" href="../../../index.html">← ポータルへ戻る</a>
+    </div>
+  </section>
+
+  <section id="gameScreen" class="screen hidden">
+    <div class="stageWrap">
+      <canvas id="gameCanvas" width="960" height="540" aria-label="ゲーム画面"></canvas>
+      <div id="hud" class="hud">
+        <span id="hudScore">SCORE 0</span>
+        <span id="hudStage">STAGE 1</span>
+        <span id="hudLives">🛩×3</span>
+      </div>
+      <div id="bossBar" class="bossBar hidden"><span>BOSS</span><div class="bossGauge"><i id="bossFill"></i></div></div>
+      <div id="powerMeter" class="powerMeter"></div>
+      <button id="powerBtn" class="powerBtn" type="button">⚡<br>POWER</button>
+      <button id="pauseBtn" class="pauseBtn" type="button" aria-label="ポーズ">⏸</button>
+    </div>
+  </section>
+
+  <section id="overScreen" class="screen hidden">
+    <div class="hero" id="overHero">💥</div>
+    <h2 id="overTitle">ゲームオーバー</h2>
+    <p id="overText" class="lead"></p>
+    <div class="bestBox">SCORE <strong id="overScore">0</strong>　HI-SCORE <strong id="overBest">0</strong></div>
+    <button id="retryBtn" class="primaryBtn" type="button">もう一度出撃</button>
+    <button id="overBackBtn" class="miniBtn" type="button">スタート画面に戻る</button>
+    <a class="miniBtn" href="../../../index.html">← ポータルへ戻る</a>
+  </section>
+</main>
+<script src="./js/assets.js"></script>
+<script src="./js/game.js"></script>
+<script src="../../../shared/js/portal-navigation.js" data-portal-root="../../../index.html"></script>
+</body>
+</html>
