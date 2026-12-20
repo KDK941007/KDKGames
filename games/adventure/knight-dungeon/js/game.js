@@ -253,10 +253,10 @@ scrollBlast: { name: '爆発の巻物', icon: 'scroll', note: '周囲の敵に15
 scrollIdentify: { name: '識別の巻物', icon: 'scroll', note: '持ち物すべての正体が分かる', unidentified: true},
 scrollReturn: { name: '帰還の巻物', icon: 'scroll', note: '持ち物を持って地上へ戻る', unidentified: true},
 scrollUncurse: { name: '解呪の巻物', icon: 'scroll', note: '装備の呪いを解く', unidentified: true},
-wandFire: { name: '炎の杖', icon: 'wand', note: '一番近い敵に12ダメージ', unidentified: true, wand: true},
-wandSleep: { name: '眠りの杖', icon: 'wand', note: '一番近い敵を眠らせる', unidentified: true, wand: true},
-wandWarp: { name: 'ワープの杖', icon: 'wand', note: '一番近い敵を飛ばす', unidentified: true, wand: true},
-arrows: { name: '矢の束', icon: 'arrows', note: '一番近い敵に8ダメージ'},
+wandFire: { name: '炎の杖', icon: 'wand', note: '向いた方向に炎を放ち12ダメージ', unidentified: true, wand: true},
+wandSleep: { name: '眠りの杖', icon: 'wand', note: '向いた方向の敵を眠らせる', unidentified: true, wand: true},
+wandWarp: { name: 'ワープの杖', icon: 'wand', note: '向いた方向の敵を飛ばす', unidentified: true, wand: true},
+arrows: { name: '矢の束', icon: 'arrows', note: '向いた方向に矢を放ち8ダメージ'},
 bagSave: { name: '保存の鞄', icon: 'bag', note: 'アイテムを4つまで入れられる', bag: true},
 bagFuse: { name: '合成の鞄', icon: 'bag', note: '同種装備2つを合成する', bag: true},
 bagEnhance: { name: '強化の鞄', icon: 'bag', note: '入れた装備の+値が1上がる（1回で壊れる）', bag: true},
@@ -1576,8 +1576,14 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     }
     return true;
   }
+  function overlayOpen() {
+    return [...document.querySelectorAll('.overlay')]
+      .some(el => !el.classList.contains('hidden'));
+  }
   async function takeTurn(dirName) {
-    if (!state.playing || state.busy || state.padEditing) return;
+    // メニュー・持ち物・ヘルプ・イベント選択・ゲームオーバー表示中は
+    // キーボード／スワイプ／パッドのどれでもターンを進めない
+    if (!state.playing || state.busy || state.padEditing || overlayOpen()) return;
     if (state.diagLock && DIRS[dirName] && DIRS[dirName].x && DIRS[dirName].y) {
       return;  // 斜めロック中は斜め入力を無効化
     }
@@ -2078,6 +2084,12 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   });
   let touchStart = null;
   boardEl.addEventListener('touchstart', event => {
+    // ボタン／パッド上から始まったタッチは盤面スワイプにしない
+    // （☰を押して指を滑らせるとメニューの裏で移動してしまう防止）
+    if (event.target.closest && event.target.closest('button,.padOverlay')) {
+      touchStart = null;
+      return;
+    }
     const t = event.touches[0];
     touchStart = { x: t.clientX, y: t.clientY };
   }, { passive: true });
