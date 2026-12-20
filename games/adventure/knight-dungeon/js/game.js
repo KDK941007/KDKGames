@@ -394,16 +394,16 @@ wandSleep: { name: '眠りの杖', icon: 'wand', note: '向いた方向の敵を
 wandWarp: { name: 'ワープの杖', icon: 'wand', note: '向いた方向の敵を飛ばす', unidentified: true, wand: true, flavor: '空間の歪みを感じる杖。'},
 arrows: { name: '矢の束', icon: 'arrows', note: '向いた方向に矢を放ち8ダメージ', flavor: '羽根の揃った上等な矢。'},
 bagSave: { name: '保存の鞄', icon: 'bag', note: 'アイテムを4つまで入れられる', bag: true, flavor: '見た目より中が広い不思議な鞄。'},
-bagFuse: { name: '合成の鞄', icon: 'bag', note: '同種装備2つを合成する', bag: true, flavor: '二つの装備が一つに溶け合う。'},
-bagEnhance: { name: '強化の鞄', icon: 'bag', note: '入れた装備の+値が1上がる（1回で壊れる）', bag: true, flavor: '入れた装備が輝きを増す。'},
-bagIdentify: { name: '識別の鞄', icon: 'bag', note: '入れた物の正体が分かる（3つまで）', bag: true, flavor: '中を覗くと正体が見える。'},
-bagUncurse: { name: '解呪の鞄', icon: 'bag', note: '入れた装備の呪いを解く（2つまで）', bag: true, flavor: '清らかな香りが漂う鞄。'},
+bagFuse: { name: '合成の鞄', icon: 'bag', note: '同種装備2つを合成する（4回まで）', bag: true, uses: 4, flavor: '二つの装備が一つに溶け合う。'},
+bagEnhance: { name: '強化の鞄', icon: 'bag', note: '入れた装備の+値が1上がる（3回まで）', bag: true, uses: 3, flavor: '入れた装備が輝きを増す。'},
+bagIdentify: { name: '識別の鞄', icon: 'bag', note: '入れた物の正体が分かる（3つまで・5回まで）', bag: true, uses: 5, flavor: '中を覗くと正体が見える。'},
+bagUncurse: { name: '解呪の鞄', icon: 'bag', note: '入れた装備の呪いを解く（2つまで・3回まで）', bag: true, uses: 3, flavor: '清らかな香りが漂う鞄。'},
 potionPower: { name: '力のポーション', icon: 'potion', note: '基礎攻撃力+1', unidentified: true, flavor: '飲むと力がみなぎるという。'},
 scrollConfuse: { name: '混乱の巻物', icon: 'scroll', note: '周囲の敵を混乱させる', unidentified: true, flavor: '読むと頭がくらくらする。'},
 breadLarge: { name: '大きなパン', icon: 'bread', note: '満腹度が全回復', flavor: '顔ほどもある大きなパン。'},
 scrollRecruit: { name: '勧誘の巻物', icon: 'scroll', note: '近くの敵1体を仲間にする（最大2体）', unidentified: true, flavor: '魔物の心に届く言葉が書かれている。'},
-bagChange: { name: '変化の鞄', icon: 'bag', note: '入れた物が別の物に変化する（3つまで）', bag: true, flavor: '中身がころころ姿を変える。'},
-bagBottomless: { name: '底抜けの鞄', icon: 'bag', note: '入れた物がゴールドに変わる', bag: true, flavor: '底が見えない。落とした物は金になる。'},
+bagChange: { name: '変化の鞄', icon: 'bag', note: '入れた物が別の物に変化する（3つまで・3回まで）', bag: true, uses: 3, flavor: '中身がころころ姿を変える。'},
+bagBottomless: { name: '底抜けの鞄', icon: 'bag', note: '入れた物がゴールドに変わる（5回まで）', bag: true, uses: 5, flavor: '底が見えない。落とした物は金になる。'},
 };
 /* 飛び道具の専用イラスト対応表。アイテムアイコンをそのまま飛ばさず、
    飛び道具ごとに専用スプライト（右向き基準、projectile()が回転）を使う。
@@ -473,13 +473,20 @@ plus: rand(3), seals, cursed: rng() < 0.1, equipped: false,
 function makeItem(kind, floor) {
 if (kind === 'equipment') return makeEquipment(floor || 1);
 const def = ITEM_DEFS[kind];
-if (def && def.bag) return { kind, contents: []};
+if (def && def.bag) return def.uses ? { kind, contents: [], uses: def.uses } : { kind, contents: []};
 if (def && def.wand) return { kind, charges: 3 + rand(3)};
 return { kind};
 }
 /* 床・店のアイテムは生成時に実体（item）を持たせ、描画・拾得・購入で
    同じ個体を使う（盾が剣の絵になる問題の防止）。旧セーブの kind のみの
    データはここで実体化して壊れないようにする。 */
+/* 鞄の残り使用回数。保存の鞄（uses定義なし）は null=無制限。
+   旧セーブで uses が無い鞄はデフォルト回数として扱う。 */
+function bagUsesLeft(item) {
+const def = ITEM_DEFS[item.kind];
+if (!def || !def.bag || !def.uses) return null;
+return Number.isFinite(item.uses) ? Math.max(0, Math.floor(item.uses)) : def.uses;
+}
 function materializeEntry(entry, floor) {
 if (entry && !entry.item) entry.item = makeItem(entry.kind, floor || 1);
 return entry;
@@ -544,7 +551,7 @@ if (def.unidentified &&!state.identified[item.kind]) {
 return state.aliases[item.kind] || def.name;
 }
 let name = def.name;
-if (def.bag) name += '（' + (item.contents? item.contents.length: 0) + '個入り）';
+if (def.bag) { const u = bagUsesLeft(item); name += '（' + (item.contents? item.contents.length: 0) + '個入り' + (u !== null ? '・残り' + u + '回' : '') + '）'; }
 if (def.wand) name += '（残り' + item.charges + '回）';
 return name;
 }
@@ -578,10 +585,12 @@ return fl ? note + '｜' + fl : note;
 const def = ITEM_DEFS[item.kind];
 if (!def) return '正体不明';
 if (def.unidentified &&!state.identified[item.kind]) return '正体不明';
+const usesLeft = bagUsesLeft(item);
+const usesNote = usesLeft !== null ? '（残り' + usesLeft + '回）' : '';
 if (def.bag && item.contents && item.contents.length) {
-return item.contents.map(itemDisplayName).join('、');
+return item.contents.map(itemDisplayName).join('、') + usesNote;
 }
-return def.flavor ? def.note + '｜' + def.flavor : def.note;
+return (def.flavor ? def.note + '｜' + def.flavor : def.note) + usesNote;
 }
 
 /* --- 町（倉庫・持ち出し） --- */
@@ -593,9 +602,18 @@ const town = JSON.parse(localStorage.getItem(TOWN_KEY) || 'null');
 if (town && typeof town === 'object') {
 const validItem = i => i && typeof i === 'object' &&
   typeof i.kind === 'string' && (i.kind === 'equipment' || ITEM_DEFS[i.kind]);
+const fixBagUses = i => {
+  const d = ITEM_DEFS[i.kind];
+  if (d && d.bag && d.uses) {
+    i.uses = Number.isFinite(i.uses)
+      ? Math.max(0, Math.min(d.uses, Math.floor(i.uses))) : d.uses;
+  }
+  if (Array.isArray(i.contents)) i.contents.forEach(fixBagUses);
+  return i;
+};
 return {
-  warehouse: Array.isArray(town.warehouse) ? town.warehouse.filter(validItem) : [],
-  carried: Array.isArray(town.carried) ? town.carried.filter(validItem) : [],
+  warehouse: Array.isArray(town.warehouse) ? town.warehouse.filter(validItem).map(fixBagUses) : [],
+  carried: Array.isArray(town.carried) ? town.carried.filter(validItem).map(fixBagUses) : [],
   gold: Number.isFinite(town.gold) ? Math.max(0, town.gold) : 0,
 };
 }
@@ -613,7 +631,8 @@ if (def.unidentified && !item.identifiedInTown) {
 return item.kind.startsWith('potion') ? '正体不明のポーション' :
 item.kind.startsWith('scroll') ? '正体不明の巻物' : '正体不明の杖';
 }
-return def.name;
+const u = bagUsesLeft(item);
+return def.name + (u !== null ? '（残り' + u + '回）' : '');
 }
 // 持ち込みアイテムの識別状態を新しい冒険へ引き継ぐ（鞄の中身も含む）
 function seedCarriedKnowledge(items) {
@@ -1536,6 +1555,11 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
         if (ITEM_DEFS[i.kind] && ITEM_DEFS[i.kind].bag) {
           i.contents = Array.isArray(i.contents)
             ? i.contents.filter(validItem).map(sanitizeItem) : [];
+          const bd = ITEM_DEFS[i.kind];
+          if (bd.uses) {
+            i.uses = Number.isFinite(i.uses)
+              ? clamp(Math.floor(i.uses), 0, bd.uses) : bd.uses;
+          }
         }
         if (ITEM_DEFS[i.kind] && ITEM_DEFS[i.kind].wand) {
           i.charges = clamp(num(i.charges, 3), 0, 99);
@@ -2849,6 +2873,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       .filter(({ i }) => {
       const def = ITEM_DEFS[i.kind];
       if (!def || !def.bag) return false;
+      if (bagUsesLeft(i) === 0) return false;
       if (i.kind === 'bagSave') return i.contents.length < 4;
       if (i.kind === 'bagFuse') {
         return item.kind === 'equipment' && i.contents.length < 2 &&
@@ -2884,7 +2909,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
             id: String(bagIdx),
             label: ITEM_DEFS[i.kind].name + ' ' + (n + 1),
             disabled: !ok,
-            note: !ok ? (i.kind === 'bagSave' ? '満杯（4/4）' :
+            note: (!ok ? (i.kind === 'bagSave' ? '満杯（4/4）' :
                 i.kind === 'bagFuse' ? '装備専用／合成不可' :
                 i.kind === 'bagIdentify' ? '未識別の物専用／満杯（3/3）' :
                 i.kind === 'bagUncurse' ? '呪われた装備専用／満杯（2/2）' :
@@ -2899,7 +2924,8 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
               i.kind === 'bagChange' ? '入れた物が別の物に変化する（' +
                 i.contents.length + '/3）' :
               i.kind === 'bagBottomless' ? '入れた物がゴールドに変わる' :
-              '入れた装備が+1になる（鞄は壊れる）',
+              '入れた装備が+1になる') +
+              (bagUsesLeft(i) !== null ? '（残り' + bagUsesLeft(i) + '回）' : ''),
           };
         }), { id: 'cancel', label: 'やめる', note: '' }]);
       if (choice === 'cancel') return;
@@ -2909,8 +2935,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     state.inventory.splice(index, 1);
     if (bag.kind === 'bagEnhance') {
       item.plus = Math.min(9, item.plus + 1);
-      log('強化の鞄！ ' + equipmentName(item) + 'になった。鞄は壊れた。');
-      state.inventory.splice(state.inventory.indexOf(bag), 1);
+      log('強化の鞄！ ' + equipmentName(item) + 'になった。');
       state.inventory.push(item);
       sfx.level();
     } else if (bag.kind === 'bagFuse') {
@@ -2964,6 +2989,24 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     } else {
       bag.contents.push(item);
       log(itemDisplayName(item) + 'を保存の鞄に入れた。');
+    }
+    if (bag.kind !== 'bagSave') {
+      bag.uses = bagUsesLeft(bag) - 1;
+      if (bag.uses <= 0) {
+        state.inventory.splice(state.inventory.indexOf(bag), 1);
+        let spilled = 0;
+        for (const c of bag.contents || []) {
+          if (state.inventory.length < 12) state.inventory.push(c);
+          else {
+            state.floorItems.push({ x: state.player.x, y: state.player.y,
+              kind: c.kind, item: c });
+            spilled++;
+          }
+        }
+        log(ITEM_DEFS[bag.kind].name + 'は回数を使い切って壊れた。' +
+          (spilled ? '中身が足元にこぼれた。' : ''));
+        sfx.trap();
+      }
     }
     render();
     saveRun();
