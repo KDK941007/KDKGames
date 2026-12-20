@@ -750,17 +750,32 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     if (!state.playing) return;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
+        version: 2,
         floor: state.floor, hp: state.hp, maxHp: state.maxHp,
         baseAtk: state.baseAtk, level: state.level, xp: state.xp,
         score: state.score, gold: state.gold, kills: state.kills,
         hunger: state.hunger, inventory: state.inventory,
         aliases: state.aliases, identified: state.identified,
+        turnCount: state.turnCount, poison: state.poison,
+        sleepTurns: state.sleepTurns, wanted: state.wanted,
+        facing: state.facing, player: state.player,
+        stairs: state.stairs, gem: state.gem, enemies: state.enemies,
+        floorItems: state.floorItems, shopItems: state.shopItems,
+        chest: state.chest, hiddenTraps: state.hiddenTraps,
+        walls: [...state.walls], explored: [...(state.explored || [])],
       }));
     } catch (_) { /* 続行 */ }
   }
   function loadRun() {
-    try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); }
-    catch (_) { return null; }
+    try {
+      const save = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      if (!save || typeof save !== 'object') return null;
+      if (!Number.isFinite(save.floor) || !Array.isArray(save.inventory)) return null;
+      if (save.version >= 2 &&
+          (!Array.isArray(save.walls) || !Array.isArray(save.enemies) ||
+           !save.player || !Number.isFinite(save.player.x))) return null;
+      return save;
+    } catch (_) { return null; }
   }
   function clearSave() {
     try { localStorage.removeItem(SAVE_KEY); } catch (_) { /* 続行 */ }
@@ -792,6 +807,9 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         gold: resumeSave.gold, kills: resumeSave.kills, hunger: resumeSave.hunger,
         inventory: resumeSave.inventory, aliases: resumeSave.aliases,
         identified: resumeSave.identified,
+        turnCount: resumeSave.turnCount || 0, poison: resumeSave.poison || 0,
+        sleepTurns: resumeSave.sleepTurns || 0, wanted: !!resumeSave.wanted,
+        facing: resumeSave.facing || 1,
       });
       startAt = resumeSave.floor;
     } else {
@@ -806,7 +824,23 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     $('#overOverlay').classList.add('hidden');
     $('#gameScreen').classList.remove('hidden');
     document.body.classList.add('playing');
-    startFloor(startAt);
+    if (resumeSave && Array.isArray(resumeSave.walls)) {
+      state.floor = startAt;
+      state.walls = new Set(resumeSave.walls);
+      state.explored = new Set(resumeSave.explored || []);
+      state.player = resumeSave.player;
+      state.stairs = resumeSave.stairs || null;
+      state.gem = resumeSave.gem || null;
+      state.enemies = resumeSave.enemies || [];
+      state.floorItems = resumeSave.floorItems || [];
+      state.shopItems = resumeSave.shopItems || [];
+      state.chest = resumeSave.chest || null;
+      state.hiddenTraps = resumeSave.hiddenTraps || [];
+      clearEntities();
+      render();
+    } else {
+      startFloor(startAt);
+    }
     log(resumeSave ? '地下' + startAt + '階から再開。' : '地下1階。宝玉は地下30階だ。');
     saveRun();
     await floorBanner('地下 ' + startAt + ' 階');
@@ -817,11 +851,13 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     clearSave();
     const town = loadTown();
     if (kind === 'death') {
-      town.carried = [];
+      // 中断中に倉庫から持ち出しへ移した物は冒険に持ち込んでいないので残す
       log('力尽きた…持ち物は全て失った。');
     } else {
-      town.carried = state.inventory.map(item =>
+      const returned = state.inventory.map(item =>
         item.kind === 'equipment' ? { ...item, equipped: false } : item);
+      town.carried = [...town.carried, ...returned];
+      while (town.carried.length > 12) town.warehouse.push(town.carried.pop());
     }
     saveTown(town);
     recordResult(kind === 'clear');
@@ -1101,13 +1137,15 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       const shopIdx = state.shopItems.findIndex(i => i.x === nx && i.y === ny);
       if (shopIdx >= 0) {
         const shopItem = state.shopItems[shopIdx];
-        const item = makeItem(shopItem.kind, state.floor);
+        if (!shopItem.item) shopItem.item = makeItem(shopItem.kind, state.floor);
+        const item = shopItem.item;
         const choice = await showEvent('🏪', '店',
           itemDisplayName(item) + '：' + shopItem.price + 'ゴールド（所持 ' + state.gold + '）',
           [
             { id: 'buy', label: '買う', note: shopItem.price + 'ゴールド',
               disabled: state.gold < shopItem.price || state.inventory.length >= 12 },
-            { id: 'steal', label: '盗む', note: '警備兵が襲ってくる' },
+            { id: 'steal', label: '盗む', note: '警備兵が襲ってくる',
+              disabled: state.inventory.length >= 12 },
             { id: 'leave', label: 'やめる', note: '' },
           ]);
         if (choice === 'buy') {
@@ -1271,6 +1309,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       sfx.pickup();
     }
     render();
+    saveRun();
     return true;
   }
   function openInventory() {
@@ -1369,6 +1408,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       log(itemDisplayName(item) + 'を保存の鞄に入れた。');
     }
     render();
+    saveRun();
   }
   function takeFromBag(index) {
     const bag = state.inventory[index];
@@ -1378,6 +1418,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     state.inventory.push(item);
     log(itemDisplayName(item) + 'を鞄から出した。');
     render();
+    saveRun();
   }
   async function useItem(index) {
     const item = state.inventory[index];
@@ -1414,9 +1455,13 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       sfx.level();
     } else if (kind === 'scrollUncurse') {
       let count = 0;
-      for (const i of state.inventory) {
-        if (i.kind === 'equipment' && i.cursed) { i.cursed = false; count++; }
-      }
+      const uncurseAll = items => {
+        for (const i of items) {
+          if (i.kind === 'equipment' && i.cursed) { i.cursed = false; count++; }
+          if (Array.isArray(i.contents)) uncurseAll(i.contents);
+        }
+      };
+      uncurseAll(state.inventory);
       log('解呪の巻物！ ' + (count ? count + '個の呪いが解けた。' : '呪われた装備はなかった。'));
       sfx.level();
     } else if (kind === 'scrollReturn') {
@@ -1571,7 +1616,18 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     openInventory();
   });
   $('#inventoryCloseBtn').addEventListener('click', closeInventory);
-  $('#startBtn').addEventListener('click', () => startGame(null));
+  $('#startBtn').addEventListener('click', async () => {
+    if (loadRun()) {
+      const choice = await showEvent('⚠', '最初から',
+        '中断中の冒険がある。最初から潜ると中断データは消える。',
+        [
+          { id: 'yes', label: '最初から潜る', note: '中断データは消える' },
+          { id: 'no', label: 'やめる', note: '' },
+        ]);
+      if (choice !== 'yes') return;
+    }
+    startGame(null);
+  });
   $('#continueBtn').addEventListener('click', () => startGame(loadRun()));
   $('#retryBtn').addEventListener('click', () => {
     $('#overOverlay').classList.add('hidden');
