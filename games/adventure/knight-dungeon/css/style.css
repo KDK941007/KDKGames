@@ -508,3 +508,7 @@ body.playing .board{width:min(100dvw,calc(100dvh*19/9));height:min(100dvh,calc(1
 .entity.faceArrow span{color:#ffd166;font-size:22px;font-weight:900;
   text-shadow:0 0 6px rgba(0,0,0,.9);animation:facePulse .6s ease-in-out infinite alternate}
 @keyframes facePulse{from{transform:scale(.85)}to{transform:scale(1.15)}}
+
+/* ---- 満腹度ゲージ ---- */
+.hungerBar #hungerFill{display:block;height:100%;background:#f5a623;border-radius:999px;
+  transition:width .25s ease}

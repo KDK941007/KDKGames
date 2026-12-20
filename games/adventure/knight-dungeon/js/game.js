@@ -533,6 +533,10 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         '<span class="hpBarMini"><i></i></span>';
       entitiesEl.appendChild(el);
       entityEls.set(id, el);
+      el.dataset.html = html;
+    } else if (el.dataset.html !== html) {
+      el.querySelector('.sprite').innerHTML = html;
+      el.dataset.html = html;
     }
     el.style.transform = cellTransform(x, y);
     const o = viewOrigin();
@@ -576,6 +580,10 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     $('#hudFloor').textContent = state.floor;
     $('#hudHpText').textContent = state.hp + '/' + state.maxHp;
     $('#hpFill').style.width = Math.max(0, state.hp / state.maxHp * 100) + '%';
+    $('#hudHungerText').textContent = state.hunger;
+    const hungerFill = $('#hungerFill');
+    hungerFill.style.width = Math.max(0, state.hunger) + '%';
+    hungerFill.style.background = state.hunger <= 20 ? '#ff5d73' : '#f5a623';
     drawMinimap();
     $('#hudLevel').textContent = state.level;
     $('#hudAtk').textContent = playerAtk();
