@@ -1801,6 +1801,8 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     }
     recordResult(kind === 'clear');
     const best = bestRecords();
+    $('#overHero').textContent =
+      kind === 'clear' ? '🏆' : kind === 'return' ? '🏰' : '💀';
     $('#overTitle').textContent =
       kind === 'clear' ? '宝玉を持ち帰った！' :
       kind === 'return' ? '地上へ帰還した' : '力尽きた…';
@@ -3478,6 +3480,15 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
   $('#retryBtn').addEventListener('click', () => {
     $('#overOverlay').classList.add('hidden');
     startGame(null, { endless: state.endless });
+  });
+  $('#overBackBtn').addEventListener('click', () => {
+    $('#overOverlay').classList.add('hidden');
+    $('#gameScreen').classList.add('hidden');
+    $('#startScreen').classList.remove('hidden');
+    document.body.classList.remove('playing');
+    state.playing = false;
+    renderTown();
+    refreshStartScreen();
   });
   $('#backToStartBtn').addEventListener('click', () => {
     if (state.busy) return;
