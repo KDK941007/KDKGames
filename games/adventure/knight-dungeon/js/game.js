@@ -365,8 +365,20 @@ return { warehouse: [], carried: []};
 function saveTown(town) {
 try { localStorage.setItem(TOWN_KEY, JSON.stringify(town));} catch (_) { /* 続行 */}
 }
+function townItemName(item) {
+const def = ITEM_DEFS[item.kind];
+if (!def) return item.kind;
+if (def.unidentified && item.alias) return item.alias;
+if (def.unidentified && !item.identifiedInTown) {
+return item.kind.startsWith('potion') ? '正体不明のポーション' :
+item.kind.startsWith('scroll') ? '正体不明の巻物' : '正体不明の杖';
+}
+return def.name;
+}
 function renderTown() {
 const town = loadTown();
+const goldEl = $('#townGold');
+if (goldEl) goldEl.textContent = '🪙 ' + (town.gold || 0);
 const renderList = (el, items, emptyText, onTap) => {
 el.innerHTML = '';
 if (!items.length) {
@@ -379,7 +391,7 @@ btn.type = 'button';
 btn.className = 'townItem';
 btn.textContent = item.kind === 'equipment'
 ? equipmentName({...item, equipped: false})
-: (ITEM_DEFS[item.kind]? ITEM_DEFS[item.kind].name: item.kind);
+: townItemName(item);
 btn.addEventListener('click', () => onTap(index));
 el.appendChild(btn);
 });
@@ -814,6 +826,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       startAt = resumeSave.floor;
     } else {
       const town = loadTown();
+      state.gold = town.gold || 0;
+      town.gold = 0;
       state.inventory = town.carried.splice(0, 12);
       if (!state.inventory.length) {
         state.inventory = [makeItem('bread', 1), makeItem('potionHeal', 1)];
@@ -854,8 +868,18 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       // 中断中に倉庫から持ち出しへ移した物は冒険に持ち込んでいないので残す
       log('力尽きた…持ち物は全て失った。');
     } else {
-      const returned = state.inventory.map(item =>
-        item.kind === 'equipment' ? { ...item, equipped: false } : item);
+      const returned = state.inventory.map(item => {
+        if (item.kind === 'equipment') return { ...item, equipped: false };
+        const def = ITEM_DEFS[item.kind];
+        if (def && def.unidentified) {
+          return state.identified[item.kind]
+            ? { ...item, alias: null, identifiedInTown: true }
+            : { ...item, alias: state.aliases[item.kind], identifiedInTown: false };
+        }
+        return item;
+      });
+      town.gold = (town.gold || 0) + state.gold;
+      if (state.gold > 0) log(state.gold + 'ゴールドを町に持ち帰った。');
       town.carried = [...town.carried, ...returned];
       while (town.carried.length > 12) town.warehouse.push(town.carried.pop());
     }
@@ -1353,7 +1377,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         addBtn(def.wand ? '振る' : '使う', () => useItem(index));
       }
       if (hasBag && !(def && def.bag) && !item.equipped) {
-        addBtn('鞄へ', () => { putIntoBag(index); openInventory(); });
+        addBtn('鞄へ', async () => { await putIntoBag(index); openInventory(); });
       }
       box.appendChild(row);
     });
@@ -1369,9 +1393,11 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     await enemyTurn();
     state.busy = false;
   }
-  function putIntoBag(index) {
+  async function putIntoBag(index) {
     const item = state.inventory[index];
-    const bagIndex = state.inventory.findIndex(i => {
+    const candidates = state.inventory
+      .map((i, bagIdx) => ({ i, bagIdx }))
+      .filter(({ i }) => {
       const def = ITEM_DEFS[i.kind];
       if (!def || !def.bag) return false;
       if (i.kind === 'bagSave') return i.contents.length < 4;
@@ -1380,9 +1406,24 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           (i.contents.length === 0 || i.contents[0].slot === item.slot);
       }
       if (i.kind === 'bagEnhance') return item.kind === 'equipment';
-      return false;
-    });
-    if (bagIndex < 0) { log('入れられる鞄がない。'); return; }
+        return false;
+      });
+    if (!candidates.length) { log('入れられる鞄がない。'); return; }
+    let bagIndex = candidates[0].bagIdx;
+    if (candidates.length > 1) {
+      closeInventory();
+      const choice = await showEvent('🎒', 'どの鞄に入れる？',
+        itemDisplayName(item) + 'の入れ先を選んでください。',
+        [...candidates.map(({ i, bagIdx }, n) => ({
+          id: String(bagIdx),
+          label: ITEM_DEFS[i.kind].name + ' ' + (n + 1),
+          note: i.kind === 'bagSave' ? '中身 ' + i.contents.length + '/4' :
+            i.kind === 'bagFuse' ? '中身 ' + i.contents.length + '/2（合成）' :
+            '入れた装備が+1になる（鞄は壊れる）',
+        })), { id: 'cancel', label: 'やめる', note: '' }]);
+      if (choice === 'cancel') return;
+      bagIndex = Number(choice);
+    }
     const bag = state.inventory[bagIndex];
     state.inventory.splice(index, 1);
     if (bag.kind === 'bagEnhance') {
