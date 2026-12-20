@@ -34,11 +34,13 @@
         <div class="townBox">
           <h3>🏰 持ち出し（タップで倉庫へ預ける）<span id="townGold" style="float:right"></span></h3>
           <div id="carriedList"></div>
-          <h3 style="margin-top:8px">📦 倉庫（タップで持ち出す）</h3>
+          <h3 style="margin-top:8px">📦 倉庫<span id="warehouseCount"></span>（タップで持ち出す）
+            <button id="warehouseSortBtn" class="miniBtn" type="button">⇅ 整理</button></h3>
           <div id="warehouseList"></div>
         </div>
         <button id="continueBtn" class="primary hidden" type="button">続きから再開</button>
         <button id="startBtn" class="primary" type="button">地下迷宮へ入る</button>
+        <button id="endlessBtn" class="primary endlessBtn hidden" type="button">♾ エンドレス（31階〜）</button>
         <div class="startSubRow">
           <button id="restartBtn" class="subBtn" type="button">最初から（持ち物全ロスト）</button>
           <a class="portalBackBtn" href="../../../index.html">← ポータルへ戻る</a>
@@ -67,6 +69,7 @@
         <button id="dashBtn" class="dashBtn" type="button" aria-label="ダッシュモード">⏩</button>
         <button id="diagBtn" class="diagBtn" type="button" aria-label="斜め移動ロック">✚</button>
         <canvas id="minimap" class="minimap" width="152" height="88"></canvas>
+        <div id="footItem" class="footItem hidden"></div>
         <div id="logOverlay" class="logOverlay"></div>
         <div class="padOverlay" aria-label="8方向キー">
           <button type="button" data-dir="upLeft" aria-label="左上">↖</button>
@@ -134,7 +137,10 @@
       <p><b>🧭 向き変更</b>：オンの間は方向入力で向きだけ変わる（ターン消費なし）。中央ボタンで向いた方向に攻撃。矢・杖は向いた方向に飛ぶ。</p>
       <p><b>⏩ ダッシュ</b>：オンの間、方向入力で壁・敵・アイテム・階段の手前まで一気に進む（1マスごとにターン経過）。</p>
       <p><b>✚ 斜めロック</b>：オンの間は斜め入力を無効化する。</p>
-      <p><b>アイテム</b>：ポーション・巻物・杖は未識別（仮名）。鞄は保存／合成／強化。持ち物は置いて後で拾える。</p>
+      <p><b>アイテム</b>：ポーション・巻物・杖は未識別（仮名）。鞄は保存／合成／強化／識別／解呪。持ち物は置いて後で拾える。足元の物は画面下に表示される。</p>
+      <p><b>印</b>：武器は炎・会心・三方向（正面3マス同時攻撃）、盾は守・毒無効・満腹・見切り（回避率アップ）・反射（近接ダメージを跳ね返す）。合成の鞄で印を集められる。</p>
+      <p><b>ボスとエンドレス</b>：30階には宝玉の守護者がいる。倒せばボーナス、避けて宝玉を奪ってもよい。クリア後はスタート画面からエンドレス（31階〜、最深記録あり）に挑める。</p>
+      <p><b>ミニマップ</b>：階段=黄、宝玉=水色、宝箱=橙、店=桃、泉=青緑、祭壇=紫、ボス=赤。</p>
       <p><b>施設</b>：店（商品に乗って買う／盗むと警備兵）、泉（HP全回復）、祭壇（装備強化か解呪）、モンスターハウスに注意。</p>
       <p><b>満腹度</b>：ターン経過で減り、0になるとHPが減る。パンを食べよう。HPは数ターンで少しずつ回復する。</p>
     </div>

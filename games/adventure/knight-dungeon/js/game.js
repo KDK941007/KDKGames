@@ -33,21 +33,30 @@
     archer:   { name: '弓兵', hp: 15, atk: 5, def: 0, xp: 11, minFloor: 9, ability: 'shoot', sprite: 'thief' },
     bombGoblin:{ name: '爆弾ゴブリン', hp: 12, atk: 4, def: 0, xp: 10, minFloor: 11, ability: 'bomb', sprite: 'goblin' },
     kingSlime:{ name: 'キングスライム', hp: 38, atk: 7, def: 1, xp: 22, minFloor: 15, ability: 'split', sprite: 'slime' },
+    devourer: { name: '屍食いカラス', hp: 14, atk: 5, def: 0, xp: 14, minFloor: 13, ability: 'devour', sprite: 'bat' },
+    grandThief:{ name: '大盗賊', hp: 20, atk: 6, def: 1, xp: 16, minFloor: 14, ability: 'stealItem', sprite: 'thief' },
+    guardian: { name: '宝玉の守護者', hp: 110, atk: 12, def: 3, xp: 100, minFloor: 30, ability: 'breath', sprite: 'dragon' },
   };
   let enemySeq = 0;
   function makeEnemy(kind, x, y, floor) {
     const base = MONSTERS[kind];
     const scale = Math.floor(floor / 6);
+    // 深層（21階以降）はHPに上乗せ、26階以降はATK+1で歯ごたえを出す
+    const deepHp = floor > 20 ? floor - 20 : 0;
+    const hp = base.hp + scale * 3 + deepHp;
+    // 序盤（1-5階）はATK-1（最低1）で理不尽な序盤死を減らす
+    let atk = base.atk + Math.floor(floor / 8) + (floor >= 26 ? 1 : 0);
+    if (floor <= 5 && kind !== 'guardian') atk = Math.max(1, atk - 1);
     return {
       id: ++enemySeq, kind, x, y,
-      hp: base.hp + scale * 3, maxHp: base.hp + scale * 3,
-      atk: base.atk + Math.floor(floor / 8), def: base.def,
+      hp, maxHp: hp,
+      atk, def: base.def,
       alert: false, confused: 0, sleep: 0, turnCount: 0, splitDone: false,
     };
   }
   function monsterKindForFloor(floor) {
     const pool = Object.keys(MONSTERS).filter(k =>
-      k !== 'mimic' && MONSTERS[k].minFloor <= floor);
+      k !== 'mimic' && k !== 'guardian' && MONSTERS[k].minFloor <= floor);
     return pick(pool);
   }
 
@@ -102,10 +111,11 @@
     'potionHeal', 'potionHeal', 'potionPoison', 'potionAntidote', 'bread', 'bread',
     'scrollWarp', 'scrollBlast', 'scrollIdentify', 'scrollReturn', 'scrollUncurse',
     'wandFire', 'wandSleep', 'wandWarp', 'bagSave', 'bagFuse', 'bagEnhance',
+    'bagIdentify', 'bagUncurse',
     'equipment', 'equipment', 'arrows', 'potionPower', 'scrollConfuse', 'breadLarge',
   ];
 
-  function generateFloor(floor) {
+  function generateFloor(floor, endless) {
     for (let attempt = 0; attempt < 200; attempt++) {
       const walls = new Set();
       for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) walls.add(key(x, y));
@@ -140,8 +150,8 @@
       const playerStart = shuffled.pop();
       const far = shuffled.filter(c => manhattan(c, playerStart) >= 12);
       if (!far.length) continue;
-      const stairs = floor >= MAX_FLOOR ? null : far[0];
-      const gem = floor >= MAX_FLOOR ? far[0] : null;
+      const gem = (floor === MAX_FLOOR && !endless) ? far[0] : null;
+      const stairs = gem ? null : far[0];
       if (!reachable(walls, playerStart, far[0])) continue;
       const rest = shuffled.filter(c => c !== far[0]);
       const used = new Set();
@@ -154,7 +164,10 @@
       const isMonsterHouse = floor % 7 === 4;
       const isShop = floor % 5 === 3;
       const enemies = [];
-      const enemyCount = Math.min(4 + Math.floor(floor / 2), 12);
+      // 序盤（1-5階）は出現数を1体減らして緩和
+      const enemyCount = floor <= 5
+        ? 3 + Math.floor(floor / 2)
+        : Math.min(4 + Math.floor(floor / 2), 12);
       for (let i = 0; i < enemyCount; i++) {
         const cell = take(c => manhattan(c, playerStart) >= 6);
         if (cell) enemies.push(makeEnemy(monsterKindForFloor(floor), cell.x, cell.y, floor));
@@ -172,6 +185,20 @@
               enemies.push(e);
             }
           }
+        }
+      }
+      if (floor === MAX_FLOOR || (endless && floor % 10 === 0)) {
+        const goal = far[0];
+        const nearGoal = rest
+          .filter(c => !used.has(key(c.x, c.y)) &&
+            manhattan(c, playerStart) >= 8)
+          .sort((a, b) => manhattan(a, goal) - manhattan(b, goal));
+        const cell = nearGoal.find(c => manhattan(c, goal) <= 3) || nearGoal[0];
+        if (cell) {
+          used.add(key(cell.x, cell.y));
+          const boss = makeEnemy('guardian', cell.x, cell.y, floor);
+          boss.boss = true;
+          enemies.push(boss);
         }
       }
       const floorItems = [];
@@ -200,10 +227,20 @@
               c.y >= room.y && c.y < room.y + room.h);
           for (const c of around.slice(0, 6)) {
             used.add(key(c.x, c.y));
+            let kind = pick(ITEM_KINDS);
+            for (let retry = 0; retry < 5 &&
+                shopItems.some(i => i.kind === kind); retry++) {
+              kind = pick(ITEM_KINDS);
+            }
             shopItems.push({
-              x: c.x, y: c.y, kind: pick(ITEM_KINDS),
+              x: c.x, y: c.y, kind,
               price: 50 + floor * 8 + rand(50),
             });
+          }
+          // 店には食料を必ず1つ置く（満腹度で詰まないように）
+          if (shopItems.length &&
+              !shopItems.some(i => i.kind === 'bread' || i.kind === 'breadLarge')) {
+            shopItems[0].kind = 'bread';
           }
         }
       }
@@ -260,6 +297,8 @@ arrows: { name: '矢の束', icon: 'arrows', note: '向いた方向に矢を放�
 bagSave: { name: '保存の鞄', icon: 'bag', note: 'アイテムを4つまで入れられる', bag: true},
 bagFuse: { name: '合成の鞄', icon: 'bag', note: '同種装備2つを合成する', bag: true},
 bagEnhance: { name: '強化の鞄', icon: 'bag', note: '入れた装備の+値が1上がる（1回で壊れる）', bag: true},
+bagIdentify: { name: '識別の鞄', icon: 'bag', note: '入れた物の正体が分かる（3つまで）', bag: true},
+bagUncurse: { name: '解呪の鞄', icon: 'bag', note: '入れた装備の呪いを解く（2つまで）', bag: true},
 potionPower: { name: '力のポーション', icon: 'potion', note: '基礎攻撃力+1', unidentified: true},
 scrollConfuse: { name: '混乱の巻物', icon: 'scroll', note: '周囲の敵を混乱させる', unidentified: true},
 breadLarge: { name: '大きなパン', icon: 'bread', note: '満腹度が全回復'},
@@ -275,7 +314,8 @@ const PROJECTILE_ART = {
   wandSleep: 'orbSleep',     // 眠りの杖
   wandWarp: 'orbWarp',       // ワープの杖
 };
-const SEALS = { fire: '炎', crit: '会心', guard: '守', poisonGuard: '毒無効', hunger: '満腹'};
+const SEALS = { fire: '炎', crit: '会心', triple: '三方向', guard: '守',
+  poisonGuard: '毒無効', hunger: '満腹', evade: '見切り', reflect: '反射'};
 const WEAPONS = [
 { name: '鉄の剣', atk: 2}, { name: '鋼の剣', atk: 3}, { name: '騎士の剣', atk: 4},
 { name: '銀の剣', atk: 5}, { name: '炎の剣', atk: 6}, { name: '竜殺しの剣', atk: 9},
@@ -304,7 +344,8 @@ const pool = (isWeapon? WEAPONS: SHIELDS)
 const base = pick(pool);
 const seals = [];
 if (Math.random() < 0.35) {
-seals.push(pick(isWeapon? ['fire', 'crit']: ['guard', 'poisonGuard', 'hunger']));
+seals.push(pick(isWeapon? ['fire', 'crit', 'triple']:
+['guard', 'poisonGuard', 'hunger', 'evade', 'reflect']));
 }
 return {
 kind: 'equipment', slot: isWeapon? 'weapon': 'shield',
@@ -351,7 +392,7 @@ hp: 15, maxHp: 15, baseAtk: 3, level: 1, xp: 0,
 score: 0, gold: 0, kills: 0, hunger: 100, turnCount: 0,
 poison: 0, sleepTurns: 0, inventory: [], facing: 1,
     faceDir: { x: 1, y: 0 }, faceMode: false, dashMode: false, diagLock: false,
-aliases: {}, identified: {}, recorded: false, wanted: false,
+aliases: {}, identified: {}, recorded: false, wanted: false, endless: false,
 };
 const entityEls = new Map();
 
@@ -453,6 +494,28 @@ out = state.identified[item.kind]
 if (out.contents) out = { ...out, contents: out.contents.map(stampReturnedItem) };
 return out;
 }
+function sortTownItems(items) {
+  return items
+    .map((item, i) => ({ item, i }))
+    .sort((a, b) => {
+      const ra = itemCategoryRank(a.item);
+      const rb = itemCategoryRank(b.item);
+      if (ra !== rb) return ra - rb;
+      if (a.item.kind === 'equipment' && b.item.kind === 'equipment') {
+        if (a.item.slot !== b.item.slot) return a.item.slot === 'weapon' ? -1 : 1;
+        const pa = (a.item.atk || 0) + (a.item.def || 0) + (a.item.plus || 0);
+        const pb = (b.item.atk || 0) + (b.item.def || 0) + (b.item.plus || 0);
+        if (pa !== pb) return pb - pa;
+      }
+      const na = a.item.kind === 'equipment'
+        ? equipmentName({ ...a.item, equipped: false }) : townItemName(a.item);
+      const nb = b.item.kind === 'equipment'
+        ? equipmentName({ ...b.item, equipped: false }) : townItemName(b.item);
+      if (na !== nb) return na < nb ? -1 : 1;
+      return a.i - b.i;
+    })
+    .map(e => e.item);
+}
 function renderTown() {
 const town = loadTown();
 const goldEl = $('#townGold');
@@ -480,6 +543,8 @@ town.warehouse.push(item);
 saveTown(town);
 renderTown();
 });
+const countEl = $('#warehouseCount');
+if (countEl) countEl.textContent = '（' + town.warehouse.length + '個）';
 renderList($('#warehouseList'), town.warehouse, '空っぽ', (index) => {
 if (town.carried.length >= 12) return;
 const [item] = town.warehouse.splice(index, 1);
@@ -520,10 +585,11 @@ function loadRecords() {
     const r = JSON.parse(localStorage.getItem(RECORDS_KEY) || 'null');
     if (r && typeof r === 'object') {
       return { clears: r.clears || 0, deepest: r.deepest || 0,
-        totalKills: r.totalKills || 0, seen: r.seen || {} };
+        totalKills: r.totalKills || 0, seen: r.seen || {},
+        endlessDeepest: r.endlessDeepest || 0 };
     }
   } catch (_) { /* 続行 */ }
-  return { clears: 0, deepest: 0, totalKills: 0, seen: {} };
+  return { clears: 0, deepest: 0, totalKills: 0, seen: {}, endlessDeepest: 0 };
 }
 function updateRecords(fn) {
   try {
@@ -542,7 +608,8 @@ function recordsText() {
   const r = loadRecords();
   const seenCount = Object.keys(r.seen).length;
   return 'クリア ' + r.clears + '回　最深 地下' + r.deepest + '階　総撃破 ' +
-    r.totalKills + '体　図鑑 ' + seenCount + '/' + Object.keys(MONSTERS).length + '種';
+    r.totalKills + '体　図鑑 ' + seenCount + '/' + Object.keys(MONSTERS).length + '種' +
+    (r.endlessDeepest ? '　エンドレス最深 地下' + r.endlessDeepest + '階' : '');
 }
 
 /* --- サウンド（簡易） --- */
@@ -670,10 +737,51 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       ctx.fillRect(x * cw - s / 2 + cw / 2, y * ch - s / 2 + ch / 2, s, s);
     };
     state.floorItems.forEach(i => dot(i.x, i.y, '#67e8f9', 3));
-    if (state.stairs) dot(state.stairs.x, state.stairs.y, '#ffd166', 4);
-    if (state.chest) dot(state.chest.x, state.chest.y, '#f59e0b', 3);
-    state.enemies.forEach(e => { if (e.alert) dot(e.x, e.y, '#ff5d73', 3); });
+    // 施設は色で区別: 階段=黄 宝玉=水色 宝箱=橙 店=桃 泉=青緑 祭壇=紫
+    if (state.stairs) dot(state.stairs.x, state.stairs.y, '#ffd166', 5);
+    if (state.gem) dot(state.gem.x, state.gem.y, '#7dd3fc', 6);
+    if (state.chest) dot(state.chest.x, state.chest.y, '#f59e0b', 4);
+    state.shopItems.forEach(i => dot(i.x, i.y, '#f9a8d4', 3));
+    if (state.shopkeeper) dot(state.shopkeeper.x, state.shopkeeper.y, '#ec4899', 5);
+    if (state.fountain) dot(state.fountain.x, state.fountain.y, '#2dd4bf', 5);
+    if (state.altar) dot(state.altar.x, state.altar.y, '#c084fc', 5);
+    state.enemies.forEach(e => {
+      if (e.boss) dot(e.x, e.y, '#ef4444', 6);
+      else if (e.alert) dot(e.x, e.y, '#ff5d73', 3);
+    });
     dot(state.player.x, state.player.y, '#ffffff', 4);
+  }
+  function updateFootItem() {
+    const el = $('#footItem');
+    if (!el) return;
+    const px = state.player.x, py = state.player.y;
+    let text = '';
+    if (state.gem && state.gem.x === px && state.gem.y === py) text = '💎 足元：宝玉！';
+    else if (state.stairs && state.stairs.x === px && state.stairs.y === py) {
+      text = '🪜 足元：階段（次の階へ）';
+    } else if (state.chest && state.chest.x === px && state.chest.y === py) {
+      text = '🎁 足元：宝箱';
+    } else if (state.fountain && state.fountain.x === px && state.fountain.y === py) {
+      text = '⛲ 足元：泉';
+    } else if (state.altar && state.altar.x === px && state.altar.y === py) {
+      text = '🗿 足元：祭壇';
+    } else if (state.shopkeeper && state.shopkeeper.x === px &&
+        state.shopkeeper.y === py) {
+      text = '🏪 足元：店主';
+    } else {
+      const shop = state.shopItems.find(i => i.x === px && i.y === py);
+      const floorItem = state.floorItems.find(i => i.x === px && i.y === py);
+      if (shop) {
+        text = '🏪 足元：' + itemDisplayName(materializeEntry(shop, state.floor).item) +
+          '（' + shop.price + 'G）';
+      } else if (floorItem) {
+        text = '👣 足元：' +
+          itemDisplayName(materializeEntry(floorItem, state.floor).item) +
+          (state.inventory.length >= 12 ? '（持ち物いっぱいで拾えない）' : '');
+      }
+    }
+    el.textContent = text;
+    el.classList.toggle('hidden', !text);
   }
   function render() {
     boardEl.dataset.depth = state.floor <= 10 ? '1' : state.floor <= 20 ? '2' : '3';
@@ -693,6 +801,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       '🍞' + state.hunger + '　🎒' + state.inventory.length + '/12' +
       '　🛡DEF ' + playerDef() + '　EXP ' + state.xp + '/' + (6 + (state.level - 1) * 6) +
       (state.poison > 0 ? '　☠毒' : '') + (state.sleepTurns > 0 ? '　💤睡眠' : '');
+    updateFootItem();
 
     const o = viewOrigin();
     if (render.lastOrigin &&
@@ -763,7 +872,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       if (enemy.x - o.x >= 0 && enemy.x - o.x < VIEW_X &&
           enemy.y - o.y >= 0 && enemy.y - o.y < VIEW_Y) markSeen(enemy.kind);
       const id = 'e' + enemy.id;
-      upsertEntity(id, 'enemy', img(MONSTERS[enemy.kind].sprite || enemy.kind), enemy.x, enemy.y,
+      upsertEntity(id, enemy.boss ? 'enemy boss' : 'enemy',
+        img(MONSTERS[enemy.kind].sprite || enemy.kind), enemy.x, enemy.y,
         enemy.hp / enemy.maxHp);
       seen.add(id);
     }
@@ -774,15 +884,15 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
 
   /* --- 演出 --- */
   function dmgNumber(x, y, text, cls) {
-    return;  // ダメージ数字は表示しない
     const el = document.createElement('div');
-    el.className = 'dmgNumber ' + (cls || '');
+    el.className = 'dmgNum ' + (cls || '');
     el.textContent = text;
     const o = viewOrigin();
-    el.style.left = (x - o.x + 0.5) / VIEW_X * 100 + '%';
+    if (x < o.x || x >= o.x + VIEW_X || y < o.y || y >= o.y + VIEW_Y) return;
+    el.style.left = (x - o.x) / VIEW_X * 100 + '%';
     el.style.top = (y - o.y) / VIEW_Y * 100 + '%';
     fxEl.appendChild(el);
-    setTimeout(() => el.remove(), 750);
+    setTimeout(() => el.remove(), 800);
   }
   function particles(x, y, color) {
     const o = viewOrigin();
@@ -803,11 +913,12 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     void boardEl.offsetWidth;
     boardEl.classList.add('shake');
   }
-  function lunge(id, dir) {
+  function lunge(id, dir, power) {
     const el = entityEls.get(id);
     if (!el) return;
-    el.style.setProperty('--lx', dir.x * 52 + '%');
-    el.style.setProperty('--ly', dir.y * 52 + '%');
+    const p = power || 52;
+    el.style.setProperty('--lx', dir.x * p + '%');
+    el.style.setProperty('--ly', dir.y * p + '%');
     el.classList.remove('lunge');
     void el.offsetWidth;
     el.classList.add('lunge');
@@ -842,9 +953,9 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     el.remove();
     particles(tx, ty, iconName === 'fireball' ? '#fb923c' : '#ffd166');
   }
-  function slashFx(x, y, dir) {
+  function slashFx(x, y, dir, cls) {
     const el = document.createElement('div');
-    el.className = 'slashFx';
+    el.className = 'slashFx ' + (cls || '');
     const o = viewOrigin();
     el.style.left = (x - o.x) / VIEW_X * 100 + '%';
     el.style.top = (y - o.y) / VIEW_Y * 100 + '%';
@@ -888,7 +999,11 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     const banner = $('#floorBanner');
     banner.textContent = text;
     banner.classList.remove('hidden');
-    await sleep(650);
+    await sleep(20);
+    banner.classList.add('show');
+    await sleep(500);
+    banner.classList.remove('show');
+    await sleep(180);
     banner.classList.add('hidden');
   }
   function showEvent(icon, title, text, choices) {
@@ -918,7 +1033,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
 
   /* --- フロア・開始・終了 --- */
   function startFloor(floor) {
-    const gen = generateFloor(floor);
+    const gen = generateFloor(floor, state.endless);
     state.floor = floor;
     state.walls = gen.walls;
     state.player = { ...gen.playerStart };
@@ -934,14 +1049,19 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     state.altar = gen.altar || null;
     state.isShopFloor = !!gen.isShop;
     state.isHouseFloor = !!gen.isMonsterHouse;
-    updateRecords(r => { r.deepest = Math.max(r.deepest, floor); });
+    updateRecords(r => {
+      r.deepest = Math.max(r.deepest, floor);
+      if (state.endless) r.endlessDeepest = Math.max(r.endlessDeepest, floor);
+    });
     setBgmMode(gen.isMonsterHouse ? 'house' : gen.isShop ? 'shop' : 'normal');
     state.chest = gen.chest;
     state.hiddenTraps = gen.hiddenTraps;
     state.explored = new Set();
     clearEntities();
     render();
-    if (gen.isMonsterHouse) log('モンスターハウスだ！ 囲まれる前に逃げるか戦うか…。');
+    if (gen.enemies.some(e => e.boss)) {
+      log('宝玉の守護者が待ち構えている…倒すか、隙を突いて宝玉を奪え！');
+    } else if (gen.isMonsterHouse) log('モンスターハウスだ！ 囲まれる前に逃げるか戦うか…。');
     else if (gen.isShop) log('店がある。商品に乗ると買える。');
     else if (gen.fountain) log('泉の気配がする…。');
     else if (gen.altar) log('祭壇の気配がする…。');
@@ -964,6 +1084,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         floorItems: state.floorItems, shopItems: state.shopItems,
         shopkeeper: state.shopkeeper, fountain: state.fountain, altar: state.altar,
         isShopFloor: state.isShopFloor, isHouseFloor: state.isHouseFloor,
+        endless: !!state.endless,
         chest: state.chest, hiddenTraps: state.hiddenTraps,
         walls: [...state.walls], explored: [...(state.explored || [])],
       }));
@@ -983,7 +1104,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   function clearSave() {
     try { localStorage.removeItem(SAVE_KEY); } catch (_) { /* 続行 */ }
   }
-  async function startGame(resumeSave) {
+  async function startGame(resumeSave, opts) {
     state.playing = true;
     state.busy = true;
     state.maxHp = 15;
@@ -1002,7 +1123,10 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     state.aliases = makeAliases();
     state.identified = {};
     state.recorded = false;
-    let startAt = 1;
+    state.endless = resumeSave ? !!resumeSave.endless : !!(opts && opts.endless);
+    boardEl.classList.remove('deathFx');
+    boardEl.classList.remove('clearFx');
+    let startAt = state.endless && !resumeSave ? MAX_FLOOR + 1 : 1;
     if (resumeSave) {
       Object.assign(state, {
         hp: resumeSave.hp, maxHp: resumeSave.maxHp, baseAtk: resumeSave.baseAtk,
@@ -1055,7 +1179,9 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     } else {
       startFloor(startAt);
     }
-    log(resumeSave ? '地下' + startAt + '階から再開。' : '地下1階。宝玉は地下30階だ。');
+    log(resumeSave ? '地下' + startAt + '階から再開。' :
+      state.endless ? 'エンドレス開始！ 地下31階から、どこまで深く潜れるか。' :
+      '地下1階。宝玉は地下30階だ。');
     saveRun();
     await floorBanner('地下 ' + startAt + ' 階');
     state.busy = false;
@@ -1063,6 +1189,20 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   function endRun(kind) {
     state.playing = false;
     clearSave();
+    if (kind === 'death') {
+      boardEl.classList.add('deathFx');
+      shakeBoard();
+      vibrate(200);
+    } else if (kind === 'clear') {
+      boardEl.classList.add('clearFx');
+      particles(state.player.x, state.player.y, '#fde68a');
+      particles(state.player.x, state.player.y, '#7dd3fc');
+    }
+    if (state.endless) {
+      updateRecords(r => {
+        r.endlessDeepest = Math.max(r.endlessDeepest, state.floor);
+      });
+    }
     const town = loadTown();
     if (kind === 'death') {
       // 中断中に倉庫から持ち出しへ移した物は冒険に持ち込んでいないので残す
@@ -1082,14 +1222,17 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       kind === 'clear' ? '宝玉を持ち帰った！' :
       kind === 'return' ? '地上へ帰還した' : '力尽きた…';
     $('#overText').textContent =
-      kind === 'clear' ? '地下30階の宝玉を手に入れ、騎士は帰還した！ 持ち物は町に持ち帰った。' :
-      kind === 'return' ? '帰還の巻物で地上へ戻った。持ち物は倉庫に預けられる。' :
+      kind === 'clear' ? '地下30階の宝玉を手に入れ、騎士は帰還した！ 持ち物は町に持ち帰った。スタート画面からエンドレス（31階〜）に挑めるようになった。' :
+      kind === 'return' ? '帰還の巻物で地上へ戻った。持ち物は倉庫に預けられる。' +
+        (state.endless ? ' エンドレス到達は地下' + state.floor + '階。' : '') :
       '地下' + state.floor + '階で倒れた。持ち物とお金は全て失った。倉庫の物だけが残る。';
     $('#overFloor').textContent = state.floor;
     $('#overScore').textContent = state.score.toLocaleString();
     $('#overBest').textContent =
       'BEST FLOOR ' + Math.max(best.floor, state.floor) +
-      ' / BEST SCORE ' + Math.max(best.score, state.score).toLocaleString();
+      ' / BEST SCORE ' + Math.max(best.score, state.score).toLocaleString() +
+      (state.endless ? ' / エンドレス最深 地下' +
+        Math.max(loadRecords().endlessDeepest, state.floor) + '階' : '');
     $('#overOverlay').classList.remove('hidden');
     renderTown();
     refreshStartScreen();
@@ -1101,6 +1244,10 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     $('#continueBtn').classList.toggle('hidden', !loadRun());
     const recEl = $('#recordLine');
     if (recEl) recEl.textContent = '🏆 ' + recordsText();
+    const endlessBtn = $('#endlessBtn');
+    if (endlessBtn) {
+      endlessBtn.classList.toggle('hidden', loadRecords().clears <= 0);
+    }
   }
 
   /* --- 戦闘 --- */
@@ -1133,12 +1280,31 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     state.score += base.xp * 10 + state.floor * 2;
     log(base.name + 'を倒した！');
     particles(enemy.x, enemy.y, '#f0abfc');
+    // 屍食いカラスは近くの仲間の死骸を食べて強くなる
+    for (const e of state.enemies) {
+      if (MONSTERS[e.kind].ability === 'devour' &&
+          cheby(e, enemy) <= 3 && (e.devourCount || 0) < 5) {
+        e.devourCount = (e.devourCount || 0) + 1;
+        e.maxHp += 8;
+        e.hp += 8;
+        e.atk += 1;
+        log('屍食いカラスが死骸を食べて強くなった！');
+        particles(e.x, e.y, '#a78bfa');
+      }
+    }
+    if (enemy.boss) {
+      state.score += 3000;
+      state.gold += 1000;
+      log('守護者を倒した！ ボーナス1000ゴールドとスコア3000！');
+      particles(enemy.x, enemy.y, '#fde68a');
+      sfx.level();
+    }
     if (Math.random() < 0.25) {
       const gold = 10 + rand(30) + state.floor * 2;
       state.gold += gold;
       log(gold + 'ゴールドを手に入れた。');
       sfx.coin();
-    } else if (Math.random() < 0.12) {
+    } else if (Math.random() < 0.16) {  // アイテムドロップ率を少し上げた
       const dropKind = pick(ITEM_KINDS);
       state.floorItems.push({ x: enemy.x, y: enemy.y, kind: dropKind,
         item: makeItem(dropKind, state.floor) });
@@ -1156,14 +1322,16 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     }
     return true;
   }
-  function damagePlayer(amount, sourceName) {
-    if (Math.random() < 0.1) {
+  function damagePlayer(amount, sourceName, sourceEnemy) {
+    const seals = equippedSeals();
+    const evadeChance = 0.1 + (seals.has('evade') ? 0.15 : 0);
+    if (Math.random() < evadeChance) {
       log(sourceName + 'の攻撃をかわした！');
       dmgNumber(state.player.x, state.player.y, 'MISS');
       return;
     }
     const reduced = Math.max(1, amount - playerDef() -
-      (equippedSeals().has('guard') ? 1 : 0));
+      (seals.has('guard') ? 1 : 0));
     state.hp -= reduced;
     log(sourceName + 'の攻撃！ ' + reduced + 'ダメージ。');
     dmgNumber(state.player.x, state.player.y, '-' + reduced, 'hurt');
@@ -1171,6 +1339,18 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     flashEntity('player');
     shakeBoard();
     sfx.hurt();
+    // 反射の印: 近接攻撃のダメージの一部を跳ね返す
+    if (seals.has('reflect') && sourceEnemy && sourceEnemy.hp > 0 &&
+        cheby(sourceEnemy, state.player) <= 1) {
+      const reflected = Math.max(1, Math.ceil(reduced / 3));
+      sourceEnemy.hp -= reflected;
+      sourceEnemy.alert = true;
+      dmgNumber(sourceEnemy.x, sourceEnemy.y, String(reflected), 'crit');
+      flashEntity('e' + sourceEnemy.id);
+      log('反射の印！ ' + MONSTERS[sourceEnemy.kind].name + 'に' +
+        reflected + 'ダメージを跳ね返した。');
+      if (sourceEnemy.hp <= 0) killEnemy(sourceEnemy);
+    }
     render();
   }
   function checkDeath() {
@@ -1211,6 +1391,14 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       if (!state.playing) return;
       enemy.turnCount++;
       const base = MONSTERS[enemy.kind];
+      if (enemy.kind === 'guardian' && !enemy.enraged &&
+          enemy.hp <= enemy.maxHp / 2) {
+        enemy.enraged = true;
+        enemy.atk += 3;
+        log('宝玉の守護者が怒り狂った！ 攻撃力が上がった！');
+        particles(enemy.x, enemy.y, '#ef4444');
+        shakeBoard();
+      }
       if (enemy.sleep > 0) { enemy.sleep--; continue; }
       const dist = cheby(enemy, state.player);
       if (dist > 8 && !enemy.alert) continue;
@@ -1225,9 +1413,10 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
            state.walls.has(key(enemy.x, enemy.y + atkDir.y)));
         if (cheby(enemy, state.player) === 1 && !cornerWall) {
           const dir = atkDir;
-          lunge('e' + enemy.id, dir);
-          slashFx(state.player.x, state.player.y, dir);
+          lunge('e' + enemy.id, dir, 68);
+          slashFx(state.player.x, state.player.y, dir, 'enemySlash');
           knockback('player', dir);
+          await sleep(110);  // 攻撃モーションを見せる一呼吸
           if (base.ability === 'steal' && Math.random() < 0.5 && state.gold > 0) {
             const stolen = Math.min(state.gold, 30 + rand(70));
             state.gold -= stolen;
@@ -1240,8 +1429,26 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
             const dest = pick(cells);
             enemy.x = dest.x; enemy.y = dest.y;
             clearEntities();
+          } else if (base.ability === 'stealItem' && Math.random() < 0.45 &&
+              state.inventory.some(i => !i.equipped)) {
+            const stealable = state.inventory
+              .map((item, idx) => ({ item, idx }))
+              .filter(({ item }) => !item.equipped);
+            const { item, idx } = pick(stealable);
+            state.inventory.splice(idx, 1);
+            log('大盗賊に' + itemDisplayName(item) + 'を盗まれた！');
+            sfx.trap();
+            enemy.alert = false;
+            const cells = [];
+            for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+              if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
+            }
+            const dest = pick(cells);
+            enemy.x = dest.x; enemy.y = dest.y;
+            clearEntities();
+            render();
           } else {
-            damagePlayer(enemy.atk, base.name);
+            damagePlayer(enemy.atk, base.name, enemy);
             if (base.ability === 'poison' && Math.random() < 0.4 &&
               !equippedSeals().has('poisonGuard')) {
               state.poison = Math.max(state.poison, 4);
@@ -1262,7 +1469,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         if (base.ability === 'breath' && dist >= 2 && dist <= 3 &&
           hasLineOfSight(enemy, state.player) &&
           enemy.turnCount % 3 === 0) {
-          log('ドラゴンの炎ブレス！');
+          log(base.name + 'の炎ブレス！');
           await projectile(enemy.x, enemy.y, state.player.x, state.player.y, PROJECTILE_ART.dragonBreath);
           damagePlayer(enemy.atk + 2, '炎ブレス');
           if (checkDeath()) return;
@@ -1363,6 +1570,33 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           } else {
             log(MONSTERS[enemy.kind].name + 'に' + dmg + 'ダメージ' +
               (crit ? '（会心！）' : '') + '。');
+          }
+          render();
+        }
+        // 三方向の印: 正面の左右の敵にも同時攻撃
+        if (equippedSeals().has('triple') && state.playing) {
+          const perp = { x: -d.y, y: d.x };
+          for (const s of [1, -1]) {
+            if (!state.playing) break;
+            const sx = state.player.x + d.x + perp.x * s;
+            const sy = state.player.y + d.y + perp.y * s;
+            const side = enemyAt(sx, sy);
+            if (!side || side === enemy) continue;
+            let sideDmg = Math.max(1, playerAtk() - side.def);
+            if (equippedSeals().has('fire')) sideDmg += 2;
+            side.hp -= sideDmg;
+            side.alert = true;
+            slashFx(sx, sy, d);
+            knockback('e' + side.id, d);
+            dmgNumber(sx, sy, String(sideDmg), '');
+            flashEntity('e' + side.id);
+            if (side.hp <= 0) {
+              await sleep(80);
+              killEnemy(side);
+            } else {
+              log('三方向攻撃！ ' + MONSTERS[side.kind].name + 'に' +
+                sideDmg + 'ダメージ。');
+            }
           }
           render();
         }
@@ -1544,7 +1778,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           if (equippedSeals().has('poisonGuard')) log('毒矢罠！ しかし毒無効の印が防いだ。');
           else { state.poison = Math.max(state.poison, 4); log('毒矢罠！ 毒状態になった。'); }
         } else if (trap.kind === 'pit') {
-          if (state.floor >= MAX_FLOOR) {
+          if (state.floor >= MAX_FLOOR && !state.endless) {
             log('落とし穴だが、これ以上深くはない。');
           } else {
             log('落とし穴！ 次の階へ落ちた…。');
@@ -1809,6 +2043,15 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           (i.contents.length === 0 || i.contents[0].slot === item.slot);
       }
       if (i.kind === 'bagEnhance') return item.kind === 'equipment';
+      if (i.kind === 'bagIdentify') {
+        const def = ITEM_DEFS[item.kind];
+        return item.kind !== 'equipment' && def && def.unidentified &&
+          !state.identified[item.kind] && i.contents.length < 3;
+      }
+      if (i.kind === 'bagUncurse') {
+        return item.kind === 'equipment' && item.cursed &&
+          i.contents.length < 2;
+      }
         return false;
       });
     const allBags = state.inventory
@@ -1828,9 +2071,16 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
             label: ITEM_DEFS[i.kind].name + ' ' + (n + 1),
             disabled: !ok,
             note: !ok ? (i.kind === 'bagSave' ? '満杯（4/4）' :
-                i.kind === 'bagFuse' ? '装備専用／合成不可' : '装備専用') :
+                i.kind === 'bagFuse' ? '装備専用／合成不可' :
+                i.kind === 'bagIdentify' ? '未識別の物専用／満杯（3/3）' :
+                i.kind === 'bagUncurse' ? '呪われた装備専用／満杯（2/2）' :
+                '装備専用') :
               i.kind === 'bagSave' ? '中身 ' + i.contents.length + '/4' :
               i.kind === 'bagFuse' ? '中身 ' + i.contents.length + '/2（合成）' :
+              i.kind === 'bagIdentify' ? '入れた物の正体が分かる（' +
+                i.contents.length + '/3）' :
+              i.kind === 'bagUncurse' ? '入れた装備の呪いを解く（' +
+                i.contents.length + '/2）' :
               '入れた装備が+1になる（鞄は壊れる）',
           };
         }), { id: 'cancel', label: 'やめる', note: '' }]);
@@ -1857,6 +2107,16 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         log('合成成功！ ' + equipmentName(fused) + 'になった。');
         sfx.level();
       }
+    } else if (bag.kind === 'bagIdentify') {
+      bag.contents.push(item);
+      state.identified[item.kind] = true;
+      log('識別の鞄！ 正体は' + ITEM_DEFS[item.kind].name + 'だった。');
+      sfx.level();
+    } else if (bag.kind === 'bagUncurse') {
+      bag.contents.push(item);
+      item.cursed = false;
+      log('解呪の鞄！ ' + equipmentName(item) + 'の呪いが解けた。');
+      sfx.level();
     } else {
       bag.contents.push(item);
       log(itemDisplayName(item) + 'を保存の鞄に入れた。');
@@ -2174,22 +2434,32 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     sortInventory();  // ソートはターン消費なし
     openInventory();
   });
+  async function confirmOverwriteSave() {
+    if (!loadRun()) return true;
+    const choice = await showEvent('⚠', '最初から',
+      '中断中の冒険がある。最初から潜ると中断データは消える。',
+      [
+        { id: 'yes', label: '最初から潜る', note: '中断データは消える' },
+        { id: 'no', label: 'やめる', note: '' },
+      ]);
+    return choice === 'yes';
+  }
   $('#startBtn').addEventListener('click', async () => {
-    if (loadRun()) {
-      const choice = await showEvent('⚠', '最初から',
-        '中断中の冒険がある。最初から潜ると中断データは消える。',
-        [
-          { id: 'yes', label: '最初から潜る', note: '中断データは消える' },
-          { id: 'no', label: 'やめる', note: '' },
-        ]);
-      if (choice !== 'yes') return;
-    }
-    startGame(null);
+    if (await confirmOverwriteSave()) startGame(null);
+  });
+  $('#endlessBtn').addEventListener('click', async () => {
+    if (await confirmOverwriteSave()) startGame(null, { endless: true });
+  });
+  $('#warehouseSortBtn').addEventListener('click', () => {
+    const town = loadTown();
+    town.warehouse = sortTownItems(town.warehouse);
+    saveTown(town);
+    renderTown();
   });
   $('#continueBtn').addEventListener('click', () => startGame(loadRun()));
   $('#retryBtn').addEventListener('click', () => {
     $('#overOverlay').classList.add('hidden');
-    startGame(null);
+    startGame(null, { endless: state.endless });
   });
   $('#backToStartBtn').addEventListener('click', () => {
     saveRun();
