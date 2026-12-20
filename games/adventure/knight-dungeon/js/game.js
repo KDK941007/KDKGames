@@ -506,6 +506,12 @@ function updateRecords(fn) {
     localStorage.setItem(RECORDS_KEY, JSON.stringify(r));
   } catch (_) { /* 続行 */ }
 }
+const seenKindsCache = new Set(Object.keys(loadRecords().seen));
+function markSeen(kind) {
+  if (seenKindsCache.has(kind)) return;
+  seenKindsCache.add(kind);
+  updateRecords(r => { r.seen[kind] = true; });
+}
 function recordsText() {
   const r = loadRecords();
   const seenCount = Object.keys(r.seen).length;
@@ -519,6 +525,7 @@ function beep(freq, dur, type) {
 if (!soundOn) return;
 try {
 audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+if (audioCtx.state === 'suspended') audioCtx.resume();
 const osc = audioCtx.createOscillator();
 const gain = audioCtx.createGain();
 osc.type = type || 'square';
@@ -726,6 +733,9 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       seen.add('faceArrow');
     }
     for (const enemy of state.enemies) {
+      // 図鑑は撃破でなく、画面内で見かけた時点で記録
+      if (enemy.x - o.x >= 0 && enemy.x - o.x < VIEW_X &&
+          enemy.y - o.y >= 0 && enemy.y - o.y < VIEW_Y) markSeen(enemy.kind);
       const id = 'e' + enemy.id;
       upsertEntity(id, 'enemy', img(MONSTERS[enemy.kind].sprite || enemy.kind), enemy.x, enemy.y,
         enemy.hp / enemy.maxHp);
@@ -1368,13 +1378,14 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
             { id: 'leave', label: '立ち去る', note: 'あとで祈れる' },
           ]);
         if (choice !== 'leave') {
-          state.altar = null;
+          // 効果がなかったときは祭壇を消費しない（装備してから祈り直せる）
           if (choice === 'enhance') {
             let n = 0;
             for (const slot of ['weapon', 'shield']) {
               const eq = equippedItem(slot);
               if (eq) { eq.plus = Math.min(9, eq.plus + 1); n++; }
             }
+            if (n) state.altar = null;
             log(n ? '祭壇の光で装備が強化された！' : '装備していないので何も起きなかった…。');
           } else {
             let n = 0;
@@ -1385,6 +1396,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
               }
             };
             uncurseAll(state.inventory);
+            if (n) state.altar = null;
             log(n ? '呪いが解けた！' : '呪われた物はなかった。');
           }
           particles(nx, ny, '#fde68a');
@@ -1558,10 +1570,19 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         if (state.shopkeeper && state.shopkeeper.x === nx &&
             state.shopkeeper.y === ny) break;
         state.actedCombat = false;
+        const floorBefore = state.floor;
+        const trapsBefore = state.hiddenTraps.length;
         const consumed = await playerStep(dirName);
         if (!consumed || !state.playing) break;
+        // 罠（ワープ／眠り／地雷／毒矢／落とし穴）で状況が変わったら
+        // その1手の敵ターンだけ通常どおり回してダッシュを止める。
+        // 止めないと、眠ったまま・別フロア・ワープ先から走り続けてしまう
+        const interrupted = state.floor !== floorBefore ||
+          state.hiddenTraps.length !== trapsBefore ||
+          state.sleepTurns > 0 ||
+          state.player.x !== nx || state.player.y !== ny;
         await enemyTurn();
-        if (!state.playing) break;
+        if (!state.playing || interrupted) break;
         if (state.enemies.some(e => cheby(e, state.player) <= 1)) break;
         await sleep(55);
       }
@@ -2019,6 +2040,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     $('#menuOverlay').classList.remove('hidden');
   });
   $('#faceBtn').addEventListener('click', () => {
+    if (state.padEditing) return;
     state.faceMode = !state.faceMode;
     $('#faceBtn').classList.toggle('on', state.faceMode);
     log(state.faceMode
@@ -2027,11 +2049,13 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     render();
   });
   $('#dashBtn').addEventListener('click', () => {
+    if (state.padEditing) return;
     state.dashMode = !state.dashMode;
     $('#dashBtn').classList.toggle('on', state.dashMode);
     log(state.dashMode ? 'ダッシュモードON：方向入力で一気に進む。' : 'ダッシュモードOFF');
   });
   $('#diagBtn').addEventListener('click', () => {
+    if (state.padEditing) return;
     state.diagLock = !state.diagLock;
     $('#diagBtn').classList.toggle('on', state.diagLock);
     log(state.diagLock ? '斜めロックON：斜め入力を無効化。' : '斜めロックOFF');
