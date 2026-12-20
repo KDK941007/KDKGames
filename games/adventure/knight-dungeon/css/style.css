@@ -588,3 +588,10 @@ body.playing .board{width:min(100dvw,calc(100dvh*19/9));height:min(100dvh,calc(1
   #menuOverlay .menuGrid .choice b{font-size:14px}
   .statItem strong{font-size:15px}
 }
+
+/* ---- ボタン反応ずれ対策: スクロール固定・オーバーレイのタッチ透過 ---- */
+body.playing{position:fixed;inset:0;width:100%}
+.board{touch-action:none}
+.hudOverlay,.logOverlay,.floorBanner,.minimap{pointer-events:none}
+.menuBtn,.faceBtn,.dashBtn,.diagBtn{z-index:12;touch-action:none}
+.padOverlay{z-index:11;touch-action:none}

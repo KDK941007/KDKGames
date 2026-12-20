@@ -2104,12 +2104,16 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     const dir = map[event.key];
     if (dir) { event.preventDefault(); takeTurn(dir); }
   });
-  $('#menuBtn').addEventListener('click', () => {
+  $('#menuBtn').addEventListener('pointerdown', event => {
+    event.preventDefault();
+    event.stopPropagation();
     if (state.padEditing) return;
     $('#menuRecords').textContent = recordsText();
     $('#menuOverlay').classList.remove('hidden');
   });
-  $('#faceBtn').addEventListener('click', () => {
+  $('#faceBtn').addEventListener('pointerdown', event => {
+    event.preventDefault();
+    event.stopPropagation();
     if (state.padEditing) return;
     state.faceMode = !state.faceMode;
     $('#faceBtn').classList.toggle('on', state.faceMode);
@@ -2118,13 +2122,17 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       : '向き変更モードOFF');
     render();
   });
-  $('#dashBtn').addEventListener('click', () => {
+  $('#dashBtn').addEventListener('pointerdown', event => {
+    event.preventDefault();
+    event.stopPropagation();
     if (state.padEditing) return;
     state.dashMode = !state.dashMode;
     $('#dashBtn').classList.toggle('on', state.dashMode);
     log(state.dashMode ? 'ダッシュモードON：方向入力で一気に進む。' : 'ダッシュモードOFF');
   });
-  $('#diagBtn').addEventListener('click', () => {
+  $('#diagBtn').addEventListener('pointerdown', event => {
+    event.preventDefault();
+    event.stopPropagation();
     if (state.padEditing) return;
     state.diagLock = !state.diagLock;
     $('#diagBtn').classList.toggle('on', state.diagLock);
