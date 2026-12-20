@@ -1798,6 +1798,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   });
   $('#menuBtn').addEventListener('click', () => {
     if (state.padEditing) return;
+    $('#menuOverlay').classList.remove('hidden');
+  });
   $('#faceBtn').addEventListener('click', () => {
     state.faceMode = !state.faceMode;
     $('#faceBtn').classList.toggle('on', state.faceMode);
@@ -1805,8 +1807,6 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       ? '向き変更モードON：方向キーで向きだけ変える。中央（・）で攻撃。'
       : '向き変更モードOFF');
     render();
-  });
-    $('#menuOverlay').classList.remove('hidden');
   });
   $('#menuCloseBtn').addEventListener('click', () => {
     $('#menuOverlay').classList.add('hidden');
