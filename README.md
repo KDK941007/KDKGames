@@ -52,7 +52,7 @@ games/{category}/{game-id}/
 
 1. `games/{category}/{game-id}/` を作成する。
 2. `index.html` / CSS / JavaScript / 必要なアセットを配置する。
-3. `index.html` の viewport に `maximum-scale=1,user-scalable=no` を含め、最初のスタイルシートとして `../../../shared/css/no-double-tap-zoom.css` を読み込む（ゲーム中のダブルタップで画面が拡大しないようにするため。`tools/validate_structure.py` が自動チェックします）。
+3. `index.html` の viewport に `maximum-scale=1,user-scalable=no` を含め、最初のスタイルシートとして `../../../shared/css/no-double-tap-zoom.css` を読み込む（ゲーム中のダブルタップ拡大と長押し時のテキスト選択を防ぐため。`tools/validate_structure.py` が自動チェックします）。
 4. `game.json` を追加する。
 5. Gitへ反映する。
 
@@ -130,7 +130,7 @@ PCやスマホでルートの `index.html` を直接開く `file://` 起動に�
 - ゲーム別プレイ回数・戦績レコードの保存
 - ポータル側のPLAYERサマリー表示で使用する保存処理
 - 各ゲーム・PLAYER PROFILEからポータルへ戻る処理
-- ダブルタップによる画面拡大の防止（`shared/css/no-double-tap-zoom.css` の `touch-action: manipulation`。スクロールとピンチ操作はそのまま使えます）
+- ダブルタップによる画面拡大と長押し時のテキスト選択・コールアウトの防止（`shared/css/no-double-tap-zoom.css`。スクロールとピンチ操作はそのまま使え、名前・検索などの入力欄は通常どおり選択・編集できます）
 
 ゲーム固有のルール、レイアウト、フォント、演出は無理に共通化しません。
 

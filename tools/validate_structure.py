@@ -178,8 +178,15 @@ def validate_no_double_tap_zoom() -> None:
     shared_css = ROOT / "shared" / "css" / "no-double-tap-zoom.css"
     if not shared_css.is_file():
         fail("shared/css/no-double-tap-zoom.css is missing")
-    if "touch-action: manipulation" not in shared_css.read_text(encoding="utf-8"):
+    shared_css_text = shared_css.read_text(encoding="utf-8")
+    if "touch-action: manipulation" not in shared_css_text:
         fail("shared/css/no-double-tap-zoom.css must set touch-action: manipulation")
+    # 長押し時のテキスト選択・コールアウト防止（入力欄は除外）
+    for needle in ("-webkit-user-select: none", "-webkit-touch-callout: none",
+                   ":not(input)", "user-select: text"):
+        if needle not in shared_css_text:
+            fail(f"shared/css/no-double-tap-zoom.css must contain {needle!r} "
+                 "for long-press selection prevention")
 
     pages = [
         (ROOT / "index.html", "./shared/css/no-double-tap-zoom.css"),

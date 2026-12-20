@@ -1,9 +1,29 @@
-/* ダブルタップによる画面拡大を防止する共通スタイル。
+/* ダブルタップ拡大と長押し選択を防止する共通スタイル。
    全ページ（ポータル / PLAYER PROFILE / 各ゲーム）で最初に読み込む。
    touch-action: manipulation はダブルタップ拡大だけを無効化し、
    スクロール（pan）とピンチ操作はそのまま使える。
    ゲーム固有の touch-action: none / pan-y は、各ページのCSS側で
-   後から上書きされるため影響しない。 */
+   後から上書きされるため影響しない。
+   長押し（チャージボタン・パッド・ドラッグ操作など）で
+   テキスト選択や「コピー／調べる」コールアウトが出ないよう、
+   入力欄を除く全要素で選択を無効化する。 */
 * {
   touch-action: manipulation;
+}
+
+*:not(input):not(textarea):not(select):not([contenteditable]) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 名前・検索・金額などの入力欄は通常どおり選択・編集できる */
+input,
+textarea,
+select,
+[contenteditable] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
