@@ -727,3 +727,14 @@ body:not(.playing) .card{background:rgba(20,17,42,.82)}
   #startScreen .townBox{max-height:38dvh}
   #startScreen .lead{font-size:11.5px;line-height:1.45}
 }
+
+/* ---- 草むら・水路タイル／泉・祭壇スプライト ---- */
+.cell.grassCell,.board[data-depth] .cell.grassCell{
+  background-image:var(--grass-tile,linear-gradient(160deg,#14532d,#166534));
+  background-size:cover;background-position:center}
+.cell.waterCell,.board[data-depth] .cell.waterCell{
+  background-image:var(--water-tile,linear-gradient(160deg,#0c4a6e,#0369a1));
+  background-size:cover;background-position:center}
+/* ---- 配置編集: 右側ボタンもドラッグ可能 ---- */
+.faceBtn.editing,.dashBtn.editing,.diagBtn.editing,.specialBtn.editing{
+  z-index:50;opacity:1;outline:2px dashed var(--accent);outline-offset:3px}

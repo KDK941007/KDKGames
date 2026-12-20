@@ -1162,10 +1162,12 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
         } else if (state.chest && state.chest.x === x && state.chest.y === y) {
           glyph = img('chest');
         } else if (state.fountain && state.fountain.x === x && state.fountain.y === y) {
-          glyph = '<span class="eventGlyph">⛲</span>';
+          glyph = A.fountain ? img('fountain')
+            : '<span class="eventGlyph">⛲</span>';
           classes.push('fountainCell');
         } else if (state.altar && state.altar.x === x && state.altar.y === y) {
-          glyph = '<span class="eventGlyph">🗿</span>';
+          glyph = A.altar ? img('altar')
+            : '<span class="eventGlyph">🗿</span>';
           classes.push('altarCell');
         } else if (state.shopkeeper && state.shopkeeper.x === x &&
             state.shopkeeper.y === y) {
@@ -1186,7 +1188,8 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
         const terrain = terrainAt(x, y);
         if (terrain) {
           classes.push(terrain === 'grass' ? 'grassCell' : 'waterCell');
-          if (!glyph && !classes.includes('wall')) {
+          if (!glyph && !classes.includes('wall') &&
+              !(terrain === 'grass' ? A.grassTile : A.waterTile)) {
             glyph = '<span class="terrainGlyph">' +
               (terrain === 'grass' ? '🌿' : '💧') + '</span>';
           }
@@ -3467,8 +3470,11 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
   });
   /* --- コントローラー設定（BattleNetwork方式の配置編集） --- */
   const padEl = $('.padOverlay');
-  const PAD_DEFAULTS = { size: 54, opacity: 85, x: null, y: null };
-  let padSettings = { ...PAD_DEFAULTS };
+  const PAD_DEFAULTS = { size: 54, opacity: 85, x: null, y: null,
+    buttons: { face: null, dash: null, diag: null, special: null } };
+  const MOVE_BUTTONS = { face: '#faceBtn', dash: '#dashBtn',
+    diag: '#diagBtn', special: '#specialBtn' };
+  let padSettings = JSON.parse(JSON.stringify(PAD_DEFAULTS));
   try {
     const rawPad = JSON.parse(localStorage.getItem('kd_pad_settings') || '{}');
     if (rawPad && typeof rawPad === 'object') {
@@ -3481,6 +3487,15 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       if (Number.isFinite(rawPad.x) && Number.isFinite(rawPad.y)) {
         padSettings.x = Math.max(0, rawPad.x);
         padSettings.y = Math.max(0, rawPad.y);
+      }
+      if (rawPad.buttons && typeof rawPad.buttons === 'object') {
+        for (const name of Object.keys(MOVE_BUTTONS)) {
+          const b = rawPad.buttons[name];
+          if (b && Number.isFinite(b.x) && Number.isFinite(b.y)) {
+            padSettings.buttons[name] =
+              { x: Math.max(0, b.x), y: Math.max(0, b.y) };
+          }
+        }
       }
     }
   } catch (e) { /* ignore */ }
@@ -3502,6 +3517,25 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       padEl.style.top = padSettings.y + 'px';
       padEl.style.right = 'auto'; padEl.style.bottom = 'auto';
     }
+    for (const [name, sel] of Object.entries(MOVE_BUTTONS)) {
+      const el = $(sel);
+      if (!el || !el.style) continue;
+      const pos = padSettings.buttons[name];
+      if (pos) {
+        const board = $('#board');
+        const bw = board && board.clientWidth ? board.clientWidth : 0;
+        const bh = board && board.clientHeight ? board.clientHeight : 0;
+        if (bw > 0) pos.x = Math.max(0, Math.min(bw - 46, pos.x));
+        if (bh > 0) pos.y = Math.max(0, Math.min(bh - 42, pos.y));
+        el.style.left = pos.x + 'px';
+        el.style.top = pos.y + 'px';
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+      } else {
+        el.style.left = ''; el.style.top = '';
+        el.style.right = ''; el.style.bottom = '';
+      }
+    }
     $('#padOpacity').value = padSettings.opacity;
     $('#padOpacityValue').textContent = padSettings.opacity + '%';
     savePadSettings();
@@ -3514,6 +3548,10 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     $('#padEditBar').classList.toggle('hidden', !on);
     $('#padOpacityFloat').classList.toggle('hidden', !on);
     padEl.classList.toggle('editing', on);
+    for (const sel of Object.values(MOVE_BUTTONS)) {
+      const el = $(sel);
+      if (el) el.classList.toggle('editing', on);
+    }
   }
   $('#padSettingsBtn').addEventListener('click', () => {
     if (state.busy) return;
@@ -3522,7 +3560,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
   });
   $('#padDoneBtn').addEventListener('click', () => setPadEditing(false));
   $('#padResetBtn').addEventListener('click', () => {
-    padSettings = { ...PAD_DEFAULTS };
+    padSettings = JSON.parse(JSON.stringify(PAD_DEFAULTS));
     applyPadSettings();
   });
   $('#padOpacity').addEventListener('input', e => {
@@ -3574,8 +3612,48 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
   };
   padEl.addEventListener('pointerup', padPointerEnd);
   padEl.addEventListener('pointercancel', padPointerEnd);
+  // 右側ボタン（☰以外）も配置編集モードでドラッグ移動できる
+  for (const [name, sel] of Object.entries(MOVE_BUTTONS)) {
+    const el = $(sel);
+    if (!el) continue;
+    let btnDrag = null;
+    el.addEventListener('pointerdown', e => {
+      if (!padEditing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (el.setPointerCapture) {
+        try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      const rect = el.getBoundingClientRect();
+      btnDrag = { id: e.pointerId,
+        dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+    });
+    el.addEventListener('pointermove', e => {
+      if (!padEditing || !btnDrag || btnDrag.id !== e.pointerId) return;
+      e.preventDefault();
+      const boardRect = $('#board').getBoundingClientRect();
+      padSettings.buttons[name] = {
+        x: Math.max(0, Math.min(boardRect.width - 46,
+          e.clientX - boardRect.left - btnDrag.dx)),
+        y: Math.max(0, Math.min(boardRect.height - 42,
+          e.clientY - boardRect.top - btnDrag.dy)),
+      };
+      applyPadSettings();
+    });
+    const btnDragEnd = e => {
+      if (btnDrag && btnDrag.id === e.pointerId) btnDrag = null;
+    };
+    el.addEventListener('pointerup', btnDragEnd);
+    el.addEventListener('pointercancel', btnDragEnd);
+  }
   applyPadSettings();
   $('#heroImg').src = A.knightIdle;
+  if (document.documentElement) {
+    if (A.grassTile) document.documentElement.style.setProperty(
+      '--grass-tile', 'url(' + A.grassTile + ')');
+    if (A.waterTile) document.documentElement.style.setProperty(
+      '--water-tile', 'url(' + A.waterTile + ')');
+  }
   if (A.startBg && document.documentElement) {
     document.documentElement.style.setProperty(
       '--start-bg', 'url(' + A.startBg + ')');
