@@ -119,3 +119,9 @@ body.playing .app{width:100%;max-width:none;padding:0;height:100dvh;display:grid
 .endlessBtn{background:linear-gradient(180deg,#a78bfa,#7c3aed);color:#fff;margin-top:8px}
 .endlessBtn:disabled{opacity:.45}
 #overDetail{line-height:1.7;margin-top:6px}
+
+/* ---- 長押し時のテキスト選択・コールアウト防止 ---- */
+html,body,button,canvas,.hud,.powerMeter{
+  -webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent}
