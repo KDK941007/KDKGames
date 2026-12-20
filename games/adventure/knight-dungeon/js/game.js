@@ -187,18 +187,21 @@
               playerStart.y >= r.y && playerStart.y < r.y + r.h))
           .sort((a, b) => b.w - a.w)[0];
         if (room) {
-          const rowY = room.y + Math.floor(room.h / 2);
-          const startX = room.x + Math.floor((room.w - 4) / 2);
-          for (let i = 0; i < 4; i++) {
-            const cx = startX + i;
-            used.add(key(cx, rowY));
+          const cx = room.x + Math.floor(room.w / 2);
+          const cy = room.y + Math.floor(room.h / 2);
+          shopkeeper = { x: cx, y: cy };
+          used.add(key(cx, cy));
+          const around = DIR_LIST
+            .map(d => ({ x: cx + d.x, y: cy + d.y }))
+            .filter(c => c.x >= room.x && c.x < room.x + room.w &&
+              c.y >= room.y && c.y < room.y + room.h);
+          for (const c of around.slice(0, 6)) {
+            used.add(key(c.x, c.y));
             shopItems.push({
-              x: cx, y: rowY, kind: pick(ITEM_KINDS),
+              x: c.x, y: c.y, kind: pick(ITEM_KINDS),
               price: 60 + floor * 12 + rand(60),
             });
           }
-          shopkeeper = { x: startX + 1, y: rowY - 1 };
-          used.add(key(shopkeeper.x, shopkeeper.y));
         }
       }
       const chest = take();
@@ -309,6 +312,7 @@ floorItems: [], shopItems: [], shopkeeper: null, chest: null, hiddenTraps: [],
 hp: 15, maxHp: 15, baseAtk: 3, level: 1, xp: 0,
 score: 0, gold: 0, kills: 0, hunger: 100, turnCount: 0,
 poison: 0, sleepTurns: 0, inventory: [], facing: 1,
+    faceDir: { x: 1, y: 0 }, faceMode: false,
 aliases: {}, identified: {}, recorded: false, wanted: false,
 };
 const entityEls = new Map();
@@ -624,6 +628,15 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       state.player.x, state.player.y);
     playerEl.style.setProperty('--flip', state.facing < 0 ? -1 : 1);
     seen.add('player');
+    if (state.faceMode) {
+      const fx = state.player.x + state.faceDir.x;
+      const fy = state.player.y + state.faceDir.y;
+      const arrow = { '0,-1': '↑', '0,1': '↓', '-1,0': '←', '1,0': '→',
+        '-1,-1': '↖', '1,-1': '↗', '-1,1': '↙', '1,1': '↘' }[
+        state.faceDir.x + ',' + state.faceDir.y] || '→';
+      upsertEntity('faceArrow', 'faceArrow', '<span>' + arrow + '</span>', fx, fy);
+      seen.add('faceArrow');
+    }
     for (const enemy of state.enemies) {
       const id = 'e' + enemy.id;
       upsertEntity(id, 'enemy', img(enemy.kind), enemy.x, enemy.y,
@@ -976,6 +989,16 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     gainXp(base.xp);
     render();
   }
+  function hasLineOfSight(a, b) {
+    let { x, y } = a;
+    const steps = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    for (let s = 1; s < steps; s++) {
+      x = a.x + Math.round((b.x - a.x) * s / steps);
+      y = a.y + Math.round((b.y - a.y) * s / steps);
+      if (state.walls.has(key(x, y))) return false;
+    }
+    return true;
+  }
   function damagePlayer(amount, sourceName) {
     if (Math.random() < 0.1) {
       log(sourceName + 'の攻撃をかわした！');
@@ -1038,8 +1061,13 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       const moves = base.ability === 'fast' ? 2 : 1;
       for (let m = 0; m < moves; m++) {
         if (!state.playing) return;
-        if (cheby(enemy, state.player) === 1) {
-          const dir = { x: state.player.x - enemy.x, y: state.player.y - enemy.y };
+        const atkDir = { x: state.player.x - enemy.x, y: state.player.y - enemy.y };
+        const cornerWall = atkDir.x && atkDir.y &&
+          base.ability !== 'phase' &&
+          (state.walls.has(key(enemy.x + atkDir.x, enemy.y)) ||
+           state.walls.has(key(enemy.x, enemy.y + atkDir.y)));
+        if (cheby(enemy, state.player) === 1 && !cornerWall) {
+          const dir = atkDir;
           lunge('e' + enemy.id, dir);
           slashFx(state.player.x, state.player.y, dir);
           knockback('player', dir);
@@ -1067,6 +1095,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           break;
         }
         if (base.ability === 'breath' && dist >= 2 && dist <= 3 &&
+          hasLineOfSight(enemy, state.player) &&
           enemy.turnCount % 3 === 0) {
           log('ドラゴンの炎ブレス！');
           await projectile(enemy.x, enemy.y, state.player.x, state.player.y, 'fireball');
@@ -1075,6 +1104,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           break;
         }
         if (base.ability === 'warp' && dist >= 2 && dist <= 4 &&
+          hasLineOfSight(enemy, state.player) &&
           enemy.turnCount % 4 === 0) {
           const cells = [];
           for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
@@ -1136,6 +1166,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         state.actedCombat = true;
         lunge('player', d);
         knightAttackAnim();
+        state.faceDir = { x: d.x, y: d.y };
         if (d.x) state.facing = d.x;
         slashFx(nx, ny, d);
         knockback('e' + enemy.id, d);
@@ -1173,7 +1204,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         return true;
       }
       state.player = { x: nx, y: ny };
-      if (d.x) state.facing = d.x;
+      state.faceDir = { x: d.x, y: d.y };
+        if (d.x) state.facing = d.x;
       knightWalkAnim();
       sfx.move();
       render();
@@ -1335,6 +1367,33 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   }
   async function takeTurn(dirName) {
     if (!state.playing || state.busy || state.padEditing) return;
+    if (state.faceMode && dirName !== 'wait') {
+      const d = DIRS[dirName];
+      state.faceDir = { x: d.x, y: d.y };
+      if (d.x) state.facing = d.x;
+      render();
+      return;  // 向き変更はターン消費なし
+    }
+    if (state.faceMode && dirName === 'wait') {
+      dirName = Object.keys(DIRS).find(k =>
+        DIRS[k].x === state.faceDir.x && DIRS[k].y === state.faceDir.y) || 'right';
+      const tx = state.player.x + state.faceDir.x;
+      const ty = state.player.y + state.faceDir.y;
+      if (!enemyAt(tx, ty)) {
+        state.busy = true;
+        state.actedCombat = true;
+        lunge('player', state.faceDir);
+        knightAttackAnim();
+        slashFx(tx, ty, state.faceDir);
+        log('空を切った。');
+        render();
+        await sleep(480);
+        await enemyTurn();
+        state.busy = false;
+        return;
+      }
+      // 敵がいれば通常攻撃へ（移動はしない）
+    }
     state.busy = true;
     if (state.sleepTurns > 0) {
       state.sleepTurns--;
@@ -1413,7 +1472,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         });
       } else if (def.bag) {
         if (item.contents && item.contents.length) {
-          addBtn('出す', () => { takeFromBag(index); openInventory(); });
+          addBtn('出す', async () => { await takeFromBag(index); openInventory(); });
         }
       } else {
         addBtn(def.wand ? '振る' : '使う', () => useItem(index));
@@ -1521,11 +1580,22 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     render();
     saveRun();
   }
-  function takeFromBag(index) {
+  async function takeFromBag(index) {
     const bag = state.inventory[index];
     if (!bag.contents || !bag.contents.length) return;
     if (state.inventory.length >= 12) { log('持ち物がいっぱいで出せない。'); return; }
-    const item = bag.contents.shift();
+    let takeIdx = 0;
+    if (bag.contents.length > 1) {
+      closeInventory();
+      const choice = await showEvent('🎒', 'どれを取り出す？',
+        ITEM_DEFS[bag.kind].name + 'の中身から選んでください。',
+        [...bag.contents.map((c, n) => ({
+          id: String(n), label: itemDisplayName(c), note: itemNote(c),
+        })), { id: 'cancel', label: 'やめる', note: '' }]);
+      if (choice === 'cancel') return;
+      takeIdx = Number(choice);
+    }
+    const item = bag.contents.splice(takeIdx, 1)[0];
     state.inventory.push(item);
     log(itemDisplayName(item) + 'を鞄から出した。');
     render();
@@ -1609,9 +1679,25 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       for (const enemy of targets.filter(e => e.hp <= 0)) killEnemy(enemy);
     } else if (kind === 'arrows' || kind === 'wandFire' ||
       kind === 'wandSleep' || kind === 'wandWarp') {
-      const target = nearestEnemy();
-      if (!target) { log('対象の敵がいない。'); used = false; }
-      else if (kind === 'wandSleep') {
+      let target = null;
+      let rayEnd = { ...state.player };
+      for (let s = 1; s <= 12; s++) {
+        const rx = state.player.x + state.faceDir.x * s;
+        const ry = state.player.y + state.faceDir.y * s;
+        if (!inBoard(rx, ry) || state.walls.has(key(rx, ry))) break;
+        if (state.faceDir.x && state.faceDir.y &&
+            (state.walls.has(key(rx - state.faceDir.x, ry)) ||
+             state.walls.has(key(rx, ry - state.faceDir.y)))) break;
+        rayEnd = { x: rx, y: ry };
+        target = enemyAt(rx, ry);
+        if (target) break;
+      }
+      if (!target) {
+        await projectile(state.player.x, state.player.y, rayEnd.x, rayEnd.y,
+          kind === 'arrows' ? 'arrows' : kind === 'wandFire' ? 'fireball' :
+          kind === 'wandSleep' ? 'orbSleep' : 'orbWarp');
+        log('向いた方向に敵はいなかった…外れた。');
+      } else if (kind === 'wandSleep') {
         await projectile(state.player.x, state.player.y, target.x, target.y, 'orbSleep');
         target.sleep = 5;
         target.alert = true;
@@ -1712,6 +1798,14 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   });
   $('#menuBtn').addEventListener('click', () => {
     if (state.padEditing) return;
+  $('#faceBtn').addEventListener('click', () => {
+    state.faceMode = !state.faceMode;
+    $('#faceBtn').classList.toggle('on', state.faceMode);
+    log(state.faceMode
+      ? '向き変更モードON：方向キーで向きだけ変える。中央（・）で攻撃。'
+      : '向き変更モードOFF');
+    render();
+  });
     $('#menuOverlay').classList.remove('hidden');
   });
   $('#menuCloseBtn').addEventListener('click', () => {

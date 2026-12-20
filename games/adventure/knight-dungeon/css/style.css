@@ -498,3 +498,13 @@ body.playing .board{width:min(100dvw,calc(100dvh*19/9));height:min(100dvh,calc(1
   background:rgba(20,12,4,.88);color:#ffd166;font-size:9px;font-weight:900;
   padding:0 4px;border-radius:6px;line-height:1.5;white-space:nowrap}
 .cell.keeperCell{background:linear-gradient(160deg,#3b2a5e,#4c3575)}
+
+/* ---- 向き変更ボタン・矢印 ---- */
+.faceBtn{position:absolute;bottom:62px;right:10px;z-index:9;width:46px;height:42px;
+  border-radius:12px;border:1px solid var(--line);background:rgba(20,16,48,.85);
+  font-size:19px;color:var(--text)}
+.faceBtn.on{background:var(--accent);border-color:var(--accent)}
+.entity.faceArrow{display:grid;place-items:center;pointer-events:none;z-index:6}
+.entity.faceArrow span{color:#ffd166;font-size:22px;font-weight:900;
+  text-shadow:0 0 6px rgba(0,0,0,.9);animation:facePulse .6s ease-in-out infinite alternate}
+@keyframes facePulse{from{transform:scale(.85)}to{transform:scale(1.15)}}
