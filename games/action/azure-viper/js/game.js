@@ -1293,11 +1293,20 @@
       }
     }
     gates = gates.filter(g => g.x > -60);
-    // 重力ゾーン（ステージ3以降、周期的に上下へ引かれる）
+    // 重力ゾーン（ステージ3以降、周期的に上下へ引かれる。弱め＋予告付き）
     if (state.stage >= 2 && player.dead <= 0 && !state.boss && !state.bossRush) {
       const phase = Math.sin(state.time * 0.45);
-      if (Math.abs(phase) > 0.72) {
-        player.y += Math.sign(phase) * 95 * dt;
+      if (Math.abs(phase) > 0.55 && Math.abs(phase) <= 0.88 &&
+          !state.gravityWarned) {
+        state.gravityWarned = true;
+        popups.push({ x: W / 2, y: 90,
+          text: phase > 0 ? '▼ 重力ゾーン接近 ▼' : '▲ 重力ゾーン接近 ▲',
+          life: 1.2, big: false });
+      }
+      if (Math.abs(phase) <= 0.55) state.gravityWarned = false;
+      if (Math.abs(phase) > 0.88) {
+        const ramp = Math.min(1, (Math.abs(phase) - 0.88) / 0.12);
+        player.y += Math.sign(phase) * 38 * ramp * dt;
         player.y = Math.max(26, Math.min(H - 26, player.y));
         if (Math.random() < 0.4) particles.push({ x: Math.random() * W,
           y: phase > 0 ? -6 : H + 6, vx: -80, vy: Math.sign(phase) * 260,
