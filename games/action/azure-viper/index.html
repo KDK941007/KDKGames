@@ -24,6 +24,8 @@
       <div>🎁 ノーミス＋25コンボでクリアするとボーナスステージ。金色の敵は隠し1UP</div>
       <div>🔥 連続撃破でコンボ倍率アップ。ノーミスでステージクリアボーナス</div>
       <div>🛡 バリア中は被弾を防げる。地形にぶつかるとミス</div>
+      <div>🔥 CHARGEボタン／Vキー長押し：チャージショット（貫通の大弾）</div>
+      <div>⚠ ステージ2以降は開閉ゲート、3以降は重力ゾーンに注意</div>
     </div>
     <div class="bestBox">HI-SCORE <strong id="bestStart">0</strong><div id="bestDetail" class="bestDetail"></div>
       <div id="recordLine" class="bestDetail"></div></div>
@@ -33,6 +35,7 @@
       <span>自機</span>
       <button class="shipBtn" data-ship="viper" type="button">🛩 アズールバイパー（バランス型）</button>
       <button class="shipBtn" data-ship="crimson" type="button">🔺 クリムゾンファング（重装・高火力・判定小）</button>
+      <button class="shipBtn" data-ship="gale" type="button">🟢 エメラルドゲイル（高速・オプション3機）</button>
     </div>
     <div class="settingRow" role="group" aria-label="難易度">
       <span>難易度</span>
@@ -44,6 +47,7 @@
       <input id="sensStart" type="range" min="0.8" max="2.2" step="0.1" value="1.35">
       <span id="sensStartVal">1.4</span></div>
     <button id="startBtn" class="primaryBtn" type="button">▶ 出撃する</button>
+    <button id="endlessBtn" class="primaryBtn endlessBtn" type="button">♾ エンドレスモード</button>
     <div class="settingRow" role="group" aria-label="練習モード">
       <span>🎯 練習（スコア記録対象外）</span>
       <span id="practiceRow" class="practiceRow"></span>
@@ -67,11 +71,25 @@
       </div>
       <div id="bossBar" class="bossBar hidden"><span>BOSS</span><div class="bossGauge"><i id="bossFill"></i></div></div>
       <div id="powerMeter" class="powerMeter"></div>
+      <button id="chargeBtn" class="chargeBtn" type="button">🔥<br>CHARGE</button>
       <button id="forceBtn" class="forceBtn" type="button">🛡<br>FORCE</button>
       <button id="bombBtn" class="bombBtn" type="button">💣<br>BOMB</button>
       <button id="powerBtn" class="powerBtn" type="button">⚡<br>POWER</button>
       <button id="pauseBtn" class="pauseBtn" type="button" aria-label="ポーズ">⏸</button>
-      <div id="btnLayoutHint" class="btnLayoutHint hidden">POWER / BOMB / FORCE ボタンをドラッグして配置を変更できます（ポーズで確定）</div>
+      <div id="btnLayoutHint" class="btnLayoutHint hidden">POWER / BOMB / FORCE / CHARGE ボタンをドラッグして配置を変更できます（ポーズで確定）</div>
+      <div id="guideOverlay" class="guideOverlay hidden" role="dialog" aria-modal="true">
+        <div class="pausePanel">
+          <h2>操作ガイド</h2>
+          <div class="howto guideHowto">
+            <div>🖱 ドラッグ：移動（ショットは自動連射）</div>
+            <div>⚡ POWER：カプセルで進めたメーターの装備を確定</div>
+            <div>🔥 CHARGE：長押しで溜めて離すと貫通の大弾</div>
+            <div>💣 BOMB：画面全体攻撃＋敵弾消去</div>
+            <div>🛡 FORCE：イージスポッドの射出・回収</div>
+          </div>
+          <button id="guideCloseBtn" class="primaryBtn" type="button">▶ 出撃！</button>
+        </div>
+      </div>
       <div id="pauseOverlay" class="pauseOverlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
         <div class="pausePanel">
           <h2 id="pauseTitle">PAUSE</h2>
@@ -96,7 +114,8 @@
     <div class="hero" id="overHero">💥</div>
     <h2 id="overTitle">ゲームオーバー</h2>
     <p id="overText" class="lead"></p>
-    <div class="bestBox">SCORE <strong id="overScore">0</strong>　HI-SCORE <strong id="overBest">0</strong></div>
+    <div class="bestBox">SCORE <strong id="overScore">0</strong>　HI-SCORE <strong id="overBest">0</strong>
+      <div id="overDetail" class="bestDetail"></div></div>
     <button id="continueBtn" class="primaryBtn hidden" type="button">コンティニュー</button>
     <button id="retryBtn" class="primaryBtn" type="button">もう一度出撃</button>
     <button id="overBackBtn" class="miniBtn" type="button">スタート画面に戻る</button>

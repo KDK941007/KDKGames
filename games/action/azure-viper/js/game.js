@@ -36,9 +36,11 @@
   ];
   const SHIPS = {
     viper:   { name: 'アズールバイパー', img: 'player',  speed: 300, r: 13, dmg: 1, fireInt: 0.13, bombs: 2, size: 64,
-               desc: 'バランス型' },
+               desc: 'バランス型', maxOptions: 2 },
     crimson: { name: 'クリムゾンファング', img: 'player2', speed: 232, r: 9,  dmg: 2, fireInt: 0.17, bombs: 3, size: 74,
-               desc: '重装型：低速・高火力・判定小' },
+               desc: '重装型：低速・高火力・判定小', maxOptions: 2 },
+    gale:    { name: 'エメラルドゲイル', img: 'player3', speed: 392, r: 11, dmg: 1, fireInt: 0.105, bombs: 2, size: 60,
+               desc: '高速型：オプション3機・チャージ高速', maxOptions: 3 },
   };
   function ship() { return SHIPS[settings.ship] || SHIPS.viper; }
 
@@ -140,8 +142,11 @@
     maxCombo: 0, kills: 0, noMiss: true, midbossSpawned: false, bombFx: 0,
     practice: false, practiceStage: 0, runNoMiss: true, bombsUsed: 0,
     stageMaxCombo: 0, oneUpSpawned: false, bonusTimer: 0, warp: 0,
-    historySaved: false,
+    historySaved: false, charge: 0, charging: false, slowmo: 0,
+    endless: false, endlessLv: 1, runKills: 0, capsulesGot: 0,
+    runAchievements: [], guide: false, gateTimer: 9,
   };
+  let gates = [];
   const player = {
     x: 120, y: H / 2, r: 13, speedLv: 0, missile: false, missileLv: 0,
     double: false, laser: false, laserLv: 0, wave: false, waveLv: 0,
@@ -214,13 +219,20 @@
         (rec.date ? ' ' + rec.date : '')
       : '';
     refreshPractice();
+    const eb = $('#endlessBtn');
+    if (eb) {
+      const unlocked = loadRecords().furthestStage >= STAGES.length;
+      eb.disabled = !unlocked;
+      eb.textContent = unlocked ? '♾ エンドレスモード' : '♾ エンドレス（STAGE 5到達で解放）';
+    }
     refreshAchievements();
     refreshHistory();
     const r = loadRecords();
     const el = $('#recordLine');
     if (el) el.textContent = r.totalKills > 0
       ? '記録：最高到達 STAGE ' + r.furthestStage + ' ／ 最大コンボ ' + r.maxCombo +
-        ' ／ 総撃破数 ' + r.totalKills.toLocaleString()
+        ' ／ 総撃破数 ' + r.totalKills.toLocaleString() +
+        (r.endlessBest ? ' ／ エンドレス最高 Lv' + r.endlessBest : '')
       : '';
   }
   function refreshPractice() {
@@ -243,14 +255,15 @@
     try {
       const r = JSON.parse(localStorage.getItem('azure_viper_records') || '{}');
       return { furthestStage: r.furthestStage || 0, maxCombo: r.maxCombo || 0,
-               totalKills: r.totalKills || 0 };
-    } catch (e) { return { furthestStage: 0, maxCombo: 0, totalKills: 0 }; }
+               totalKills: r.totalKills || 0, endlessBest: r.endlessBest || 0 };
+    } catch (e) { return { furthestStage: 0, maxCombo: 0, totalKills: 0, endlessBest: 0 }; }
   }
   function saveRecords() {
     const r = loadRecords();
     r.furthestStage = Math.max(r.furthestStage, state.furthestStage);
     r.maxCombo = Math.max(r.maxCombo, state.maxCombo);
     r.totalKills += state.kills; state.kills = 0;
+    if (state.endless) r.endlessBest = Math.max(r.endlessBest || 0, state.endlessLv);
     try { localStorage.setItem('azure_viper_records', JSON.stringify(r)); } catch (e) {}
     return r;
   }
@@ -274,6 +287,7 @@
     const list = loadAchievements();
     if (list.includes(id)) return;
     list.push(id);
+    if (state.playing) state.runAchievements.push(id);
     try { localStorage.setItem('azure_viper_achievements', JSON.stringify(list)); } catch (e) {}
     const def = ACHIEVEMENTS.find(a => a.id === id);
     if (def && state.playing) {
@@ -345,7 +359,7 @@
         (s.id === 'double' && player.double && !player.laser && !player.wave) ||
         (s.id === 'laser' && player.laserLv >= 3) ||
         (s.id === 'wave' && player.waveLv >= 3) ||
-        (s.id === 'option' && player.options >= 2) ||
+        (s.id === 'option' && player.options >= ship().maxOptions) ||
         (s.id === 'barrier' && player.barrier >= 3);
       return '<div class="slot' + (state.powerGauge === i + 1 ? ' sel' : '') +
         (maxed ? ' max' : '') + '">' + s.label + '</div>';
@@ -362,7 +376,7 @@
     else if (id === 'double') { if (!player.double) { player.double = true; player.laser = false; player.laserLv = 0; player.wave = false; player.waveLv = 0; } else ok = false; }
     else if (id === 'laser') { if (player.laserLv < 3) { player.laserLv++; player.laser = true; player.double = false; player.wave = false; player.waveLv = 0; } else ok = false; }
     else if (id === 'wave') { if (player.waveLv < 3) { player.waveLv++; player.wave = true; player.double = false; player.laser = false; player.laserLv = 0; } else ok = false; }
-    else if (id === 'option') { if (player.options < 2) player.options++; else ok = false; }
+    else if (id === 'option') { if (player.options < ship().maxOptions) player.options++; else ok = false; }
     else if (id === 'barrier') { player.barrier = 3; }
     if (!ok) return;
     state.powerGauge = 0;
@@ -371,7 +385,9 @@
     renderPowerMeter();
   }
 
+  const PARTICLE_MAX = 420;
   function burst(x, y, color, n, big) {
+    if (particles.length > PARTICLE_MAX) particles.splice(0, particles.length - PARTICLE_MAX);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * (big ? 320 : 190);
       particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
@@ -392,6 +408,7 @@
     state.boss = null; state.bossWarned = false; state.stageClearTimer = 0;
     bullets = []; enemyBullets = []; enemies = []; capsules = [];
     missiles = []; rocks = []; popups = []; rings = []; state.bossDeath = null;
+    gates = []; state.gateTimer = 9; state.charge = 0; state.charging = false;
     spawnTimer = 1.2; formationCount = 0;
     state.noMiss = true; state.midbossSpawned = false; state.combo = 0; state.comboTimer = 0;
     state.stageMaxCombo = 0; state.oneUpSpawned = false; state.bonusTimer = 0; state.bonusDone = false;
@@ -399,7 +416,7 @@
     state.furthestStage = Math.max(state.furthestStage, n + 1);
     player.x = 120; player.y = H / 2; player.dead = 0; player.invuln = 2;
     player.trail = [];
-    $('#hudStage').textContent = (state.practice ? '練習 ' : '') +
+    $('#hudStage').textContent = (state.endless ? '♾Lv' + state.endlessLv + ' ' : '') + (state.practice ? '練習 ' : '') +
       (state.loop > 1 ? state.loop + '周目 ' : '') + 'STAGE ' + (n + 1);
     $('#bossBar').classList.add('hidden');
     startBgm(state.stage >= 4 ? 'stage5' : state.stage === 3 ? 'stage4' : 'stage');
@@ -408,12 +425,15 @@
   function startGame(opts) {
     const practiceStage = opts && Number.isFinite(opts.practiceStage) ? opts.practiceStage : null;
     state.practice = practiceStage !== null;
+    state.endless = !!(opts && opts.endless);
+    state.endlessLv = 1;
     state.practiceStage = practiceStage || 0;
     state.score = 0; state.lives = diff().lives; state.playing = true; state.paused = false;
     state.loop = 1; state.continues = state.practice ? 0 : 3; state.furthestStage = 1;
     state.bombs = ship().bombs; state.combo = 0; state.comboTimer = 0;
     state.maxCombo = 0; state.kills = 0; player.r = ship().r;
     state.runNoMiss = true; state.bombsUsed = 0; state.historySaved = false;
+    state.runKills = 0; state.capsulesGot = 0; state.runAchievements = [];
     resetPod();
     $('#pauseOverlay').classList.add('hidden');
     $('#pauseBtn').textContent = '⏸';
@@ -423,6 +443,11 @@
     $('#gameScreen').classList.remove('hidden');
     document.body.classList.add('playing');
     audio();
+    let guideSeen = false;
+    try { guideSeen = !!localStorage.getItem('azure_viper_guide_seen'); } catch (e) {}
+    state.guide = !guideSeen;
+    const guideEl = $('#guideOverlay');
+    if (guideEl) guideEl.classList.toggle('hidden', guideSeen);
     startStage(state.practice ? state.practiceStage : 0);
     lastTs = performance.now();
     requestAnimationFrame(frame);
@@ -471,6 +496,22 @@
       ? '最終要塞の中枢を破壊し、蒼天に平和が戻った。'
       : 'STAGE ' + (state.stage + 1) + ' で撃墜された…。';
     $('#overScore').textContent = state.score.toLocaleString();
+    const detailEl = $('#overDetail');
+    if (detailEl) {
+      const achNames = state.runAchievements.map(id => {
+        const def = ACHIEVEMENTS.find(a => a.id === id);
+        return def ? '🏅' + def.label : '';
+      }).filter(Boolean);
+      detailEl.innerHTML =
+        '<div>到達：' + (state.endless ? 'エンドレス Lv' + state.endlessLv + ' ' : '') +
+        'STAGE ' + (state.stage + 1) + (state.loop > 1 ? '（' + state.loop + '周目）' : '') +
+        ' ／ 機種：' + ship().name + ' ／ ' + diff().label + '</div>' +
+        '<div>撃破数 ' + state.runKills.toLocaleString() +
+        ' ／ 最大コンボ ' + state.maxCombo +
+        ' ／ カプセル ' + state.capsulesGot +
+        ' ／ ボム使用 ' + state.bombsUsed + '</div>' +
+        (achNames.length ? '<div>獲得した称号：' + achNames.join('、') + '</div>' : '');
+    }
     $('#overBest').textContent = bestScore().toLocaleString();
     const contBtn = $('#continueBtn');
     contBtn.classList.toggle('hidden', cleared || state.practice || state.continues <= 0);
@@ -490,7 +531,7 @@
     state.maxCombo = Math.max(state.maxCombo, state.combo);
     state.stageMaxCombo = Math.max(state.stageMaxCombo, state.combo);
     if (state.combo >= 100) unlockAchievement('combo100');
-    state.kills++;
+    state.kills++; state.runKills++;
     addScore(e.score, e.x, e.y - 18);
     if (state.combo > 0 && state.combo % 20 === 0) {
       popups.push({ x: W / 2, y: 120, text: state.combo + ' COMBO!', life: 1.2, big: true });
@@ -505,6 +546,8 @@
       dropCapsule(e.x, e.y);
       if (!pod.owned) capsules.push({ x: e.x - 30, y: e.y + 30, r: 14, t: 0, force: true });
       if (state.bombs < 5) { state.bombs++; popups.push({ x: e.x, y: e.y - 44, text: '💣+1', life: 1.1 }); }
+    } else if (e.capsuleCarrier) {
+      dropCapsule(e.x, e.y);
     } else if (e.formation) {
       const mates = enemies.filter(o => o.formation && o.hp > 0 && o !== e);
       if (mates.length === 0) dropCapsule(e.x, e.y);
@@ -529,6 +572,7 @@
       explode(boss.x, boss.y, true);
       debris(boss.x, boss.y, 26);
       state.bossDeath = { x: boss.x, y: boss.y, t: 1.5, tick: 0 };
+      state.slowmo = Math.max(state.slowmo, 0.55);
       state.boss = null;
       enemyBullets = [];
       $('#bossBar').classList.add('hidden');
@@ -555,6 +599,28 @@
         popups.push({ x: W / 2, y: 120, text: '⚠ ボスが暴走状態に！', life: 1.8, big: true });
       }
     }
+  }
+  // チャージショット: 長押しで溜めて貫通の大弾を放つ
+  function chargeStart() {
+    if (!state.playing || state.paused || player.dead > 0) return;
+    state.charging = true;
+  }
+  function chargeRelease() {
+    if (!state.charging) return;
+    state.charging = false;
+    const c = state.charge;
+    state.charge = 0;
+    if (!state.playing || player.dead > 0 || c < 0.25) return;
+    const full = c >= 0.99;
+    bullets.push({ x: player.x + 34, y: player.y, vx: 980, vy: 0,
+      r: 12 + c * 22, dmg: Math.round(6 + c * 26) * ship().dmg,
+      charge: true, hitIds: new Set() });
+    burst(player.x + 34, player.y, full ? '#facc15' : '#67e8f9', full ? 30 : 16, full);
+    rings.push({ x: player.x + 34, y: player.y, r: 10, vr: 420, life: 0.35,
+      color: full ? '#facc15' : '#67e8f9' });
+    tone(full ? 180 : 260, 0.4, 'sawtooth', 0.1, 1400);
+    state.shake = Math.max(state.shake, full ? 0.35 : 0.15);
+    vibrate(full ? 70 : 30);
   }
   // ボム：画面全体攻撃＋敵弾消去
   function useBomb() {
@@ -616,10 +682,28 @@
   function spawnWave() {
     const st = state.stage;
     const roll = Math.random();
-    if (roll < 0.30) { // 編隊（赤い敵が列で来る。倒すとカプセル）
-      const y = 90 + Math.random() * (H - 180);
-      const n = 5;
-      for (let i = 0; i < n; i++) spawnEnemy('dart', W + 40 + i * 46, y, { formation: true });
+    if (roll < 0.30) { // 編隊（全滅でカプセル。形は4種）
+      const y = 110 + Math.random() * (H - 220);
+      const shape = formationCount % 4;
+      if (shape === 0) { // 横一列
+        for (let i = 0; i < 5; i++) spawnEnemy('dart', W + 40 + i * 46, y, { formation: true });
+      } else if (shape === 1) { // V字（先頭がカプセル持ち）
+        spawnEnemy('dart', W + 40, y, { formation: true, capsuleCarrier: true });
+        for (let i = 1; i <= 2; i++) {
+          spawnEnemy('dart', W + 40 + i * 44, y - i * 40, { formation: true });
+          spawnEnemy('dart', W + 40 + i * 44, y + i * 40, { formation: true });
+        }
+      } else if (shape === 2) { // 円陣（サイン波敵）
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          spawnEnemy('saucer', W + 110 + Math.cos(a) * 62, y + Math.sin(a) * 62,
+            { formation: true });
+        }
+      } else { // 縦列（高速）
+        for (let i = 0; i < 5; i++) {
+          spawnEnemy('dart', W + 40, 80 + i * ((H - 160) / 4), { formation: true, fast: true });
+        }
+      }
       formationCount++;
     } else if (roll < 0.55) { // サイン波
       const y = 110 + Math.random() * (H - 220);
@@ -647,7 +731,7 @@
     const partHp = Math.round(bossHp * 0.16);
     state.boss = { x: W + 160, y: H / 2, hp: bossHp, maxHp: bossHp,
       r: cfg.final ? 92 : 78, t: 0, phase: 'enter', fireTimer: 1, spiral: 0,
-      entered: false, final: !!cfg.final, flash: 0, partsBroken: false,
+      entered: false, final: !!cfg.final, flash: 0, partsBroken: false, form2: false,
       parts: [
         { dy: -108, hp: partHp, maxHp: partHp, r: 34, alive: true, fireTimer: 1.4, flash: 0 },
         { dy: 108, hp: partHp, maxHp: partHp, r: 34, alive: true, fireTimer: 2.0, flash: 0 },
@@ -666,10 +750,14 @@
     if (e.key === ' ') { e.preventDefault(); activatePower(); }
     if (e.key.toLowerCase() === 'x' || e.key.toLowerCase() === 'b') useBomb();
     if (e.key.toLowerCase() === 'c') togglePod();
+    if (e.key.toLowerCase() === 'v' && !e.repeat) chargeStart();
     if ((e.key === 'Escape' || e.key.toLowerCase() === 'p') && state.playing) setPaused(!state.paused);
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(e.key.toLowerCase())) e.preventDefault();
   });
-  document.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+  document.addEventListener('keyup', e => {
+    keys[e.key.toLowerCase()] = false;
+    if (e.key.toLowerCase() === 'v') chargeRelease();
+  });
   let drag = null;
   function canvasPos(e) {
     const rect = canvas.getBoundingClientRect();
@@ -697,6 +785,7 @@
     { id: 'power', sel: '#powerBtn', def: { x: 0.945, y: 0.865 }, action: activatePower },
     { id: 'bomb', sel: '#bombBtn', def: { x: 0.845, y: 0.865 }, action: useBomb },
     { id: 'force', sel: '#forceBtn', def: { x: 0.745, y: 0.865 }, action: togglePod },
+    { id: 'charge', sel: '#chargeBtn', def: { x: 0.645, y: 0.865 }, action: chargeStart, hold: true },
   ];
   let btnEditMode = false;
   function applyBtnPos() {
@@ -740,6 +829,7 @@
     });
     const endBtnDrag = () => {
       if (dragBtn) { dragBtn = null; saveSettings(); }
+      if (def.hold && !btnEditMode) chargeRelease();
     };
     el.addEventListener('pointerup', endBtnDrag);
     el.addEventListener('pointercancel', endBtnDrag);
@@ -787,6 +877,7 @@
       return;
     }
     player.dead = 1.6;
+    state.slowmo = Math.max(state.slowmo, 0.35);
     state.lives--;
     state.combo = 0; state.comboTimer = 0; state.noMiss = false; state.runNoMiss = false;
     state.shake = 0.6;
@@ -818,13 +909,20 @@
   function optionPos(i) {
     const back = 14 + i * 12;
     const p = player.trail[Math.min(back, player.trail.length - 1)] || player;
-    return { x: p.x - 6, y: p.y + (i === 0 ? 26 : -26) * 0.4 };
+    return { x: p.x - 6 - (i === 2 ? 16 : 0), y: p.y + (i === 0 ? 26 : i === 1 ? -26 : 0) * 0.4 };
   }
 
   function proceedNextStage() {
     if (state.stage === 0) unlockAchievement('firstClear');
     if (state.practice) { endGame(true); return; }
-    if (state.stage >= STAGES.length - 1) {
+    if (state.stage >= STAGES.length - 1 && state.endless) {
+      state.endlessLv++;
+      state.lives++;
+      popups.push({ x: W / 2, y: H / 2 - 90,
+        text: '♾ エンドレス Lv' + state.endlessLv + '（高速化）', life: 2.2, big: true });
+      updateHud();
+      startStage(0);
+    } else if (state.stage >= STAGES.length - 1) {
       unlockAchievement('loop2');
       if (state.runNoMiss) unlockAchievement('noMissClear');
       if (state.bombsUsed === 0) unlockAchievement('noBombClear');
@@ -886,10 +984,19 @@
       if (player.trail.length > 40) player.trail.pop();
       if (player.invuln > 0) player.invuln -= dt;
 
-      // 自動連射
+      if (state.charging) {
+        const rate = settings.ship === 'gale' ? 1.5 : 1;
+        state.charge = Math.min(1, state.charge + dt / 1.15 * rate);
+        if (Math.random() < 0.7) particles.push({
+          x: player.x + 30 + (Math.random() - 0.5) * 40,
+          y: player.y + (Math.random() - 0.5) * 40,
+          vx: -120, vy: 0, life: 0.22,
+          color: state.charge >= 0.99 ? '#facc15' : '#67e8f9', s: 3.5, drag: 0 });
+      }
+      // 自動連射（チャージ中は連射が遅くなる）
       player.fireTimer -= dt;
       if (player.fireTimer <= 0) {
-        player.fireTimer = player.laser ? ship().fireInt + 0.03 : ship().fireInt;
+        player.fireTimer = (player.laser ? ship().fireInt + 0.03 : ship().fireInt) * (state.charging ? 2.2 : 1);
         fireFrom(player.x, player.y);
         if (pod.owned && pod.mode === 'attached') fireFrom(pod.x, pod.y);
         for (let i = 0; i < player.options; i++) {
@@ -922,6 +1029,35 @@
       }
     }
 
+    // ステージギミック: 開閉ゲート（隙間を抜けないと衝突）
+    if (state.stage >= 1 && !state.boss && state.stageClearTimer <= 0 && state.bonusTimer <= 0) {
+      state.gateTimer -= dt;
+      if (state.gateTimer <= 0 && state.time < cfg.length - 4) {
+        state.gateTimer = 13 + Math.random() * 5;
+        gates.push({ x: W + 60, gapY: H / 2, t: Math.random() * 6, passed: false });
+        popups.push({ x: W / 2, y: 96, text: '⚠ ゲート接近：隙間を抜けろ！', life: 1.6, big: true });
+      }
+    }
+    for (const g of gates) {
+      g.x -= 60 * dt; g.t += dt;
+      g.gapY = H / 2 + Math.sin(g.t * 0.85) * (H / 2 - 150);
+      if (!g.passed && player.dead <= 0 && Math.abs(player.x - g.x) < 16) {
+        if (Math.abs(player.y - g.gapY) > 78) playerHit();
+        else if (player.x > g.x) { g.passed = true; addScore(300, player.x, player.y - 40); }
+      }
+    }
+    gates = gates.filter(g => g.x > -60);
+    // 重力ゾーン（ステージ3以降、周期的に上下へ引かれる）
+    if (state.stage >= 2 && player.dead <= 0 && !state.boss) {
+      const phase = Math.sin(state.time * 0.45);
+      if (Math.abs(phase) > 0.72) {
+        player.y += Math.sign(phase) * 95 * dt;
+        player.y = Math.max(26, Math.min(H - 26, player.y));
+        if (Math.random() < 0.4) particles.push({ x: Math.random() * W,
+          y: phase > 0 ? -6 : H + 6, vx: -80, vy: Math.sign(phase) * 260,
+          life: 0.7, color: 'rgba(192,132,252,.6)', s: 3, drag: 0 });
+      }
+    }
     // 隠し1UP: 金色の敵が中盤過ぎに一度だけ横切る
     if (!state.oneUpSpawned && !state.boss && state.time >= cfg.length * 0.72 &&
         state.stageClearTimer <= 0 && state.bonusTimer <= 0) {
@@ -951,7 +1087,7 @@
         spawnTimer -= dt;
         if (spawnTimer <= 0) {
           spawnWave();
-          spawnTimer = Math.max(1.1, 2.4 - state.stage * 0.4 - state.time * 0.012);
+          spawnTimer = Math.max(0.75, (2.4 - state.stage * 0.4 - state.time * 0.012) / (state.endless ? 1 + (state.endlessLv - 1) * 0.18 : 1));
         }
       } else if (!state.bossWarned) {
         state.bossWarned = true;
@@ -991,7 +1127,7 @@
     // 敵
     for (const e of enemies) {
       e.t += dt;
-      if (e.kind === 'dart') e.x -= 215 * dt;
+      if (e.kind === 'dart') e.x -= (e.fast ? 300 : 215) * dt;
       else if (e.kind === 'saucer') { e.x -= 150 * dt; e.y = e.baseY + Math.sin(e.t * 3.2 + e.phase) * 56; }
       else if (e.kind === 'bat') {
         e.x -= 165 * dt;
@@ -1023,7 +1159,7 @@
           - state.stage * 0.15) / (1 + (state.loop - 1) * 0.15);
         const dx = player.x - e.x, dy = player.y - e.y;
         const d = Math.hypot(dx, dy) || 1;
-        const spd = (215 + state.stage * 35) * diff().bulletSpd * (1 + (state.loop - 1) * 0.12);
+        const spd = (215 + state.stage * 35) * diff().bulletSpd * (1 + (state.loop - 1) * 0.12) * (state.endless ? 1 + (state.endlessLv - 1) * 0.13 : 1);
         if (e.kind === 'midboss') {
           // 狙撃3wayと放射を交互に
           if (Math.floor(e.t / 3) % 2 === 0) {
@@ -1073,7 +1209,22 @@
       } else {
         boss.y = H / 2 + Math.sin(boss.t * 0.8) * 130;
         boss.fireTimer -= dt;
-        const enraged = boss.hp < boss.maxHp * 0.4 || boss.partsBroken;
+        if (!boss.form2 && boss.hp < boss.maxHp * 0.35) {
+          boss.form2 = true;
+          popups.push({ x: W / 2, y: 130, text: '⚠ ボス第二形態！', life: 2, big: true });
+          explode(boss.x, boss.y, true);
+          state.shake = Math.max(state.shake, 0.7);
+          state.slowmo = Math.max(state.slowmo, 0.3);
+          sfx.warnAlarm(); vibrate([60, 40, 120]);
+          for (let i = 0; i < 14; i++) {
+            const a = (i / 14) * Math.PI * 2;
+            if (Math.cos(a) > 0.5) continue;
+            enemyBullets.push({ x: boss.x - 30, y: boss.y,
+              vx: Math.cos(a) * 230 * diff().bulletSpd,
+              vy: Math.sin(a) * 230 * diff().bulletSpd, r: 6 });
+          }
+        }
+        const enraged = boss.hp < boss.maxHp * 0.4 || boss.partsBroken || boss.form2;
         for (const part of boss.parts) {
           if (part.flash > 0) part.flash -= dt;
           if (!part.alive || player.dead > 0) continue;
@@ -1088,7 +1239,7 @@
           }
         }
         if (boss.fireTimer <= 0 && player.dead <= 0) {
-          boss.fireTimer = enraged ? 0.55 : 0.9;
+          boss.fireTimer = boss.form2 ? 0.42 : enraged ? 0.55 : 0.9;
           const pat = Math.floor(boss.t / 4) % (boss.final ? 4 : 3);
           if (pat === 0) { // 狙撃3連
             for (let i = -1; i <= 1; i++) {
@@ -1131,13 +1282,13 @@
       if (b.dead) continue;
       for (const e of enemies) {
         if (e.hp > 0 && hitTest(b, e, e.r)) {
-          if (b.wave && b.hitIds.has(e.id)) continue;
+          if ((b.wave || b.charge) && b.hitIds.has(e.id)) continue;
           e.hp -= b.dmg || 2;
           e.flash = 0.08;
-          if (b.wave) b.hitIds.add(e.id); else b.dead = true;
+          if (b.wave || b.charge) b.hitIds.add(e.id); else b.dead = true;
           burst(b.x, b.y, '#fde68a', 4);
           if (e.hp <= 0) killEnemy(e);
-          if (!b.wave) break;
+          if (!b.wave && !b.charge) break;
         }
       }
       if (!b.dead && boss && boss.entered) {
@@ -1207,6 +1358,17 @@
       }
     }
 
+    // 開閉ゲート
+    for (const g of gates) {
+      ctx.fillStyle = 'rgba(100,116,139,.92)';
+      ctx.fillRect(g.x - 13, 0, 26, Math.max(0, g.gapY - 84));
+      ctx.fillRect(g.x - 13, g.gapY + 84, 26, H - (g.gapY + 84));
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(g.x - 13, g.gapY - 88, 26, 6);
+      ctx.fillRect(g.x - 13, g.gapY + 82, 26, 6);
+      ctx.fillStyle = 'rgba(250,204,21,.14)';
+      ctx.fillRect(g.x - 13, g.gapY - 84, 26, 168);
+    }
     // カプセル
     for (const c of capsules) { c.x -= 110 * dt; c.y += (c.vy || 0) * dt; c.t += dt; }
     capsules = capsules.filter(c => {
@@ -1230,6 +1392,7 @@
         } else {
           state.powerGauge = Math.min(POWER_SLOTS.length, state.powerGauge + 1);
         }
+        state.capsulesGot++;
         addScore(50, c.x, c.y - 16);
         sfx.capsule();
         renderPowerMeter();
@@ -1335,6 +1498,7 @@
       if (p.drag) { const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy *= k; }
     }
     particles = particles.filter(p => p.life > 0);
+    if (popups.length > 24) popups.splice(0, popups.length - 24);
     for (const pp of popups) { pp.y -= 42 * dt; pp.life -= dt; }
     popups = popups.filter(pp => pp.life > 0);
     for (const rg of rings) { rg.r += rg.vr * dt; rg.life -= dt; }
@@ -1509,7 +1673,7 @@
         ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 4, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = 1;
       }
-      if (e.oneUpCarrier) {
+      if (e.oneUpCarrier || e.capsuleCarrier) {
         ctx.strokeStyle = 'rgba(250,204,21,.95)'; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 8 + Math.sin(e.t * 8) * 2.5, 0, Math.PI * 2); ctx.stroke();
         ctx.fillStyle = 'rgba(250,204,21,.35)';
@@ -1530,7 +1694,7 @@
     // ボス
     const boss = state.boss;
     if (boss) {
-      const bsize = boss.final ? 300 : 250;
+      const bsize = (boss.final ? 300 : 250) * (boss.form2 ? 1.14 + Math.sin(boss.t * 7) * 0.03 : 1);
       if (!drawSprite(imgs[boss.final ? 'bossFinal' : 'boss'], boss.x, boss.y, bsize, bsize)) {
         ctx.fillStyle = '#7f1d1d';
         ctx.beginPath(); ctx.arc(boss.x, boss.y, boss.r, 0, Math.PI * 2); ctx.fill();
@@ -1565,13 +1729,21 @@
         ctx.fillStyle = '#facc15';
         ctx.fillRect(px - 26, py - 46, 52 * Math.max(0, part.hp / part.maxHp), 6);
       }
-      const corePulse = 14 + Math.sin(boss.t * 6) * 4;
+      const corePulse = (boss.form2 ? 22 : 14) + Math.sin(boss.t * (boss.form2 ? 11 : 6)) * 4;
       ctx.fillStyle = boss.final ? 'rgba(74,222,128,.9)' : 'rgba(255,60,80,.85)';
       ctx.beginPath(); ctx.arc(boss.x - 18, boss.y, corePulse, 0, Math.PI * 2); ctx.fill();
     }
     // 自弾・ミサイル
     for (const b of bullets) {
-      if (b.wave) {
+      if (b.charge) {
+        const pulse = 1 + Math.sin(performance.now() / 45) * 0.15;
+        ctx.fillStyle = 'rgba(250,204,21,.35)';
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r * pulse, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.62 * pulse, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.3, 0, Math.PI * 2); ctx.fill();
+      } else if (b.wave) {
         const rr = b.r * (1 + Math.sin(performance.now() / 60 + b.y) * 0.18);
         ctx.strokeStyle = 'rgba(192,132,252,.9)'; ctx.lineWidth = 3.5;
         ctx.beginPath(); ctx.arc(b.x, b.y, rr, -1.1, 1.1); ctx.stroke();
@@ -1660,6 +1832,14 @@
           ctx.lineTo(player.x - 20, player.y - 14);
           ctx.lineTo(player.x - 20, player.y + 14);
           ctx.closePath(); ctx.fill();
+        }
+        if (state.charge > 0) {
+          ctx.strokeStyle = state.charge >= 0.99 ? '#facc15' : 'rgba(103,232,249,.9)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(player.x, player.y, 34, -Math.PI / 2,
+            -Math.PI / 2 + Math.PI * 2 * state.charge);
+          ctx.stroke();
         }
         // 当たり判定コア
         ctx.strokeStyle = 'rgba(103,232,249,.65)'; ctx.lineWidth = 1.6;
@@ -1792,6 +1972,12 @@
       ctx.fillStyle = 'rgba(255,255,255,' + (0.28 * k) + ')';
       ctx.fillRect(0, 0, W, H);
     }
+    const progress = Math.min(1, state.time / Math.max(1, cfg.length));
+    const darken = (boss ? 0.30 : progress > 0.55 ? (progress - 0.55) * 0.5 : 0);
+    if (darken > 0) {
+      ctx.fillStyle = 'rgba(2,4,16,' + darken.toFixed(3) + ')';
+      ctx.fillRect(0, 0, W, H);
+    }
     if (state.bombFx > 0) {
       ctx.fillStyle = 'rgba(255,209,102,' + (state.bombFx * 0.35) + ')';
       ctx.fillRect(0, 0, W, H);
@@ -1806,9 +1992,10 @@
   let lastTs = 0;
   function frame(ts) {
     if (!state.playing) return;
-    const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+    let dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
     lastTs = ts;
-    if (!state.paused) update(dt);
+    if (state.slowmo > 0) { state.slowmo -= dt; dt *= 0.32; }
+    if (!state.paused && !state.guide) update(dt);
     draw();
     if (state.playing) requestAnimationFrame(frame);
   }
@@ -1870,6 +2057,16 @@
     saveSettings(); syncSettingsUi();
     if (settings.vibrate) vibrate(30);
   });
+  const guideClose = $('#guideCloseBtn');
+  if (guideClose) guideClose.addEventListener('click', () => {
+    state.guide = false;
+    try { localStorage.setItem('azure_viper_guide_seen', '1'); } catch (e) {}
+    const guideEl = $('#guideOverlay');
+    if (guideEl) guideEl.classList.add('hidden');
+    lastTs = performance.now();
+  });
+  const endlessBtn = $('#endlessBtn');
+  if (endlessBtn) endlessBtn.addEventListener('click', () => startGame({ endless: true }));
   $('#startBtn').addEventListener('click', startGame);
   $('#retryBtn').addEventListener('click', startGame);
   $('#continueBtn').addEventListener('click', continueGame);
@@ -1886,5 +2083,6 @@
     pod, togglePod, grantPod, proceedNextStage, unlockAchievement, loadAchievements,
     loadHistory, applyBtnPos, setBtnEditMode, damageBossPart, ACHIEVEMENTS,
     get enemies() { return enemies; }, get bullets() { return bullets; },
-    get capsules() { return capsules; }, get enemyBullets() { return enemyBullets; } };
+    get capsules() { return capsules; }, get enemyBullets() { return enemyBullets; },
+    get gates() { return gates; }, chargeStart, chargeRelease };
 })();

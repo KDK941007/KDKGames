@@ -105,3 +105,17 @@ body.playing .app{width:100%;max-width:none;padding:0;height:100dvh;display:grid
 .practiceRow{display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .practiceBtn.locked{opacity:.38;cursor:not-allowed}
 @media(max-width:560px){.achieveList{grid-template-columns:1fr}}
+
+
+/* ---- 第4弾: CHARGEボタン・ガイド・エンドレス ---- */
+.chargeBtn{position:absolute;width:76px;height:76px;border-radius:50%;z-index:6;
+  border:2px solid rgba(250,204,21,.75);background:rgba(69,26,3,.72);color:#fde68a;
+  font-size:11px;font-weight:900;line-height:1.25;touch-action:none}
+.chargeBtn:active{background:rgba(250,204,21,.85);color:#451a03}
+.chargeBtn.editing{outline:2px dashed #ffd166;outline-offset:3px}
+.guideOverlay{position:absolute;inset:0;z-index:20;display:grid;place-items:center;
+  background:rgba(2,6,24,.72)}
+.guideHowto{text-align:left;margin:10px 0 14px}
+.endlessBtn{background:linear-gradient(180deg,#a78bfa,#7c3aed);color:#fff;margin-top:8px}
+.endlessBtn:disabled{opacity:.45}
+#overDetail{line-height:1.7;margin-top:6px}
