@@ -100,24 +100,26 @@
 </div>
 
 <div id="menuOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
-  <div class="modal">
-    <h2 id="menuTitle">☰ メニュー</h2>
-    <p id="menuLog" class="menuLog"></p>
-    <div class="bestRow">
-      <div class="bestBox"><span>LV</span><strong id="hudLevel">1</strong></div>
-      <div class="bestBox"><span>ATK</span><strong id="hudAtk">3</strong></div>
-      <div class="bestBox"><span>SCORE</span><strong id="hudScore">0</strong></div>
-      <div class="bestBox"><span>GOLD</span><strong id="hudGold">0</strong></div>
+  <div class="modal menuModal">
+    <div class="modalHead">
+      <h2 id="menuTitle">☰ メニュー</h2>
+      <p id="menuLog" class="menuLog"></p>
     </div>
-    <p id="infoLine" class="infoLine"></p>
-    <div class="choiceList">
+    <div class="statBar">
+      <span class="statItem"><small>LV</small><strong id="hudLevel">1</strong></span>
+      <span class="statItem"><small>ATK</small><strong id="hudAtk">3</strong></span>
+      <span class="statItem"><small>SCORE</small><strong id="hudScore">0</strong></span>
+      <span class="statItem"><small>GOLD</small><strong id="hudGold">0</strong></span>
+      <span class="statItem statWide"><small>状態</small><span id="infoLine" class="infoLine"></span></span>
+    </div>
+    <div class="choiceList menuGrid">
       <button id="inventoryBtn" type="button" class="choice"><b>🎒 持ち物</b><span>アイテムを使う・装備する</span></button>
       <button id="soundMenuBtn" type="button" class="choice"><b>♪ 音楽オンオフ</b><span id="soundState">オン</span></button>
       <button id="padSettingsBtn" type="button" class="choice"><b>🎮 コントローラー設定</b><span>サイズ・透明度・位置</span></button>
       <button id="helpBtn" type="button" class="choice"><b>❓ ヘルプ</b><span>操作とルール</span></button>
       <button id="backToStartBtn" type="button" class="choice"><b>🏰 スタート画面に戻る</b><span>中断セーブして戻る</span></button>
+      <div class="choice menuRecordsCell"><b>🏆 実績</b><span id="menuRecords"></span></div>
     </div>
-    <p id="menuRecords" class="infoLine"></p>
     <div id="logHistory" class="logHistory"></div>
     <button id="menuCloseBtn" class="primary" type="button">閉じる</button>
   </div>
@@ -162,8 +164,12 @@
 
 <script src="../../../shared/js/player-store.js"></script>
 <div id="inventoryOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="inventoryTitle">
-  <div class="modal">
-    <h2 id="inventoryTitle">🎒 持ち物</h2>
+  <div class="modal inventoryModal">
+    <div class="modalHead invHead">
+      <h2 id="inventoryTitle">🎒 持ち物</h2>
+      <span id="inventoryCount" class="invCount">0 / 12</span>
+      <button id="inventorySortBtn" class="sortBtn" type="button">⇅ ソート</button>
+    </div>
     <div id="inventoryList" class="inventoryList"></div>
     <button id="inventoryCloseBtn" class="primary" type="button">閉じる</button>
   </div>

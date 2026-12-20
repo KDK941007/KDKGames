@@ -264,6 +264,17 @@ potionPower: { name: '力のポーション', icon: 'potion', note: '基礎攻�
 scrollConfuse: { name: '混乱の巻物', icon: 'scroll', note: '周囲の敵を混乱させる', unidentified: true},
 breadLarge: { name: '大きなパン', icon: 'bread', note: '満腹度が全回復'},
 };
+/* 飛び道具の専用イラスト対応表。アイテムアイコンをそのまま飛ばさず、
+   飛び道具ごとに専用スプライト（右向き基準、projectile()が回転）を使う。
+   新しい飛び道具を追加するときはここに1行足すこと。 */
+const PROJECTILE_ART = {
+  arrows: 'arrowShot',       // 矢の束 → 一本の矢
+  archerShot: 'arrowShot',   // 弓兵の矢
+  wandFire: 'fireball',      // 炎の杖
+  dragonBreath: 'fireball',  // ドラゴンのブレス
+  wandSleep: 'orbSleep',     // 眠りの杖
+  wandWarp: 'orbWarp',       // ワープの杖
+};
 const SEALS = { fire: '炎', crit: '会心', guard: '守', poisonGuard: '毒無効', hunger: '満腹'};
 const WEAPONS = [
 { name: '鉄の剣', atk: 2}, { name: '鋼の剣', atk: 3}, { name: '騎士の剣', atk: 4},
@@ -307,6 +318,21 @@ const def = ITEM_DEFS[kind];
 if (def && def.bag) return { kind, contents: []};
 if (def && def.wand) return { kind, charges: 3 + rand(3)};
 return { kind};
+}
+/* 床・店のアイテムは生成時に実体（item）を持たせ、描画・拾得・購入で
+   同じ個体を使う（盾が剣の絵になる問題の防止）。旧セーブの kind のみの
+   データはここで実体化して壊れないようにする。 */
+function materializeEntry(entry, floor) {
+if (entry && !entry.item) entry.item = makeItem(entry.kind, floor || 1);
+return entry;
+}
+function entryIcon(entry) {
+const item = entry && entry.item;
+if (item && item.kind === 'equipment') {
+return item.slot === 'shield' ? 'shield' : 'sword';
+}
+const def = ITEM_DEFS[entry.kind];
+return def ? def.icon : 'potion';
 }
 function equipmentName(item) {
 const seals = item.seals && item.seals.length
@@ -702,12 +728,12 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           classes.push('keeperCell');
         } else if (state.shopItems.some(i => i.x === x && i.y === y)) {
           const item = state.shopItems.find(i => i.x === x && i.y === y);
-          glyph = img(item.kind === 'equipment' ? 'sword' : ITEM_DEFS[item.kind].icon) +
+          glyph = img(entryIcon(materializeEntry(item, state.floor))) +
             '<span class="priceTag">' + item.price + 'G</span>';
           classes.push('shopCell');
         } else if (state.floorItems.some(i => i.x === x && i.y === y)) {
           const item = state.floorItems.find(i => i.x === x && i.y === y);
-          glyph = img(item.kind === 'equipment' ? 'sword' : ITEM_DEFS[item.kind].icon);
+          glyph = img(entryIcon(materializeEntry(item, state.floor)));
         } else if (state.hiddenTraps.some(h => h.x === x && h.y === y && h.revealed)) {
           glyph = img('trap');
           classes.push('trapCell');
@@ -901,6 +927,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     state.enemies = gen.enemies;
     state.floorItems = gen.floorItems;
     state.shopItems = gen.shopItems;
+    state.floorItems.forEach(e => materializeEntry(e, floor));
+    state.shopItems.forEach(e => materializeEntry(e, floor));
     state.shopkeeper = gen.shopkeeper || null;
     state.fountain = gen.fountain || null;
     state.altar = gen.altar || null;
@@ -1012,6 +1040,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       state.enemies = resumeSave.enemies || [];
       state.floorItems = resumeSave.floorItems || [];
       state.shopItems = resumeSave.shopItems || [];
+      state.floorItems.forEach(e => materializeEntry(e, startAt));
+      state.shopItems.forEach(e => materializeEntry(e, startAt));
       state.shopkeeper = resumeSave.shopkeeper || null;
       state.fountain = resumeSave.fountain || null;
       state.altar = resumeSave.altar || null;
@@ -1109,7 +1139,9 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       log(gold + 'ゴールドを手に入れた。');
       sfx.coin();
     } else if (Math.random() < 0.12) {
-      state.floorItems.push({ x: enemy.x, y: enemy.y, kind: pick(ITEM_KINDS) });
+      const dropKind = pick(ITEM_KINDS);
+      state.floorItems.push({ x: enemy.x, y: enemy.y, kind: dropKind,
+        item: makeItem(dropKind, state.floor) });
     }
     gainXp(base.xp);
     render();
@@ -1222,7 +1254,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         if (base.ability === 'shoot' && dist >= 2 && dist <= 4 &&
           enemy.turnCount % 2 === 0 && hasLineOfSight(enemy, state.player)) {
           log('弓兵が矢を放った！');
-          await projectile(enemy.x, enemy.y, state.player.x, state.player.y, 'arrows');
+          await projectile(enemy.x, enemy.y, state.player.x, state.player.y, PROJECTILE_ART.archerShot);
           damagePlayer(enemy.atk, '弓兵の矢');
           if (checkDeath()) return;
           break;
@@ -1231,7 +1263,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           hasLineOfSight(enemy, state.player) &&
           enemy.turnCount % 3 === 0) {
           log('ドラゴンの炎ブレス！');
-          await projectile(enemy.x, enemy.y, state.player.x, state.player.y, 'fireball');
+          await projectile(enemy.x, enemy.y, state.player.x, state.player.y, PROJECTILE_ART.dragonBreath);
           damagePlayer(enemy.atk + 2, '炎ブレス');
           if (checkDeath()) return;
           break;
@@ -1659,9 +1691,48 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     saveRun();
     return true;
   }
+  /* 持ち物ソート: 装備中を先頭に、カテゴリ順（装備→ポーション→巻物→杖→
+     鞄→食料→矢→その他）、同カテゴリ内は名前順で安定ソート。ターン消費なし。 */
+  function itemCategoryRank(item) {
+    if (item.kind === 'equipment') return 0;
+    if (item.kind.startsWith('potion')) return 1;
+    if (item.kind.startsWith('scroll')) return 2;
+    if (item.kind.startsWith('wand')) return 3;
+    const def = ITEM_DEFS[item.kind];
+    if (def && def.bag) return 4;
+    if (item.kind.startsWith('bread')) return 5;
+    if (item.kind === 'arrows') return 6;
+    return 7;
+  }
+  function sortInventory() {
+    state.inventory = state.inventory
+      .map((item, i) => ({ item, i }))
+      .sort((a, b) => {
+        const ea = a.item.equipped ? 0 : 1;
+        const eb = b.item.equipped ? 0 : 1;
+        if (ea !== eb) return ea - eb;
+        const ra = itemCategoryRank(a.item);
+        const rb = itemCategoryRank(b.item);
+        if (ra !== rb) return ra - rb;
+        if (a.item.kind === 'equipment' && b.item.kind === 'equipment') {
+          if (a.item.slot !== b.item.slot) return a.item.slot === 'weapon' ? -1 : 1;
+          const pa = (a.item.atk || 0) + (a.item.def || 0) + (a.item.plus || 0);
+          const pb = (b.item.atk || 0) + (b.item.def || 0) + (b.item.plus || 0);
+          if (pa !== pb) return pb - pa;
+        }
+        const na = itemDisplayName(a.item);
+        const nb = itemDisplayName(b.item);
+        if (na !== nb) return na < nb ? -1 : 1;
+        return a.i - b.i;
+      })
+      .map(e => e.item);
+    saveRun();
+  }
   function openInventory() {
     if (!state.playing || state.busy) return;
     const box = $('#inventoryList');
+    const countEl = $('#inventoryCount');
+    if (countEl) countEl.textContent = state.inventory.length + ' / 12';
     box.innerHTML = '';
     if (!state.inventory.length) {
       box.innerHTML = '<p class="invEmpty">何も持っていない。</p>';
@@ -1932,17 +2003,16 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       }
       if (!target) {
         await projectile(state.player.x, state.player.y, rayEnd.x, rayEnd.y,
-          kind === 'arrows' ? 'arrows' : kind === 'wandFire' ? 'fireball' :
-          kind === 'wandSleep' ? 'orbSleep' : 'orbWarp');
+          PROJECTILE_ART[kind]);
         log('向いた方向に敵はいなかった…外れた。');
       } else if (kind === 'wandSleep') {
-        await projectile(state.player.x, state.player.y, target.x, target.y, 'orbSleep');
+        await projectile(state.player.x, state.player.y, target.x, target.y, PROJECTILE_ART.wandSleep);
         target.sleep = 5;
         target.alert = true;
         log(MONSTERS[target.kind].name + 'を眠らせた！');
         sfx.level();
       } else if (kind === 'wandWarp') {
-        await projectile(state.player.x, state.player.y, target.x, target.y, 'orbWarp');
+        await projectile(state.player.x, state.player.y, target.x, target.y, PROJECTILE_ART.wandWarp);
         const cells = [];
         for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
           if (!state.walls.has(key(x, y)) && !enemyAt(x, y)) cells.push({ x, y });
@@ -1956,7 +2026,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       } else {
         const dmg = kind === 'arrows' ? 8 : 12;
         await projectile(state.player.x, state.player.y, target.x, target.y,
-          kind === 'arrows' ? 'arrows' : 'fireball');
+          PROJECTILE_ART[kind]);
         target.hp -= dmg;
         target.alert = true;
         dmgNumber(target.x, target.y, String(dmg), 'crit');
@@ -2036,7 +2106,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   });
   $('#menuBtn').addEventListener('click', () => {
     if (state.padEditing) return;
-    $('#menuRecords').textContent = '🏆 ' + recordsText();
+    $('#menuRecords').textContent = recordsText();
     $('#menuOverlay').classList.remove('hidden');
   });
   $('#faceBtn').addEventListener('click', () => {
@@ -2080,6 +2150,10 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     openInventory();
   });
   $('#inventoryCloseBtn').addEventListener('click', closeInventory);
+  $('#inventorySortBtn').addEventListener('click', () => {
+    sortInventory();  // ソートはターン消費なし
+    openInventory();
+  });
   $('#startBtn').addEventListener('click', async () => {
     if (loadRun()) {
       const choice = await showEvent('⚠', '最初から',
