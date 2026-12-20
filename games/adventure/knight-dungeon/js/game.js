@@ -178,15 +178,27 @@
         if (cell) floorItems.push({ x: cell.x, y: cell.y, kind: pick(ITEM_KINDS) });
       }
       const shopItems = [];
+      let shopkeeper = null;
       if (isShop) {
-        for (let i = 0; i < 4; i++) {
-          const cell = take(c => manhattan(c, playerStart) >= 6);
-          if (cell) {
+        const room = rooms
+          .filter(r => r.w >= 5 && r.h >= 3 &&
+            manhattan({ x: r.x, y: r.y }, playerStart) >= 8 &&
+            !(playerStart.x >= r.x && playerStart.x < r.x + r.w &&
+              playerStart.y >= r.y && playerStart.y < r.y + r.h))
+          .sort((a, b) => b.w - a.w)[0];
+        if (room) {
+          const rowY = room.y + Math.floor(room.h / 2);
+          const startX = room.x + Math.floor((room.w - 4) / 2);
+          for (let i = 0; i < 4; i++) {
+            const cx = startX + i;
+            used.add(key(cx, rowY));
             shopItems.push({
-              x: cell.x, y: cell.y, kind: pick(ITEM_KINDS),
+              x: cx, y: rowY, kind: pick(ITEM_KINDS),
               price: 60 + floor * 12 + rand(60),
             });
           }
+          shopkeeper = { x: startX + 1, y: rowY - 1 };
+          used.add(key(shopkeeper.x, shopkeeper.y));
         }
       }
       const chest = take();
@@ -199,7 +211,7 @@
       }
       return {
         floor, walls, rooms, playerStart, stairs, gem, enemies,
-        floorItems, shopItems, chest, hiddenTraps, isMonsterHouse, isShop,
+        floorItems, shopItems, shopkeeper, chest, hiddenTraps, isMonsterHouse, isShop,
       };
     }
     throw new Error('floor generation failed');
@@ -293,7 +305,7 @@ return item.name + (item.plus? '+' + item.plus: '') + seals +
 const state = {
 playing: false, busy: false, padEditing: false, floor: 1, walls: new Set(),
 player: { x: 1, y: 1}, stairs: null, gem: null, enemies: [],
-floorItems: [], shopItems: [], chest: null, hiddenTraps: [],
+floorItems: [], shopItems: [], shopkeeper: null, chest: null, hiddenTraps: [],
 hp: 15, maxHp: 15, baseAtk: 3, level: 1, xp: 0,
 score: 0, gold: 0, kills: 0, hunger: 100, turnCount: 0,
 poison: 0, sleepTurns: 0, inventory: [], facing: 1,
@@ -374,6 +386,30 @@ return item.kind.startsWith('potion') ? '正体不明のポーション' :
 item.kind.startsWith('scroll') ? '正体不明の巻物' : '正体不明の杖';
 }
 return def.name;
+}
+// 持ち込みアイテムの識別状態を新しい冒険へ引き継ぐ（鞄の中身も含む）
+function seedCarriedKnowledge(items) {
+for (const item of items) {
+const def = ITEM_DEFS[item.kind];
+if (def && def.unidentified) {
+if (item.identifiedInTown) state.identified[item.kind] = true;
+else if (item.alias && !state.identified[item.kind]) state.aliases[item.kind] = item.alias;
+}
+if (item.contents) seedCarriedKnowledge(item.contents);
+}
+}
+// 帰還時に識別状態をアイテムへ刻む（鞄の中身も含む）
+function stampReturnedItem(item) {
+if (item.kind === 'equipment') return { ...item, equipped: false };
+const def = ITEM_DEFS[item.kind];
+let out = item;
+if (def && def.unidentified) {
+out = state.identified[item.kind]
+? { ...item, alias: null, identifiedInTown: true }
+: { ...item, alias: state.aliases[item.kind], identifiedInTown: false };
+}
+if (out.contents) out = { ...out, contents: out.contents.map(stampReturnedItem) };
+return out;
 }
 function renderTown() {
 const town = loadTown();
@@ -561,9 +597,14 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           glyph = img('stairs');
         } else if (state.chest && state.chest.x === x && state.chest.y === y) {
           glyph = img('chest');
+        } else if (state.shopkeeper && state.shopkeeper.x === x &&
+            state.shopkeeper.y === y) {
+          glyph = img('shopkeeper');
+          classes.push('keeperCell');
         } else if (state.shopItems.some(i => i.x === x && i.y === y)) {
           const item = state.shopItems.find(i => i.x === x && i.y === y);
-          glyph = img(item.kind === 'equipment' ? 'sword' : ITEM_DEFS[item.kind].icon);
+          glyph = img(item.kind === 'equipment' ? 'sword' : ITEM_DEFS[item.kind].icon) +
+            '<span class="priceTag">' + item.price + 'G</span>';
           classes.push('shopCell');
         } else if (state.floorItems.some(i => i.x === x && i.y === y)) {
           const item = state.floorItems.find(i => i.x === x && i.y === y);
@@ -749,6 +790,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     state.enemies = gen.enemies;
     state.floorItems = gen.floorItems;
     state.shopItems = gen.shopItems;
+    state.shopkeeper = gen.shopkeeper || null;
     state.chest = gen.chest;
     state.hiddenTraps = gen.hiddenTraps;
     state.explored = new Set();
@@ -773,6 +815,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         facing: state.facing, player: state.player,
         stairs: state.stairs, gem: state.gem, enemies: state.enemies,
         floorItems: state.floorItems, shopItems: state.shopItems,
+        shopkeeper: state.shopkeeper,
         chest: state.chest, hiddenTraps: state.hiddenTraps,
         walls: [...state.walls], explored: [...(state.explored || [])],
       }));
@@ -832,6 +875,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       if (!state.inventory.length) {
         state.inventory = [makeItem('bread', 1), makeItem('potionHeal', 1)];
       }
+      seedCarriedKnowledge(state.inventory);
       saveTown(town);
     }
     $('#startScreen').classList.add('hidden');
@@ -848,6 +892,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       state.enemies = resumeSave.enemies || [];
       state.floorItems = resumeSave.floorItems || [];
       state.shopItems = resumeSave.shopItems || [];
+      state.shopkeeper = resumeSave.shopkeeper || null;
       state.chest = resumeSave.chest || null;
       state.hiddenTraps = resumeSave.hiddenTraps || [];
       clearEntities();
@@ -868,16 +913,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       // 中断中に倉庫から持ち出しへ移した物は冒険に持ち込んでいないので残す
       log('力尽きた…持ち物は全て失った。');
     } else {
-      const returned = state.inventory.map(item => {
-        if (item.kind === 'equipment') return { ...item, equipped: false };
-        const def = ITEM_DEFS[item.kind];
-        if (def && def.unidentified) {
-          return state.identified[item.kind]
-            ? { ...item, alias: null, identifiedInTown: true }
-            : { ...item, alias: state.aliases[item.kind], identifiedInTown: false };
-        }
-        return item;
-      });
+      const returned = state.inventory.map(stampReturnedItem);
       town.gold = (town.gold || 0) + state.gold;
       if (state.gold > 0) log(state.gold + 'ゴールドを町に持ち帰った。');
       town.carried = [...town.carried, ...returned];
@@ -1158,6 +1194,12 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         await floorBanner('地下 ' + state.floor + ' 階');
         return true;
       }
+      if (state.shopkeeper && state.shopkeeper.x === nx &&
+          state.shopkeeper.y === ny) {
+        log('店主「いらっしゃい！ 商品に乗れば買えるよ。盗むなら覚悟してね」');
+        render();
+        return true;
+      }
       const shopIdx = state.shopItems.findIndex(i => i.x === nx && i.y === ny);
       if (shopIdx >= 0) {
         const shopItem = state.shopItems[shopIdx];
@@ -1280,7 +1322,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           log('持ち物がいっぱいで拾えない。');
         } else {
           state.floorItems.splice(itemIdx, 1);
-          const item = makeItem(floorItem.kind, state.floor);
+          const item = floorItem.item || makeItem(floorItem.kind, state.floor);
           state.inventory.push(item);
           log(itemDisplayName(item) + 'を拾った。');
           sfx.pickup();
@@ -1379,6 +1421,9 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       if (hasBag && !(def && def.bag) && !item.equipped) {
         addBtn('鞄へ', async () => { await putIntoBag(index); openInventory(); });
       }
+      if (!item.equipped) {
+        addBtn('置く', () => { dropItem(index); openInventory(); });
+      }
       box.appendChild(row);
     });
     $('#inventoryOverlay').classList.remove('hidden');
@@ -1408,19 +1453,29 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       if (i.kind === 'bagEnhance') return item.kind === 'equipment';
         return false;
       });
-    if (!candidates.length) { log('入れられる鞄がない。'); return; }
+    const allBags = state.inventory
+      .map((i, bagIdx) => ({ i, bagIdx }))
+      .filter(({ i }) => ITEM_DEFS[i.kind] && ITEM_DEFS[i.kind].bag);
+    if (!allBags.length) { log('鞄を持っていない。'); return; }
+    if (!candidates.length) { log('入れられる鞄がない（満杯か装備専用）。'); return; }
     let bagIndex = candidates[0].bagIdx;
-    if (candidates.length > 1) {
+    if (allBags.length > 1) {
       closeInventory();
       const choice = await showEvent('🎒', 'どの鞄に入れる？',
         itemDisplayName(item) + 'の入れ先を選んでください。',
-        [...candidates.map(({ i, bagIdx }, n) => ({
-          id: String(bagIdx),
-          label: ITEM_DEFS[i.kind].name + ' ' + (n + 1),
-          note: i.kind === 'bagSave' ? '中身 ' + i.contents.length + '/4' :
-            i.kind === 'bagFuse' ? '中身 ' + i.contents.length + '/2（合成）' :
-            '入れた装備が+1になる（鞄は壊れる）',
-        })), { id: 'cancel', label: 'やめる', note: '' }]);
+        [...allBags.map(({ i, bagIdx }, n) => {
+          const ok = candidates.some(c => c.bagIdx === bagIdx);
+          return {
+            id: String(bagIdx),
+            label: ITEM_DEFS[i.kind].name + ' ' + (n + 1),
+            disabled: !ok,
+            note: !ok ? (i.kind === 'bagSave' ? '満杯（4/4）' :
+                i.kind === 'bagFuse' ? '装備専用／合成不可' : '装備専用') :
+              i.kind === 'bagSave' ? '中身 ' + i.contents.length + '/4' :
+              i.kind === 'bagFuse' ? '中身 ' + i.contents.length + '/2（合成）' :
+              '入れた装備が+1になる（鞄は壊れる）',
+          };
+        }), { id: 'cancel', label: 'やめる', note: '' }]);
       if (choice === 'cancel') return;
       bagIndex = Number(choice);
     }
@@ -1448,6 +1503,21 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       bag.contents.push(item);
       log(itemDisplayName(item) + 'を保存の鞄に入れた。');
     }
+    render();
+    saveRun();
+  }
+  function dropItem(index) {
+    const item = state.inventory[index];
+    if (!item || item.equipped) return;
+    if (state.floorItems.some(i => i.x === state.player.x && i.y === state.player.y) ||
+        state.shopItems.some(i => i.x === state.player.x && i.y === state.player.y)) {
+      log('足元に物があって置けない。少し移動してから置こう。');
+      return;
+    }
+    state.inventory.splice(index, 1);
+    state.floorItems.push({ x: state.player.x, y: state.player.y,
+      kind: item.kind, item });
+    log(itemDisplayName(item) + 'を置いた。');
     render();
     saveRun();
   }

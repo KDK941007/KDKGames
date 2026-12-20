@@ -490,3 +490,11 @@ body.playing .board{width:min(100dvw,calc(100dvh*19/9));height:min(100dvh,calc(1
 /* ---- HUD配置: メニュー右下・マップ右上 ---- */
 .menuBtn{top:auto;bottom:10px;right:10px}
 .minimap{top:8px;right:10px}
+
+/* ---- 商店: 絨毯と値札 ---- */
+.cell.shopCell{background:linear-gradient(160deg,#7f1d3a,#991b4d);position:relative}
+.cell.shopCell img{width:72%;height:72%}
+.priceTag{position:absolute;left:50%;bottom:1px;transform:translateX(-50%);
+  background:rgba(20,12,4,.88);color:#ffd166;font-size:9px;font-weight:900;
+  padding:0 4px;border-radius:6px;line-height:1.5;white-space:nowrap}
+.cell.keeperCell{background:linear-gradient(160deg,#3b2a5e,#4c3575)}
