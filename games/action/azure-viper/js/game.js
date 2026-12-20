@@ -34,6 +34,19 @@
     { name: 'STAGE 5 最終要塞・中枢', theme: 'core', sky: ['#031207', '#123524'], nebula: 'rgba(74,222,128,.14)',
       rock: '#1c2b1e', rockEdge: '#4ade80', length: 70, bossHp: 900, final: true, brief: '最終要塞・中枢。生体戦艦の核を破壊し、蒼天に平和を取り戻せ。' },
   ];
+  // ステージごとの固有ボス（見た目・名前・動き・攻撃パターンが違う）
+  const BOSSES = [
+    { name: '前哨戦艦 ヴォイドランサー', img: 'boss', color: '#ff5d73', size: 250, r: 78,
+      moveAmp: 120, moveSpd: 0.8, fireInt: 1.0, pattern: 'sniper' },
+    { name: '空中要塞 マゼンタ・キャリア', img: 'boss2', color: '#f0abfc', size: 285, r: 82,
+      moveAmp: 150, moveSpd: 0.65, fireInt: 0.95, pattern: 'carrier', dash: true },
+    { name: '重力核 グラビトン・コア', img: 'boss3', color: '#fb923c', size: 265, r: 84,
+      moveAmp: 85, moveSpd: 0.55, fireInt: 1.0, pattern: 'gravity' },
+    { name: '氷結戦艦 フロスト・レクイエム', img: 'boss4', color: '#67e8f9', size: 290, r: 84,
+      moveAmp: 160, moveSpd: 0.5, fireInt: 1.05, pattern: 'ice' },
+    { name: '生体戦艦 ジェネシス・コア', img: 'bossFinal', color: '#4ade80', size: 300, r: 92,
+      moveAmp: 130, moveSpd: 0.8, fireInt: 0.9, pattern: 'final' },
+  ];
   const SHIPS = {
     viper:   { name: 'アズールバイパー', img: 'player',  speed: 300, r: 13, dmg: 1, fireInt: 0.13, bombs: 2, size: 64,
                desc: 'バランス型', maxOptions: 2 },
@@ -590,7 +603,7 @@
       state.briefing = true;
       const bt = $('#briefTitle'), bx = $('#briefText'), bo = $('#briefOverlay');
       if (bt) bt.textContent = STAGES[n].name;
-      if (bx) bx.textContent = STAGES[n].brief || '';
+      if (bx) bx.textContent = (STAGES[n].brief || '') + '　⚠ ボス：' + BOSSES[n].name;
       // 初回ガイド表示中はブリーフィングを重ねない（ガイドを閉じたら表示）
       if (bo) bo.classList.toggle('hidden', !!state.guide);
     }
@@ -808,7 +821,7 @@
       state.shake = 0.9; state.flash = 0.4;
       explode(boss.x, boss.y, true);
       debris(boss.x, boss.y, 26);
-      state.bossDeath = { x: boss.x, y: boss.y, t: 1.5, tick: 0 };
+      state.bossDeath = { x: boss.x, y: boss.y, t: 1.5, tick: 0, img: boss.img, size: boss.size };
       state.slowmo = Math.max(state.slowmo, 0.55);
       state.boss = null;
       enemyBullets = [];
@@ -974,16 +987,21 @@
   }
   function spawnBoss() {
     const cfg = STAGES[state.stage];
+    const def = BOSSES[state.stage] || BOSSES[0];
     const bossHp = Math.round(cfg.bossHp * diff().enemyHp * (1 + (state.loop - 1) * 0.5));
     const partHp = Math.round(bossHp * 0.16);
     state.boss = { x: W + 160, y: H / 2, hp: bossHp, maxHp: bossHp,
-      r: cfg.final ? 92 : 78, t: 0, phase: 'enter', fireTimer: 1, spiral: 0,
+      r: def.r, t: 0, phase: 'enter', fireTimer: 1, spiral: 0,
       entered: false, final: !!cfg.final, flash: 0, partsBroken: false, form2: false,
+      def, name: def.name, img: def.img, color: def.color, size: def.size,
+      dashWarned: false, summonTimer: 5,
       parts: [
         { dy: -108, hp: partHp, maxHp: partHp, r: 34, alive: true, fireTimer: 1.4, flash: 0 },
         { dy: 108, hp: partHp, maxHp: partHp, r: 34, alive: true, fireTimer: 2.0, flash: 0 },
       ] };
     $('#bossBar').classList.remove('hidden');
+    const bn = $('#bossName');
+    if (bn) bn.textContent = def.name;
     startBgm(cfg.final ? 'final' : 'boss');
   }
   function dropCapsule(x, y) {
@@ -1472,11 +1490,28 @@
         life: 0.3, color: 'rgba(226,232,240,.8)', s: 3, drag: 1 });
     }
     missiles = missiles.filter(m => m.x < W + 40 && m.y < H + 30);
+    const splitBullets = [];
     for (const b of enemyBullets) {
       b.x += b.vx * dt; b.y += b.vy * dt;
+      b.age = (b.age || 0) + dt;
+      if (b.grav && player.dead <= 0) { // 重力弾: 近くの自機を引き寄せる
+        const dx = b.x - player.x, dy = b.y - player.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 30 && d < 280) {
+          const pull = 150 * (1 - d / 280) * dt;
+          player.x = Math.max(26, Math.min(W - 26, player.x + dx / d * pull));
+          player.y = Math.max(26, Math.min(H - 26, player.y + dy / d * pull));
+        }
+      }
+      if (b.ice && !b.split && b.age > 1.1) { // 氷弾: 途中で上下に分裂
+        b.split = true;
+        for (const s of [-1, 1]) splitBullets.push({ x: b.x, y: b.y,
+          vx: b.vx * 0.9, vy: s * 135 * diff().bulletSpd, r: 5, color: '#a5f3fc' });
+      }
       if (Math.random() < 0.35) particles.push({ x: b.x, y: b.y, vx: 0, vy: 0,
-        life: 0.2, color: 'rgba(255,93,115,.55)', s: 4, drag: 0 });
+        life: 0.2, color: b.color || 'rgba(255,93,115,.55)', s: b.grav ? 7 : 4, drag: 0 });
     }
+    if (splitBullets.length) enemyBullets.push(...splitBullets);
     enemyBullets = enemyBullets.filter(b => b.x > -30 && b.x < W + 30 && b.y > -30 && b.y < H + 30);
 
     // 敵
@@ -1570,7 +1605,7 @@
     if (state.bossDeath) {
       const bd = state.bossDeath;
       ctx.globalAlpha = Math.max(0, bd.t / 1.5);
-      drawSprite(imgs[STAGES[state.stage].final ? 'bossFinal' : 'boss'], bd.x, bd.y, 270, 270);
+      drawSprite(imgs[bd.img || 'boss'], bd.x, bd.y, bd.size || 270, bd.size || 270);
       ctx.globalAlpha = 1;
     }
     const boss = state.boss;
@@ -1581,11 +1616,31 @@
         boss.x -= 95 * dt;
         if (boss.x <= W - 170) { boss.phase = 'fight'; boss.entered = true; }
       } else {
-        boss.y = H / 2 + Math.sin(boss.t * 0.8) * 130;
+        const def = boss.def || BOSSES[0];
+        boss.y = H / 2 + Math.sin(boss.t * def.moveSpd) * def.moveAmp * (boss.form2 ? 1.08 : 1);
+        // ステージごとの動き: 2面=突進、3面=前後ゆらぎ、4面=緩やかな前後、他は定位置
+        if (def.dash) {
+          const cyc = boss.t % 6.5;
+          if (cyc > 4.6 && cyc <= 5.1 && !boss.dashWarned) {
+            boss.dashWarned = true;
+            popups.push({ x: boss.x - 120, y: boss.y - 110, text: '⚠ 突進！', life: 0.9, big: true });
+            sfx.warnAlarm();
+          }
+          if (cyc <= 4.6) boss.dashWarned = false;
+          const k = cyc < 5.1 ? 0 : cyc < 5.5 ? (cyc - 5.1) / 0.4
+            : cyc < 5.9 ? 1 : Math.max(0, 1 - (cyc - 5.9) / 0.6);
+          boss.x = W - 170 - Math.sin(Math.min(1, k) * Math.PI / 2) * 190;
+        } else if (def.pattern === 'gravity') {
+          boss.x = W - 170 + Math.sin(boss.t * 0.7) * 38;
+        } else if (def.pattern === 'ice') {
+          boss.x = W - 175 + Math.sin(boss.t * 0.4) * 26;
+        } else {
+          boss.x = W - 170;
+        }
         boss.fireTimer -= dt;
         if (!boss.form2 && boss.hp < boss.maxHp * 0.35) {
           boss.form2 = true;
-          popups.push({ x: W / 2, y: 130, text: '⚠ ボス第二形態！', life: 2, big: true });
+          popups.push({ x: W / 2, y: 130, text: '⚠ ' + boss.name + ' 第二形態！', life: 2, big: true });
           explode(boss.x, boss.y, true);
           state.shake = Math.max(state.shake, 0.7);
           state.slowmo = Math.max(state.slowmo, 0.3);
@@ -1593,7 +1648,7 @@
           for (let i = 0; i < 14; i++) {
             const a = (i / 14) * Math.PI * 2;
             if (Math.cos(a) > 0.5) continue;
-            enemyBullets.push({ x: boss.x - 30, y: boss.y,
+            enemyBullets.push({ x: boss.x - 30, y: boss.y, color: boss.color,
               vx: Math.cos(a) * 230 * diff().bulletSpd,
               vy: Math.sin(a) * 230 * diff().bulletSpd, r: 6 });
           }
@@ -1604,47 +1659,94 @@
           if (!part.alive || player.dead > 0) continue;
           part.fireTimer -= dt;
           if (part.fireTimer <= 0) {
-            part.fireTimer = 1.7;
+            part.fireTimer = boss.form2 ? 1.35 : 1.7;
             const dx = player.x - (boss.x - 30), dy = player.y - bossPartY(boss, part);
             const d = Math.hypot(dx, dy) || 1;
             const spd = 260 * diff().bulletSpd;
-            enemyBullets.push({ x: boss.x - 56, y: bossPartY(boss, part),
+            enemyBullets.push({ x: boss.x - 56, y: bossPartY(boss, part), color: boss.color,
               vx: dx / d * spd, vy: dy / d * spd, r: 6 });
           }
         }
         if (boss.fireTimer <= 0 && player.dead <= 0) {
-          boss.fireTimer = boss.form2 ? 0.42 : enraged ? 0.55 : 0.9;
-          const pat = Math.floor(boss.t / 4) % (boss.final ? 4 : 3);
-          if (pat === 0) { // 狙撃3連
-            for (let i = -1; i <= 1; i++) {
-              const dx = player.x - boss.x, dy = player.y - boss.y + i * 60;
-              const d = Math.hypot(dx, dy) || 1;
-              enemyBullets.push({ x: boss.x - 60, y: boss.y, vx: dx / d * 290 * diff().bulletSpd, vy: dy / d * 290 * diff().bulletSpd, r: 6 });
-            }
-          } else if (pat === 1) { // 扇状
-            for (let i = 0; i < 7; i++) {
-              const a = Math.PI + (i - 3) * 0.24;
-              enemyBullets.push({ x: boss.x - 60, y: boss.y, vx: Math.cos(a) * 240 * diff().bulletSpd, vy: Math.sin(a) * 240 * diff().bulletSpd, r: 6 });
-            }
-          } else if (pat === 3) { // 最終ボス: 全方位リング＋狙撃
-            for (let i = 0; i < 16; i++) {
-              const a = (i / 16) * Math.PI * 2 + boss.t * 0.6;
-              if (Math.cos(a) > 0.55) continue; // 右側は空ける
-              enemyBullets.push({ x: boss.x - 30, y: boss.y,
-                vx: Math.cos(a) * 205 * diff().bulletSpd,
-                vy: Math.sin(a) * 205 * diff().bulletSpd, r: 6 });
-            }
-            const dx = player.x - boss.x, dy = player.y - boss.y;
+          boss.fireTimer = def.fireInt * (boss.form2 ? 0.55 : enraged ? 0.72 : 1);
+          const pat = Math.floor(boss.t / 3.4) % (def.pattern === 'final' ? 4 : 3);
+          const bs = diff().bulletSpd;
+          const aimed = (spd, dyOff, r) => {
+            const dx = player.x - boss.x, dy = player.y - boss.y + (dyOff || 0);
             const d = Math.hypot(dx, dy) || 1;
-            enemyBullets.push({ x: boss.x - 60, y: boss.y, vx: dx / d * 330 * diff().bulletSpd, vy: dy / d * 330 * diff().bulletSpd, r: 7 });
-          } else { // 螺旋
-            boss.spiral += 0.7;
-            for (let i = 0; i < 2; i++) {
-              const a = Math.PI + Math.sin(boss.spiral + i * Math.PI) * 0.9;
-              enemyBullets.push({ x: boss.x - 60, y: boss.y, vx: Math.cos(a) * 260 * diff().bulletSpd, vy: Math.sin(a) * 260 * diff().bulletSpd, r: 6 });
+            enemyBullets.push({ x: boss.x - 60, y: boss.y, color: boss.color,
+              vx: dx / d * spd * bs, vy: dy / d * spd * bs, r: r || 6 });
+          };
+          const fan = (n, spread, spd, extra) => {
+            for (let i = 0; i < n; i++) {
+              const a = Math.PI + (i - (n - 1) / 2) * spread;
+              enemyBullets.push(Object.assign({ x: boss.x - 60, y: boss.y, color: boss.color,
+                vx: Math.cos(a) * spd * bs, vy: Math.sin(a) * spd * bs, r: 6 }, extra || {}));
+            }
+          };
+          const ring = (n, spd) => {
+            for (let i = 0; i < n; i++) {
+              const a = (i / n) * Math.PI * 2 + boss.t * 0.6;
+              if (Math.cos(a) > 0.55) continue;
+              enemyBullets.push({ x: boss.x - 30, y: boss.y, color: boss.color,
+                vx: Math.cos(a) * spd * bs, vy: Math.sin(a) * spd * bs, r: 6 });
+            }
+          };
+          if (def.pattern === 'sniper') { // 1面: 狙撃中心
+            if (pat === 0) { aimed(300, -55); aimed(300, 0); aimed(300, 55); }
+            else if (pat === 1) { aimed(360, 0, 7); aimed(300, -90); aimed(300, 90); }
+            else fan(5, 0.2, 225);
+          } else if (def.pattern === 'carrier') { // 2面: 扇状＋子機
+            if (pat === 0) fan(9, 0.21, 235);
+            else if (pat === 1) { for (let i = -2; i <= 2; i++) aimed(275, i * 48); }
+            else {
+              fan(7, 0.26, 215);
+              if (enemies.length < 7) {
+                spawnEnemy('dart', boss.x - 60, boss.y - 110);
+                spawnEnemy('dart', boss.x - 60, boss.y + 110);
+              }
+            }
+          } else if (def.pattern === 'gravity') { // 3面: 螺旋＋重力弾
+            if (pat === 0) {
+              boss.spiral += 0.75;
+              for (let i = 0; i < 2; i++) {
+                const a = Math.PI + Math.sin(boss.spiral + i * Math.PI) * 0.95;
+                enemyBullets.push({ x: boss.x - 60, y: boss.y, color: boss.color,
+                  vx: Math.cos(a) * 255 * bs, vy: Math.sin(a) * 255 * bs, r: 6 });
+              }
+            } else if (pat === 1) { // 重力弾（自機を引き寄せる大きな紫の弾）
+              const dx = player.x - boss.x, dy = player.y - boss.y;
+              const d = Math.hypot(dx, dy) || 1;
+              enemyBullets.push({ x: boss.x - 70, y: boss.y, color: '#c084fc', grav: true,
+                vx: dx / d * 120 * bs, vy: dy / d * 120 * bs, r: 15 });
+              aimed(270, -80); aimed(270, 80);
+            } else ring(13, 195);
+          } else if (def.pattern === 'ice') { // 4面: 分裂する氷弾＋子機召喚
+            if (pat === 0) fan(7, 0.24, 185, { ice: true, color: '#a5f3fc' });
+            else if (pat === 1) {
+              fan(5, 0.3, 205, { ice: true, color: '#a5f3fc' });
+              aimed(285, 0, 7);
+            } else {
+              if (enemies.length < 7) {
+                spawnEnemy('saucer', boss.x - 60, boss.y - 120);
+                spawnEnemy('saucer', boss.x - 60, boss.y + 120);
+              }
+              fan(5, 0.18, 230);
+            }
+          } else { // 5面 最終ボス: 全パターン
+            if (pat === 0) { aimed(300, -55); aimed(300, 0); aimed(300, 55); }
+            else if (pat === 1) fan(9, 0.22, 245);
+            else if (pat === 3) { ring(17, 210); aimed(340, 0, 7); }
+            else {
+              boss.spiral += 0.75;
+              for (let i = 0; i < 2; i++) {
+                const a = Math.PI + Math.sin(boss.spiral + i * Math.PI) * 0.95;
+                enemyBullets.push({ x: boss.x - 60, y: boss.y, color: boss.color,
+                  vx: Math.cos(a) * 265 * bs, vy: Math.sin(a) * 265 * bs, r: 6 });
+              }
             }
           }
-          if (Math.random() < 0.3) spawnEnemy('dart', boss.x - 40, boss.y - 90);
+          if (boss.form2) aimed(320, 0, 6); // 第二形態は常時追加狙撃
         }
       }
       $('#bossFill').style.width = Math.max(0, boss.hp / boss.maxHp * 100) + '%';
@@ -2107,8 +2209,8 @@
     // ボス
     const boss = state.boss;
     if (boss) {
-      const bsize = (boss.final ? 300 : 250) * (boss.form2 ? 1.14 + Math.sin(boss.t * 7) * 0.03 : 1);
-      if (!drawSprite(imgs[boss.final ? 'bossFinal' : 'boss'], boss.x, boss.y, bsize, bsize)) {
+      const bsize = (boss.size || 250) * (boss.form2 ? 1.14 + Math.sin(boss.t * 7) * 0.03 : 1);
+      if (!drawSprite(imgs[boss.img || 'boss'], boss.x, boss.y, bsize, bsize)) {
         ctx.fillStyle = '#7f1d1d';
         ctx.beginPath(); ctx.arc(boss.x, boss.y, boss.r, 0, Math.PI * 2); ctx.fill();
       }
@@ -2142,14 +2244,14 @@
         ctx.fillStyle = '#facc15';
         ctx.fillRect(px - 26, py - 46, 52 * Math.max(0, part.hp / part.maxHp), 6);
       }
-      ctx.strokeStyle = boss.final ? 'rgba(74,222,128,.7)' : 'rgba(255,120,140,.7)';
+      ctx.strokeStyle = boss.color || 'rgba(255,120,140,.7)';
       ctx.lineWidth = 4;
       for (let i = 0; i < 3; i++) {
         const a0 = boss.t * (boss.form2 ? 3.4 : 1.8) + i * Math.PI * 2 / 3;
         ctx.beginPath(); ctx.arc(boss.x - 18, boss.y, boss.r * 0.52, a0, a0 + 1.5); ctx.stroke();
       }
       const corePulse = (boss.form2 ? 22 : 14) + Math.sin(boss.t * (boss.form2 ? 11 : 6)) * 4;
-      ctx.fillStyle = boss.final ? 'rgba(74,222,128,.9)' : 'rgba(255,60,80,.85)';
+      ctx.fillStyle = boss.color || 'rgba(255,60,80,.85)';
       ctx.beginPath(); ctx.arc(boss.x - 18, boss.y, corePulse, 0, Math.PI * 2); ctx.fill();
     }
     // 自弾・ミサイル
@@ -2191,7 +2293,11 @@
       ctx.restore();
     }
     for (const b of enemyBullets) {
-      ctx.fillStyle = '#ff5d73';
+      if (b.grav) { // 重力弾の引力圏
+        ctx.strokeStyle = 'rgba(192,132,252,.5)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(b.x, b.y, 34 + Math.sin(performance.now() / 90) * 6, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = b.color || '#ff5d73';
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ffe4e6';
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.45, 0, Math.PI * 2); ctx.fill();
@@ -2341,6 +2447,11 @@
       ctx.shadowColor = 'rgba(255,60,80,.9)'; ctx.shadowBlur = 18;
       ctx.fillText('⚠ WARNING ⚠', 0, 0);
       ctx.restore();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.shadowColor = 'rgba(255,60,80,.9)'; ctx.shadowBlur = 12;
+      ctx.fillText(BOSSES[state.stage].name + ' 接近！', W / 2, H / 2 + 34);
+      ctx.shadowBlur = 0;
     }
     if (state.stageClearTimer > 0) {
       const rise = (2.2 - state.stageClearTimer) * 26;
@@ -2628,7 +2739,7 @@
   // テスト用フック
   window.__azureViper = { state, player, settings, startGame, spawnBoss, spawnWave,
     spawnEnemy, activatePower, update, dropCapsule, setPaused, backToStart,
-    continueGame, endGame, useBomb, startStage, STAGES, SHIPS, loadRecords,
+    continueGame, endGame, useBomb, startStage, STAGES, SHIPS, BOSSES, loadRecords,
     pod, togglePod, grantPod, proceedNextStage, unlockAchievement, loadAchievements,
     loadHistory, applyBtnPos, setBtnEditMode, damageBossPart, ACHIEVEMENTS,
     get enemies() { return enemies; }, get bullets() { return bullets; },
