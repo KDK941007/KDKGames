@@ -162,7 +162,7 @@
     endless: false, endlessLv: 1, runKills: 0, capsulesGot: 0,
     runAchievements: [], guide: false, gateTimer: 9,
     briefing: false, ending: false, daily: false, dailySeed: 0,
-    bossRush: false, rushTime: 0, hitstop: 0, metaAwarded: false,
+    bossRush: false, rushTime: 0, hitstop: 0, metaAwarded: false, metaAwardedScore: 0,
   };
   let gates = [];
   // ---- デイリーチャレンジ用シード乱数（敵配置を日付で固定） ----
@@ -178,8 +178,11 @@
     return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
   }
   function dailyRecord() {
-    try { return JSON.parse(localStorage.getItem('azure_viper_daily') || 'null'); }
-    catch (e) { return null; }
+    try {
+      const r = JSON.parse(localStorage.getItem('azure_viper_daily') || 'null');
+      if (r && typeof r.date === 'string' && Number.isFinite(r.score)) return r;
+    } catch (e) { /* ignore */ }
+    return null;
   }
   function bossRushBest() {
     try { return Number(localStorage.getItem('azure_viper_bossrush_best') || 0); }
@@ -197,19 +200,25 @@
     try {
       const m = JSON.parse(localStorage.getItem('azure_viper_meta') || '{}');
       const up = {};
-      for (const d of META_DEFS) up[d.id] = Math.max(0, Math.min(d.max, m.up && m.up[d.id] || 0));
-      return { points: Math.max(0, m.points || 0), up };
+      for (const d of META_DEFS) {
+        const v = m.up && Number.isFinite(m.up[d.id]) ? m.up[d.id] : 0;
+        up[d.id] = Math.max(0, Math.min(d.max, v));
+      }
+      return { points: Number.isFinite(m.points) ? Math.max(0, m.points) : 0, up };
     } catch (e) { return { points: 0, up: {} }; }
   }
   function saveMeta(m) {
     try { localStorage.setItem('azure_viper_meta', JSON.stringify(m)); } catch (e) {}
   }
   function awardMetaPoints() {
-    if (state.metaAwarded || state.practice || state.score <= 0) return 0;
+    // コンティニュー後の再終了でも二重獲得にならず、増分だけ付与する
+    if (state.practice || state.score <= 0) return 0;
+    const pts = Math.floor(state.score / 1000) -
+      Math.floor((state.metaAwardedScore || 0) / 1000);
     state.metaAwarded = true;
-    const pts = Math.floor(state.score / 1000);
+    state.metaAwardedScore = Math.max(state.metaAwardedScore || 0, state.score);
     if (pts > 0) { const m = loadMeta(); m.points += pts; saveMeta(m); }
-    return pts;
+    return Math.max(0, pts);
   }
   function refreshHangar() {
     const wrap = $('#hangarList');
@@ -265,7 +274,7 @@
     unlockAchievement('pod');
   }
   function togglePod() {
-    if (!pod.owned || !state.playing || state.paused || player.dead > 0) return;
+    if (!pod.owned || !state.playing || overlayBlocking() || player.dead > 0) return;
     if (pod.mode === 'attached') {
       pod.mode = 'launched'; pod.vx = 780; pod.vy = 0;
       sfx.forceLaunch();
@@ -291,8 +300,10 @@
     return { score: bestScore(), stage: 0, loop: 0, date: '', difficulty: '' };
   }
   function bestScore() {
-    try { return Number(localStorage.getItem('azure_viper_best') || 0); }
-    catch (e) { return 0; }
+    try {
+      const v = Number(localStorage.getItem('azure_viper_best') || 0);
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    } catch (e) { return 0; }
   }
   function saveBest() {
     if (state.practice) return;
@@ -370,11 +381,13 @@
   function loadRecords() {
     try {
       const r = JSON.parse(localStorage.getItem('azure_viper_records') || '{}');
-      return { furthestStage: r.furthestStage || 0, maxCombo: r.maxCombo || 0,
-               totalKills: r.totalKills || 0, endlessBest: r.endlessBest || 0 };
+      const num = v => Number.isFinite(v) && v > 0 ? v : 0;
+      return { furthestStage: num(r.furthestStage), maxCombo: num(r.maxCombo),
+               totalKills: num(r.totalKills), endlessBest: num(r.endlessBest) };
     } catch (e) { return { furthestStage: 0, maxCombo: 0, totalKills: 0, endlessBest: 0 }; }
   }
   function saveRecords() {
+    if (state.practice) return loadRecords(); // 練習は記録対象外
     const r = loadRecords();
     r.furthestStage = Math.max(r.furthestStage, state.furthestStage);
     r.maxCombo = Math.max(r.maxCombo, state.maxCombo);
@@ -400,6 +413,7 @@
     } catch (e) { return []; }
   }
   function unlockAchievement(id) {
+    if (state.practice) return; // 練習は記録対象外
     const list = loadAchievements();
     if (list.includes(id)) return;
     list.push(id);
@@ -424,17 +438,20 @@
   function loadHistory() {
     try {
       const h = JSON.parse(localStorage.getItem('azure_viper_history') || '[]');
-      return Array.isArray(h) ? h : [];
+      return Array.isArray(h) ? h.filter(r => r && Number.isFinite(r.score)) : [];
     } catch (e) { return []; }
   }
   function saveHistory(result) {
-    if (state.practice || state.historySaved || state.score <= 0) return;
-    state.historySaved = true;
+    if (state.practice || state.score <= 0) return;
     const now = new Date();
     const h = loadHistory();
-    h.unshift({ score: state.score, stage: state.stage + 1, loop: state.loop,
+    const entry = { score: state.score, stage: state.stage + 1, loop: state.loop,
       ship: ship().name, difficulty: diff().label, result,
-      date: (now.getMonth() + 1) + '/' + now.getDate() });
+      date: (now.getMonth() + 1) + '/' + now.getDate() };
+    // コンティニュー後の再終了は同じプレイの履歴を更新する（二重記録しない）
+    if (state.historySaved && h.length) h[0] = entry;
+    else h.unshift(entry);
+    state.historySaved = true;
     try { localStorage.setItem('azure_viper_history', JSON.stringify(h.slice(0, 10))); } catch (e) {}
     refreshHistory();
   }
@@ -484,7 +501,7 @@
     }).join('');
   }
   function activatePower() {
-    if (!state.playing || state.paused || player.dead > 0) return;
+    if (!state.playing || overlayBlocking() || player.dead > 0) return;
     const idx = state.powerGauge - 1;
     if (idx < 0) return;
     const id = POWER_SLOTS[idx].id;
@@ -526,7 +543,22 @@
     if (big) { state.flash = Math.max(state.flash, 0.22); state.shake = Math.max(state.shake, 0.45); }
   }
 
+  let bossSpawnToken = 0;
+  function scheduleBoss(delay) {
+    const token = ++bossSpawnToken;
+    const stage = state.stage;
+    const tick = () => {
+      if (token !== bossSpawnToken || !state.playing || state.stage !== stage ||
+          !state.bossWarned || state.boss || state.bossDeath ||
+          state.stageClearTimer > 0) return;
+      if (overlayBlocking()) { setTimeout(tick, 300); return; } // オーバーレイ中は待つ
+      spawnBoss();
+    };
+    setTimeout(tick, delay);
+  }
   function startStage(n) {
+    bossSpawnToken++; // 前ステージ/前プレイのボス出現予約を無効化
+    drag = null;
     state.stage = n; state.time = 0; state.scroll = 0;
     state.boss = null; state.bossWarned = false; state.stageClearTimer = 0;
     bullets = []; enemyBullets = []; enemies = []; capsules = [];
@@ -540,6 +572,7 @@
     state.furthestStage = Math.max(state.furthestStage, n + 1);
     player.x = 120; player.y = H / 2; player.dead = 0; player.invuln = 2;
     player.trail = [];
+    if (pod.owned) { pod.mode = 'attached'; pod.x = player.x + 52; pod.y = player.y; }
     $('#hudStage').textContent = (state.endless ? '♾Lv' + state.endlessLv + ' ' : '') + (state.practice ? '練習 ' : '') +
       (state.daily ? '📅デイリー ' : '') + (state.bossRush ? '👑ボスラッシュ ' : '') +
       (state.loop > 1 ? state.loop + '周目 ' : '') + 'STAGE ' + (n + 1);
@@ -551,18 +584,20 @@
       state.time = STAGES[n].length;
       state.bossWarned = true;
       sfx.bossWarn(); sfx.warnAlarm();
-      setTimeout(() => { if (state.playing && state.bossRush) spawnBoss(); }, 900);
+      scheduleBoss(900);
     } else if (!state.practice && !state.daily && !state.endless) {
       // ストーリーモード: ステージ開始前ブリーフィング（スキップ可能）
       state.briefing = true;
       const bt = $('#briefTitle'), bx = $('#briefText'), bo = $('#briefOverlay');
       if (bt) bt.textContent = STAGES[n].name;
       if (bx) bx.textContent = STAGES[n].brief || '';
-      if (bo) bo.classList.remove('hidden');
+      // 初回ガイド表示中はブリーフィングを重ねない（ガイドを閉じたら表示）
+      if (bo) bo.classList.toggle('hidden', !!state.guide);
     }
   }
   function closeBriefing() {
     state.briefing = false;
+    blurActive();
     const bo = $('#briefOverlay');
     if (bo) bo.classList.add('hidden');
     lastTs = performance.now();
@@ -573,10 +608,17 @@
     state.endless = !!(opts && opts.endless);
     state.daily = !!(opts && opts.daily);
     state.bossRush = !!(opts && opts.bossRush);
-    state.rushTime = 0; state.metaAwarded = false; state.ending = false; state.briefing = false;
+    state.rushTime = 0; state.metaAwarded = false; state.metaAwardedScore = 0;
+    state.ending = false; state.briefing = false; keyCapture = null; btnEditMode = false;
     if (state.daily) {
       const d = new Date();
       state.dailySeed = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+      // 開始時点で本日の挑戦を記録する（途中リロードでの再挑戦を防ぐ）
+      const prev = dailyRecord();
+      if (!prev || prev.date !== todayKey()) {
+        try { localStorage.setItem('azure_viper_daily', JSON.stringify({
+          date: todayKey(), score: 0, stage: 1 })); } catch (e) {}
+      }
     }
     state.endlessLv = 1;
     state.practiceStage = practiceStage || 0;
@@ -593,6 +635,8 @@
     state.bombs += meta.up.bombs || 0;
     $('#pauseOverlay').classList.add('hidden');
     $('#pauseBtn').textContent = '⏸';
+    const hintEl = $('#btnLayoutHint');
+    if (hintEl) hintEl.classList.add('hidden');
     resetPower();
     player.speedLv = meta.up.speed || 0;
     player.options = Math.min(ship().maxOptions, meta.up.option || 0);
@@ -602,6 +646,7 @@
     $('#overScreen').classList.add('hidden');
     $('#gameScreen').classList.remove('hidden');
     document.body.classList.add('playing');
+    applyBtnPos(); // 表示後に実幅でボタンサイズを決める
     audio();
     let guideSeen = false;
     try { guideSeen = !!localStorage.getItem('azure_viper_guide_seen'); } catch (e) {}
@@ -609,6 +654,7 @@
     const guideEl = $('#guideOverlay');
     if (guideEl) guideEl.classList.toggle('hidden', guideSeen);
     startStage(state.practice ? state.practiceStage : 0);
+    blurActive(); // 開始ボタンのフォーカス残りでスペース再クリックされるのを防ぐ
     lastTs = performance.now();
     requestAnimationFrame(frame);
   }
@@ -616,7 +662,7 @@
     const pts = awardMetaPoints();
     if (state.daily) {
       const prev = dailyRecord();
-      if (!prev || prev.date !== todayKey() || state.score > prev.score) {
+      if (!prev || prev.date !== todayKey() || state.score >= prev.score) {
         try { localStorage.setItem('azure_viper_daily', JSON.stringify({
           date: todayKey(), score: state.score, stage: state.stage + 1 })); } catch (e) {}
       }
@@ -630,6 +676,8 @@
     return pts;
   }
   function backToStart() {
+    bossSpawnToken++; keyCapture = null; drag = null;
+    if (btnEditMode) setBtnEditMode(false);
     const wasPlaying = state.playing;
     state.playing = false; state.paused = false; state.briefing = false; state.ending = false;
     stopBgm();
@@ -646,18 +694,22 @@
   function continueGame() {
     if (state.continues <= 0) return;
     state.continues--;
+    keyCapture = null;
     state.lives = diff().lives; state.playing = true; state.paused = false;
     state.bombs = Math.max(state.bombs, ship().bombs); player.r = ship().r;
     resetPower();
     $('#overScreen').classList.add('hidden');
     $('#gameScreen').classList.remove('hidden');
     document.body.classList.add('playing');
+    applyBtnPos();
     audio();
     startStage(state.stage);
+    blurActive();
     lastTs = performance.now();
     requestAnimationFrame(frame);
   }
   function endGame(cleared) {
+    bossSpawnToken++; keyCapture = null; drag = null;
     state.playing = false; state.briefing = false; state.ending = false;
     stopBgm();
     saveHistory(cleared ? 'クリア' : '撃墜');
@@ -791,7 +843,7 @@
   }
   // チャージショット: 長押しで溜めて貫通の大弾を放つ
   function chargeStart() {
-    if (!state.playing || state.paused || player.dead > 0) return;
+    if (!state.playing || overlayBlocking() || player.dead > 0) return;
     state.charging = true;
   }
   function chargeRelease() {
@@ -799,7 +851,7 @@
     state.charging = false;
     const c = state.charge;
     state.charge = 0;
-    if (!state.playing || player.dead > 0 || c < 0.25) return;
+    if (!state.playing || overlayBlocking() || player.dead > 0 || c < 0.25) return;
     const full = c >= 0.99;
     bullets.push({ x: player.x + 34, y: player.y, vx: 980, vy: 0,
       r: 12 + c * 22, dmg: Math.round(6 + c * 26) * ship().dmg,
@@ -813,7 +865,7 @@
   }
   // ボム：画面全体攻撃＋敵弾消去
   function useBomb() {
-    if (!state.playing || state.paused || player.dead > 0 || state.bombs <= 0) return false;
+    if (!state.playing || overlayBlocking() || player.dead > 0 || state.bombs <= 0) return false;
     state.bombs--;
     state.bombsUsed++;
     state.bombFx = 0.55; state.flash = Math.max(state.flash, 0.55);
@@ -945,7 +997,10 @@
     const k = e.key === ' ' ? ' ' : e.key.toLowerCase();
     if (keyCapture) {
       e.preventDefault();
-      if (k.length === 1 && k !== 'escape') {
+      const dup = Object.keys(settings.keys).some(
+        a => a !== keyCapture && settings.keys[a] === k);
+      // 重複・移動キーへの割り当ては受け付けない（操作不能化を防ぐ）
+      if (k.length === 1 && k !== 'escape' && !dup && !'wasd'.includes(k)) {
         settings.keys[keyCapture] = k;
         saveSettings();
       }
@@ -953,7 +1008,17 @@
       renderKeyConfig();
       return;
     }
-    if (state.briefing && (k === ' ' || k === 'enter')) { e.preventDefault(); closeBriefing(); return; }
+    if (state.briefing && !state.guide && (k === ' ' || k === 'enter')) {
+      e.preventDefault(); closeBriefing(); return;
+    }
+    if (state.guide && (k === ' ' || k === 'enter')) {
+      e.preventDefault(); closeGuide(); return;
+    }
+    if (state.ending && (k === ' ' || k === 'enter')) {
+      e.preventDefault(); proceedEnding(); return;
+    }
+    // プレイ中のスペース/Enterでフォーカス中のボタンが再クリックされるのを防ぐ
+    if (state.playing && !state.paused && (k === ' ' || k === 'enter')) e.preventDefault();
     keys[k] = true;
     if (k === settings.keys.power) { e.preventDefault(); activatePower(); }
     if (k === settings.keys.bomb) useBomb();
@@ -967,6 +1032,21 @@
     keys[k] = false;
     if (k === settings.keys.charge) chargeRelease();
   });
+  if (window.addEventListener) {
+    window.addEventListener('blur', () => {
+      for (const k of Object.keys(keys)) keys[k] = false;
+      state.charging = false; state.charge = 0; drag = null;
+    });
+    window.addEventListener('resize', () => applyBtnPos());
+  }
+  function blurActive() {
+    const ae = document.activeElement;
+    if (ae && ae.blur) ae.blur();
+  }
+  // オーバーレイ表示中は裏でゲーム操作を受け付けない
+  function overlayBlocking() {
+    return state.paused || state.guide || state.briefing || state.ending || btnEditMode;
+  }
   const KEY_DEFS = [
     { id: 'power', label: '⚡POWER' }, { id: 'bomb', label: '💣BOMB' },
     { id: 'force', label: '🛡FORCE' }, { id: 'charge', label: '🔥CHARGE' },
@@ -993,13 +1073,14 @@
              y: (e.clientY - rect.top) / rect.height * H };
   }
   canvas.addEventListener('pointerdown', e => {
+    if (overlayBlocking()) return;
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     const p = canvasPos(e);
     drag = { lx: p.x, ly: p.y };
   });
   canvas.addEventListener('pointermove', e => {
-    if (!drag) return;
+    if (!drag || overlayBlocking()) return;
     const p = canvasPos(e);
     player.x += (p.x - drag.lx) * settings.sensitivity;
     player.y += (p.y - drag.ly) * settings.sensitivity;
@@ -1026,7 +1107,12 @@
       el.style.right = 'auto';
       el.style.bottom = 'auto';
       el.style.transform = 'translate(-50%,-50%)';
-      const bs = Math.round(76 * settings.btnSize);
+      const wrapEl = $('#stageWrap');
+      const wrapW = wrapEl && wrapEl.getBoundingClientRect
+        ? wrapEl.getBoundingClientRect().width : 0;
+      // 狭い横画面でも4ボタンが重ならないよう画面幅に合わせて縮める
+      const bs = Math.round(Math.min(76 * settings.btnSize,
+        wrapW > 0 ? wrapW * 0.098 : 76 * settings.btnSize));
       el.style.width = bs + 'px'; el.style.height = bs + 'px';
       el.style.fontSize = Math.round(13 * settings.btnSize) + 'px';
       el.classList.toggle('editing', btnEditMode);
@@ -1071,7 +1157,16 @@
     if (btn) btn.textContent = v ? '✅ 配置を確定' : '🎛 ボタン配置を変更';
     const hint = $('#btnLayoutHint');
     if (hint) hint.classList.toggle('hidden', !v);
-    if (v) setPaused(false);
+    if (v) {
+      // 配置編集中はゲームを止めたままにする（裏で被弾しない）
+      state.paused = true;
+      state.charging = false; state.charge = 0; drag = null;
+      $('#pauseOverlay').classList.add('hidden');
+      $('#pauseBtn').textContent = '⏸';
+      blurActive();
+    } else if (state.playing && state.paused) {
+      $('#pauseOverlay').classList.remove('hidden');
+    }
     applyBtnPos();
   }
   const layoutBtn = $('#btnLayoutBtn');
@@ -1084,8 +1179,12 @@
   });
   function setPaused(v) {
     if (!state.playing) return;
-    if (v && btnEditMode) setBtnEditMode(false);
+    // ブリーフィング/ガイド/エンディングの上にポーズを重ねない
+    if (state.briefing || state.guide || state.ending) return;
+    if (btnEditMode) { setBtnEditMode(false); v = true; } // 配置確定→ポーズ画面へ
     state.paused = v;
+    if (v) { state.charging = false; state.charge = 0; drag = null; }
+    else { keyCapture = null; renderKeyConfig(); blurActive(); }
     $('#pauseBtn').textContent = v ? '▶' : '⏸';
     $('#pauseOverlay').classList.toggle('hidden', !v);
     if (v) syncSettingsUi();
@@ -1108,6 +1207,7 @@
       return;
     }
     player.dead = 1.6;
+    state.charging = false; state.charge = 0;
     state.hitstop = Math.max(state.hitstop, 0.12);
     state.slowmo = Math.max(state.slowmo, 0.35);
     state.lives--;
@@ -1331,7 +1431,7 @@
     }
     if (state.warp > 0) state.warp -= dt;
     // 敵出現
-    if (!state.boss && state.stageClearTimer <= 0 && state.bonusTimer <= 0) {
+    if (!state.boss && !state.bossRush && state.stageClearTimer <= 0 && state.bonusTimer <= 0) {
       if (!state.midbossSpawned && state.time >= cfg.length / 2) {
         state.midbossSpawned = true;
         spawnEnemy('midboss', W + 90, H / 2);
@@ -1347,7 +1447,7 @@
       } else if (!state.bossWarned) {
         state.bossWarned = true;
         sfx.bossWarn(); sfx.warnAlarm();
-        setTimeout(spawnBoss, 1600);
+        scheduleBoss(1600);
       }
     }
 
@@ -1579,8 +1679,9 @@
           if (!part.alive) continue;
           const px = boss.x - 30, py = bossPartY(boss, part);
           if (Math.hypot(b.x - px, b.y - py) < b.r + part.r) {
-            if (!(b.wave && b.hitIds.has('part' + part.dy))) {
-              if (b.wave) b.hitIds.add('part' + part.dy); else b.dead = true;
+            const pierce = b.wave || b.charge;
+            if (!(pierce && b.hitIds.has('part' + part.dy))) {
+              if (pierce) b.hitIds.add('part' + part.dy); else b.dead = true;
               damageBossPart(boss, part, b.dmg || 2, b.x, b.y);
             }
             hitPart = true;
@@ -1588,7 +1689,7 @@
           }
         }
         if (!hitPart && hitTest(b, boss, boss.r)) {
-          if (b.wave) {
+          if (b.wave || b.charge) {
             if (!b.hitIds.has('boss')) { b.hitIds.add('boss'); damageBoss(b.dmg || 2, b.x, b.y); }
           } else {
             b.dead = true;
@@ -2369,14 +2470,46 @@
     }
     return 'AV1.' + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
   }
+  function validSaveValue(key, v) {
+    if (typeof v !== 'string') return false;
+    if (key === 'azure_viper_guide_seen') return true;
+    if (key === 'azure_viper_best' || key === 'azure_viper_bossrush_best') {
+      const n = Number(v);
+      return v.trim() !== '' && Number.isFinite(n) && n >= 0;
+    }
+    let o;
+    try { o = JSON.parse(v); } catch (e) { return false; }
+    const num = x => x === undefined || Number.isFinite(x);
+    if (key === 'azure_viper_history') {
+      return Array.isArray(o) && o.every(r => r && typeof r === 'object' &&
+        Number.isFinite(r.score));
+    }
+    if (key === 'azure_viper_achievements') {
+      return Array.isArray(o) && o.every(x => typeof x === 'string');
+    }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+    if (key === 'azure_viper_best_record') return num(o.score) && num(o.stage) && num(o.loop);
+    if (key === 'azure_viper_records') {
+      return num(o.furthestStage) && num(o.maxCombo) && num(o.totalKills) && num(o.endlessBest);
+    }
+    if (key === 'azure_viper_meta') {
+      return num(o.points) && (!o.up || (typeof o.up === 'object' &&
+        Object.values(o.up).every(x => Number.isFinite(x))));
+    }
+    if (key === 'azure_viper_daily') {
+      return typeof o.date === 'string' && Number.isFinite(o.score) && num(o.stage);
+    }
+    return true; // settings は読み込み側で項目ごとに検証する
+  }
   function importSave(code) {
     if (!code || !code.startsWith('AV1.')) return false;
     try {
       const data = JSON.parse(decodeURIComponent(escape(atob(code.slice(4).trim()))));
-      if (!data || typeof data !== 'object') return false;
-      for (const k of SAVE_KEYS) {
-        if (typeof data[k] === 'string') localStorage.setItem(k, data[k]);
-      }
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+      const keys = SAVE_KEYS.filter(k => k in data);
+      // 中身が壊れたコードでは既存セーブを一切上書きしない
+      if (!keys.length || !keys.every(k => validSaveValue(k, data[k]))) return false;
+      for (const k of keys) localStorage.setItem(k, data[k]);
       return true;
     } catch (e) { return false; }
   }
@@ -2417,14 +2550,21 @@
     saveSettings(); syncSettingsUi();
     if (settings.vibrate) vibrate(30);
   });
-  const guideClose = $('#guideCloseBtn');
-  if (guideClose) guideClose.addEventListener('click', () => {
+  function closeGuide() {
+    if (!state.guide) return;
     state.guide = false;
     try { localStorage.setItem('azure_viper_guide_seen', '1'); } catch (e) {}
     const guideEl = $('#guideOverlay');
     if (guideEl) guideEl.classList.add('hidden');
+    if (state.briefing) { // ガイドの後にブリーフィングを表示
+      const bo = $('#briefOverlay');
+      if (bo) bo.classList.remove('hidden');
+    }
+    blurActive();
     lastTs = performance.now();
-  });
+  }
+  const guideClose = $('#guideCloseBtn');
+  if (guideClose) guideClose.addEventListener('click', closeGuide);
   const endlessBtn = $('#endlessBtn');
   if (endlessBtn) endlessBtn.addEventListener('click', () => startGame({ endless: true }));
   const dailyBtn = $('#dailyBtn');
@@ -2433,14 +2573,17 @@
   if (rushBtn) rushBtn.addEventListener('click', () => startGame({ bossRush: true }));
   const briefBtn = $('#briefBtn');
   if (briefBtn) briefBtn.addEventListener('click', closeBriefing);
-  const endingBtn = $('#endingBtn');
-  if (endingBtn) endingBtn.addEventListener('click', () => {
+  function proceedEnding() {
+    if (!state.ending) return;
     state.ending = false;
     const eo = $('#endingOverlay');
     if (eo) eo.classList.add('hidden');
+    blurActive();
     lastTs = performance.now();
     startNextLoop();
-  });
+  }
+  const endingBtn = $('#endingBtn');
+  if (endingBtn) endingBtn.addEventListener('click', proceedEnding);
   const cycleQuality = () => {
     settings.quality = settings.quality === 'auto' ? 'high' : settings.quality === 'high' ? 'low' : 'auto';
     saveSettings(); syncSettingsUi();
@@ -2493,5 +2636,8 @@
     get gates() { return gates; }, chargeStart, chargeRelease,
     loadMeta, saveMeta, META_DEFS, refreshHangar, exportSave, importSave,
     closeBriefing, startNextLoop, dailyRecord, bossRushBest, particleMax,
-    renderKeyConfig, gameRandom, seedRng };
+    renderKeyConfig, gameRandom, seedRng, closeGuide, proceedEnding,
+    overlayBlocking, scheduleBoss,
+    get keyCapture() { return keyCapture; },
+    set keyCapture(v) { keyCapture = v; } };
 })();

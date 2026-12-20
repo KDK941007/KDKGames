@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mini-game-portal-v83';
+const CACHE_NAME = 'mini-game-portal-v84';
 
 const CORE_PATHS = [
   './',

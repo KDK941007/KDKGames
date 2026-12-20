@@ -146,3 +146,17 @@ html,body,button,canvas,.hud,.powerMeter{
 .keyTitle{margin-top:10px}
 .keyBtn.listening{outline:2px dashed #ffd166;color:#ffd166}
 @media(max-width:560px){.hangarList{grid-template-columns:1fr}}
+
+/* ---- 横画面スマホ（低いビューポート）向け圧縮 ---- */
+@media(max-height:520px){
+  .screen{padding:10px 14px}
+  h1{font-size:clamp(28px,6vw,40px);margin-top:4px}
+  .lead{margin:8px auto;line-height:1.55}
+  .howto{grid-template-columns:1fr 1fr;max-width:920px;font-size:12px;padding:9px 12px;margin-bottom:10px}
+  .primaryBtn{min-height:48px;margin:8px auto}
+  .panelBox{margin:8px auto}
+  .settingRow{margin:6px auto}
+  .pausePanel{padding:10px 14px}
+  .pausePanel h2{font-size:24px}
+  .pausePanel .primaryBtn{min-height:44px}
+}
