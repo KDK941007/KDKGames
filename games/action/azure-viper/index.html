@@ -48,12 +48,28 @@
       <span id="sensStartVal">1.4</span></div>
     <button id="startBtn" class="primaryBtn" type="button">▶ 出撃する</button>
     <button id="endlessBtn" class="primaryBtn endlessBtn" type="button">♾ エンドレスモード</button>
+    <div class="modeRow">
+      <button id="dailyBtn" class="miniBtn modeBtn" type="button">📅 デイリーチャレンジ</button>
+      <button id="bossRushBtn" class="miniBtn modeBtn" type="button">👑 ボスラッシュ</button>
+    </div>
+    <div id="modeRecord" class="bestDetail"></div>
+    <div class="panelBox"><div class="panelTitle">🔧 格納庫（永続強化）<span id="metaPoints" class="metaPoints"></span></div>
+      <div class="bestDetail">プレイで貯まる整備ポイント（スコア1000点＝1pt）で初期装備を強化できる</div>
+      <div id="hangarList" class="hangarList"></div></div>
+    <div class="panelBox"><div class="panelTitle">💾 セーブデータ移行</div>
+      <textarea id="saveCode" class="saveCode" rows="3" placeholder="エクスポートしたコードをここに貼ってインポート"></textarea>
+      <div class="modeRow">
+        <button id="exportBtn" class="miniBtn" type="button">📤 エクスポート</button>
+        <button id="importBtn" class="miniBtn" type="button">📥 インポート</button>
+      </div>
+      <div id="saveMsg" class="bestDetail"></div></div>
     <div class="settingRow" role="group" aria-label="練習モード">
       <span>🎯 練習（スコア記録対象外）</span>
       <span id="practiceRow" class="practiceRow"></span>
     </div>
     <div class="startFooter">
       <button id="autoPowerBtn" class="miniBtn" type="button">⚡ 自動確定 OFF</button>
+      <button id="qualityBtn" class="miniBtn" type="button">🎨 描画品質 自動</button>
       <button id="soundBtn" class="miniBtn" type="button">🔊 SOUND ON</button>
       <a class="miniBtn" href="../../../index.html">← ポータルへ戻る</a>
     </div>
@@ -77,6 +93,22 @@
       <button id="powerBtn" class="powerBtn" type="button">⚡<br>POWER</button>
       <button id="pauseBtn" class="pauseBtn" type="button" aria-label="ポーズ">⏸</button>
       <div id="btnLayoutHint" class="btnLayoutHint hidden">POWER / BOMB / FORCE / CHARGE ボタンをドラッグして配置を変更できます（ポーズで確定）</div>
+      <div id="briefOverlay" class="guideOverlay hidden" role="dialog" aria-modal="true">
+        <div class="pausePanel briefPanel">
+          <div class="kicker">MISSION BRIEFING</div>
+          <h2 id="briefTitle">STAGE 1</h2>
+          <p id="briefText" class="lead briefText"></p>
+          <button id="briefBtn" class="primaryBtn" type="button">▶ 出撃（スキップ）</button>
+        </div>
+      </div>
+      <div id="endingOverlay" class="guideOverlay hidden" role="dialog" aria-modal="true">
+        <div class="pausePanel briefPanel">
+          <div class="hero">🌅</div>
+          <h2>エンディング</h2>
+          <p class="lead briefText">最終要塞の中枢は崩壊し、蒼天に平和が戻った。アズールバイパーは朝焼けの空へ帰還する――。だが、残存勢力の影が再び動き始めていた。</p>
+          <button id="endingBtn" class="primaryBtn" type="button">▶ 2周目へ進む</button>
+        </div>
+      </div>
       <div id="guideOverlay" class="guideOverlay hidden" role="dialog" aria-modal="true">
         <div class="pausePanel">
           <h2>操作ガイド</h2>
@@ -97,13 +129,19 @@
           <div class="settingRow"><label for="sensPause">ドラッグ感度</label>
             <input id="sensPause" type="range" min="0.8" max="2.2" step="0.1" value="1.35">
             <span id="sensPauseVal">1.4</span></div>
+          <div class="settingRow"><label for="btnSizePause">ボタンサイズ</label>
+            <input id="btnSizePause" type="range" min="0.7" max="1.4" step="0.05" value="1">
+            <span id="btnSizeVal">1.0</span></div>
           <div class="pauseBtns">
+            <button id="qualityPauseBtn" class="miniBtn" type="button">🎨 描画品質 自動</button>
             <button id="soundPauseBtn" class="miniBtn" type="button">🔊 SOUND ON</button>
             <button id="vibrateBtn" class="miniBtn" type="button">📳 振動 ON</button>
             <button id="autoPowerPauseBtn" class="miniBtn" type="button">⚡ 自動確定 OFF</button>
             <button id="btnLayoutBtn" class="miniBtn" type="button">🎛 ボタン配置を変更</button>
             <button id="btnLayoutResetBtn" class="miniBtn" type="button">↩ ボタン配置リセット</button>
           </div>
+          <div class="panelTitle keyTitle">⌨ キーコンフィグ（押してからキーを入力）</div>
+          <div id="keyConfigRow" class="pauseBtns"></div>
           <button id="pauseBackBtn" class="miniBtn dangerBtn" type="button">🏰 スタート画面に戻る</button>
         </div>
       </div>

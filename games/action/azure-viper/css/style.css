@@ -125,3 +125,24 @@ html,body,button,canvas,.hud,.powerMeter{
   -webkit-user-select:none;user-select:none;
   -webkit-touch-callout:none;
   -webkit-tap-highlight-color:transparent}
+
+/* ---- 第5弾: 格納庫・モード・ブリーフィング・移行 ---- */
+.modeRow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:8px auto}
+.modeBtn{font-size:14px;padding:12px 18px}
+.modeBtn:disabled{opacity:.45;cursor:not-allowed}
+.metaPoints{color:#5eead4;margin-left:10px}
+.hangarList{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.hangarItem{display:flex;align-items:center;gap:8px;background:rgba(2,6,24,.45);
+  border-radius:9px;padding:7px 10px;font-size:12.5px;color:#c7d2fe}
+.hangarItem b{color:#fff}
+.hangarItem .pips{color:#ffd166;letter-spacing:2px}
+.hangarItem button{margin-left:auto;background:rgba(20,28,64,.9);border:1px solid #ffd166;
+  color:#ffd166;border-radius:8px;padding:5px 10px;font-weight:900;cursor:pointer;white-space:nowrap}
+.hangarItem button:disabled{opacity:.4;border-color:#2b3a7a;color:#7d8fc9;cursor:not-allowed}
+.saveCode{width:100%;background:rgba(2,6,24,.6);border:1px solid #2b3a7a;border-radius:10px;
+  color:#c7d2fe;padding:8px;font-size:11px;resize:vertical;word-break:break-all}
+.briefPanel{max-width:520px}
+.briefText{text-align:left}
+.keyTitle{margin-top:10px}
+.keyBtn.listening{outline:2px dashed #ffd166;color:#ffd166}
+@media(max-width:560px){.hangarList{grid-template-columns:1fr}}

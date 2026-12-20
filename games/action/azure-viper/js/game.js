@@ -24,15 +24,15 @@
   ];
   const STAGES = [
     { name: 'STAGE 1 宇宙空間', theme: 'space', sky: ['#050816', '#0b1e4b'], nebula: 'rgba(59,90,246,.20)',
-      rock: '#334155', rockEdge: '#64748b', length: 55, bossHp: 220 },
+      rock: '#334155', rockEdge: '#64748b', length: 55, bossHp: 220, brief: '敵艦隊の前哨部隊が宇宙空間に展開している。編隊を突破し、要塞への航路を切り開け。' },
     { name: 'STAGE 2 惑星上空', theme: 'sky', sky: ['#160a2e', '#3b1155'], nebula: 'rgba(192,38,211,.16)',
-      rock: '#4a2c3d', rockEdge: '#9d5c7a', length: 60, bossHp: 340 },
+      rock: '#4a2c3d', rockEdge: '#9d5c7a', length: 60, bossHp: 340, brief: '惑星上空の防空網を突破せよ。開閉ゲートと壁沿いの敵に注意。' },
     { name: 'STAGE 3 要塞内部', theme: 'fortress', sky: ['#1a0505', '#450a0a'], nebula: 'rgba(220,38,38,.15)',
-      rock: '#3f2a1d', rockEdge: '#b45309', length: 65, bossHp: 480 },
+      rock: '#3f2a1d', rockEdge: '#b45309', length: 65, bossHp: 480, brief: '要塞内部へ突入する。重力ゾーンで機体が引かれる。最終防衛ラインを崩せ。' },
     { name: 'STAGE 4 氷結宙域', theme: 'ice', sky: ['#02141f', '#0a3a4a'], nebula: 'rgba(45,212,191,.16)',
-      rock: '#164e63', rockEdge: '#67e8f9', length: 65, bossHp: 620 },
+      rock: '#164e63', rockEdge: '#67e8f9', length: 65, bossHp: 620, brief: '氷結宙域を抜けて最終要塞へ。視界を奪うオーロラと氷山に気をつけろ。' },
     { name: 'STAGE 5 最終要塞・中枢', theme: 'core', sky: ['#031207', '#123524'], nebula: 'rgba(74,222,128,.14)',
-      rock: '#1c2b1e', rockEdge: '#4ade80', length: 70, bossHp: 900, final: true },
+      rock: '#1c2b1e', rockEdge: '#4ade80', length: 70, bossHp: 900, final: true, brief: '最終要塞・中枢。生体戦艦の核を破壊し、蒼天に平和を取り戻せ。' },
   ];
   const SHIPS = {
     viper:   { name: 'アズールバイパー', img: 'player',  speed: 300, r: 13, dmg: 1, fireInt: 0.13, bombs: 2, size: 64,
@@ -49,7 +49,8 @@
     normal: { label: 'ふつう', lives: 3, enemyHp: 1, bulletSpd: 1, scoreMul: 1 },
     hard:   { label: 'きびしい', lives: 2, enemyHp: 1.35, bulletSpd: 1.25, scoreMul: 1.5 },
   };
-  const settings = { sound: true, vibrate: true, sensitivity: 1.35, difficulty: 'normal', ship: 'viper', autoPower: false, btnPos: null };
+  const settings = { sound: true, vibrate: true, sensitivity: 1.35, difficulty: 'normal', ship: 'viper', autoPower: false, btnPos: null,
+    btnSize: 1, quality: 'auto', keys: { power: ' ', bomb: 'x', force: 'c', charge: 'v', pause: 'p' } };
   try {
     const saved = JSON.parse(localStorage.getItem('azure_viper_settings') || '{}');
     if (saved && typeof saved === 'object') {
@@ -60,6 +61,13 @@
       if (SHIPS[saved.ship]) settings.ship = saved.ship;
       if (typeof saved.autoPower === 'boolean') settings.autoPower = saved.autoPower;
       if (saved.btnPos && typeof saved.btnPos === 'object') settings.btnPos = saved.btnPos;
+      if (Number.isFinite(saved.btnSize)) settings.btnSize = Math.max(0.7, Math.min(1.4, saved.btnSize));
+      if (['auto', 'high', 'low'].includes(saved.quality)) settings.quality = saved.quality;
+      if (saved.keys && typeof saved.keys === 'object') {
+        for (const k of Object.keys(settings.keys)) {
+          if (typeof saved.keys[k] === 'string' && saved.keys[k].length === 1) settings.keys[k] = saved.keys[k];
+        }
+      }
     }
   } catch (e) { /* ignore */ }
   function saveSettings() {
@@ -112,6 +120,10 @@
     achieve: () => [784, 988, 1175, 1568].forEach((f, i) =>
       setTimeout(() => tone(f, 0.16, 'triangle', 0.08), i * 110)),
     wave: () => tone(520, 0.14, 'sine', 0.035, 1040),
+    clearJingle: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) =>
+      setTimeout(() => tone(f, 0.22, 'triangle', 0.09), i * 150)),
+    shieldBlock: () => tone(1560, 0.05, 'square', 0.025, 1100),
+    warp: () => tone(1600, 0.18, 'sine', 0.04, 300),
   };
   const BGM_NOTES = {
     stage: [220, 0, 262, 0, 330, 0, 262, 0, 294, 0, 349, 0, 330, 262, 220, 0],
@@ -120,13 +132,17 @@
     boss: [196, 196, 0, 233, 196, 0, 175, 0, 196, 196, 0, 262, 247, 233, 220, 0],
     final: [147, 147, 175, 147, 0, 196, 185, 175, 147, 147, 220, 208, 196, 185, 175, 0],
   };
+  const BGM_INTRO = [262, 330, 392, 523, 392, 330, 392, 440];
   function startBgm(mode) {
-    bgmMode = mode;
+    if (mode !== bgmMode) { bgmMode = mode; bgmStep = 0; } // 曲が変わったらイントロから
     if (bgmTimer) return;
     bgmTimer = setInterval(() => {
-      if (!soundOn || !state.playing || state.paused) return;
+      if (!soundOn || !state.playing || state.paused || state.briefing || state.ending) return;
       const notes = BGM_NOTES[bgmMode] || BGM_NOTES.stage;
-      const f = notes[bgmStep % notes.length];
+      // 最初の8ステップはイントロ、その後はループ部を繰り返す
+      const f = bgmStep < BGM_INTRO.length
+        ? BGM_INTRO[bgmStep] * (bgmMode === 'final' || bgmMode === 'boss' ? 0.75 : 1)
+        : notes[(bgmStep - BGM_INTRO.length) % notes.length];
       bgmStep++;
       if (f) tone(f, 0.16, 'triangle', 0.045);
       if (bgmStep % 4 === 0) tone(55, 0.2, 'sine', 0.06);
@@ -145,8 +161,91 @@
     historySaved: false, charge: 0, charging: false, slowmo: 0,
     endless: false, endlessLv: 1, runKills: 0, capsulesGot: 0,
     runAchievements: [], guide: false, gateTimer: 9,
+    briefing: false, ending: false, daily: false, dailySeed: 0,
+    bossRush: false, rushTime: 0, hitstop: 0, metaAwarded: false,
   };
   let gates = [];
+  // ---- デイリーチャレンジ用シード乱数（敵配置を日付で固定） ----
+  let rngState = 1;
+  function seedRng(seed) { rngState = (seed >>> 0) || 1; }
+  function gameRandom() {
+    if (!state.daily) return Math.random();
+    rngState = (rngState * 1664525 + 1013904223) >>> 0;
+    return rngState / 4294967296;
+  }
+  function todayKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+  function dailyRecord() {
+    try { return JSON.parse(localStorage.getItem('azure_viper_daily') || 'null'); }
+    catch (e) { return null; }
+  }
+  function bossRushBest() {
+    try { return Number(localStorage.getItem('azure_viper_bossrush_best') || 0); }
+    catch (e) { return 0; }
+  }
+  // ---- メタ進行（格納庫）: 整備ポイントと永続強化 ----
+  const META_DEFS = [
+    { id: 'lives', label: '予備機', desc: '初期残機+1', max: 3, costs: [30, 60, 120] },
+    { id: 'bombs', label: 'ボム増設', desc: '初期ボム+1', max: 3, costs: [20, 40, 80] },
+    { id: 'speed', label: '初期スピード', desc: 'SPEED Lv1で出撃', max: 2, costs: [25, 60] },
+    { id: 'option', label: '初期オプション', desc: 'オプション1機で出撃', max: 2, costs: [50, 110] },
+    { id: 'barrier', label: '初期バリア', desc: 'バリア付きで出撃', max: 1, costs: [70] },
+  ];
+  function loadMeta() {
+    try {
+      const m = JSON.parse(localStorage.getItem('azure_viper_meta') || '{}');
+      const up = {};
+      for (const d of META_DEFS) up[d.id] = Math.max(0, Math.min(d.max, m.up && m.up[d.id] || 0));
+      return { points: Math.max(0, m.points || 0), up };
+    } catch (e) { return { points: 0, up: {} }; }
+  }
+  function saveMeta(m) {
+    try { localStorage.setItem('azure_viper_meta', JSON.stringify(m)); } catch (e) {}
+  }
+  function awardMetaPoints() {
+    if (state.metaAwarded || state.practice || state.score <= 0) return 0;
+    state.metaAwarded = true;
+    const pts = Math.floor(state.score / 1000);
+    if (pts > 0) { const m = loadMeta(); m.points += pts; saveMeta(m); }
+    return pts;
+  }
+  function refreshHangar() {
+    const wrap = $('#hangarList');
+    if (!wrap || !document.createElement) return;
+    const m = loadMeta();
+    const ptEl = $('#metaPoints');
+    if (ptEl) ptEl.textContent = '整備ポイント ' + m.points + 'pt';
+    wrap.innerHTML = '';
+    for (const d of META_DEFS) {
+      const lv = m.up[d.id] || 0;
+      const row = document.createElement('div');
+      row.className = 'hangarItem';
+      const pips = '●'.repeat(lv) + '○'.repeat(d.max - lv);
+      row.innerHTML = '<span><b>' + d.label + '</b> ' + d.desc +
+        ' <span class="pips">' + pips + '</span></span>';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (lv >= d.max) { btn.textContent = 'MAX'; btn.disabled = true; }
+      else {
+        btn.textContent = '強化 ' + d.costs[lv] + 'pt';
+        btn.disabled = m.points < d.costs[lv];
+        btn.addEventListener('click', () => {
+          const mm = loadMeta();
+          const cur = mm.up[d.id] || 0;
+          if (cur >= d.max || mm.points < d.costs[cur]) return;
+          mm.points -= d.costs[cur];
+          mm.up[d.id] = cur + 1;
+          saveMeta(mm);
+          sfx.power();
+          refreshHangar();
+        });
+      }
+      row.appendChild(btn);
+      wrap.appendChild(row);
+    }
+  }
   const player = {
     x: 120, y: H / 2, r: 13, speedLv: 0, missile: false, missileLv: 0,
     double: false, laser: false, laserLv: 0, wave: false, waveLv: 0,
@@ -227,6 +326,23 @@
     }
     refreshAchievements();
     refreshHistory();
+    refreshHangar();
+    const mr = $('#modeRecord');
+    if (mr) {
+      const dr = dailyRecord();
+      const parts = [];
+      if (dr && dr.date === todayKey()) parts.push('📅 本日のデイリー ' + dr.score.toLocaleString() + '点（STAGE ' + dr.stage + '）');
+      const rb = bossRushBest();
+      if (rb > 0) parts.push('👑 ボスラッシュ最速 ' + rb.toFixed(1) + '秒');
+      mr.textContent = parts.join(' ／ ');
+    }
+    const db = $('#dailyBtn');
+    if (db) {
+      const dr = dailyRecord();
+      const done = dr && dr.date === todayKey();
+      db.disabled = !!done;
+      db.textContent = done ? '📅 デイリー完了（明日また挑戦）' : '📅 デイリーチャレンジ（1日1回）';
+    }
     const r = loadRecords();
     const el = $('#recordLine');
     if (el) el.textContent = r.totalKills > 0
@@ -338,7 +454,9 @@
     const pts = Math.round(base * diff().scoreMul * state.loop * comboMul());
     state.score += pts;
     if (state.score >= 100000) unlockAchievement('score100k');
-    if (x !== undefined) popups.push({ x, y, text: '+' + pts.toLocaleString(), life: 0.9 });
+    if (x !== undefined) popups.push({ x, y, text: '+' + pts.toLocaleString(), life: 0.9,
+      color: base >= 1000 ? '#ffd166' : base >= 300 ? '#67e8f9' : base >= 150 ? '#a5b4fc' : '#fff7ed',
+      big: base >= 5000 });
     return pts;
   }
 
@@ -385,9 +503,14 @@
     renderPowerMeter();
   }
 
-  const PARTICLE_MAX = 420;
+  let autoParticleMax = 420;
+  function particleMax() {
+    return settings.quality === 'low' ? 140 : settings.quality === 'high' ? 420 : autoParticleMax;
+  }
   function burst(x, y, color, n, big) {
-    if (particles.length > PARTICLE_MAX) particles.splice(0, particles.length - PARTICLE_MAX);
+    const max = particleMax();
+    if (settings.quality === 'low') n = Math.ceil(n / 2);
+    if (particles.length > max) particles.splice(0, particles.length - max);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * (big ? 320 : 190);
       particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
@@ -413,19 +536,48 @@
     state.noMiss = true; state.midbossSpawned = false; state.combo = 0; state.comboTimer = 0;
     state.stageMaxCombo = 0; state.oneUpSpawned = false; state.bonusTimer = 0; state.bonusDone = false;
     state.warp = 0.9;
+    if (state.daily) seedRng(state.dailySeed + n * 7919);
     state.furthestStage = Math.max(state.furthestStage, n + 1);
     player.x = 120; player.y = H / 2; player.dead = 0; player.invuln = 2;
     player.trail = [];
     $('#hudStage').textContent = (state.endless ? '♾Lv' + state.endlessLv + ' ' : '') + (state.practice ? '練習 ' : '') +
+      (state.daily ? '📅デイリー ' : '') + (state.bossRush ? '👑ボスラッシュ ' : '') +
       (state.loop > 1 ? state.loop + '周目 ' : '') + 'STAGE ' + (n + 1);
     $('#bossBar').classList.add('hidden');
     startBgm(state.stage >= 4 ? 'stage5' : state.stage === 3 ? 'stage4' : 'stage');
     updateHud();
+    if (state.bossRush) {
+      // ボスラッシュ: 道中なしで即ボス戦
+      state.time = STAGES[n].length;
+      state.bossWarned = true;
+      sfx.bossWarn(); sfx.warnAlarm();
+      setTimeout(() => { if (state.playing && state.bossRush) spawnBoss(); }, 900);
+    } else if (!state.practice && !state.daily && !state.endless) {
+      // ストーリーモード: ステージ開始前ブリーフィング（スキップ可能）
+      state.briefing = true;
+      const bt = $('#briefTitle'), bx = $('#briefText'), bo = $('#briefOverlay');
+      if (bt) bt.textContent = STAGES[n].name;
+      if (bx) bx.textContent = STAGES[n].brief || '';
+      if (bo) bo.classList.remove('hidden');
+    }
+  }
+  function closeBriefing() {
+    state.briefing = false;
+    const bo = $('#briefOverlay');
+    if (bo) bo.classList.add('hidden');
+    lastTs = performance.now();
   }
   function startGame(opts) {
     const practiceStage = opts && Number.isFinite(opts.practiceStage) ? opts.practiceStage : null;
     state.practice = practiceStage !== null;
     state.endless = !!(opts && opts.endless);
+    state.daily = !!(opts && opts.daily);
+    state.bossRush = !!(opts && opts.bossRush);
+    state.rushTime = 0; state.metaAwarded = false; state.ending = false; state.briefing = false;
+    if (state.daily) {
+      const d = new Date();
+      state.dailySeed = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+    }
     state.endlessLv = 1;
     state.practiceStage = practiceStage || 0;
     state.score = 0; state.lives = diff().lives; state.playing = true; state.paused = false;
@@ -435,9 +587,17 @@
     state.runNoMiss = true; state.bombsUsed = 0; state.historySaved = false;
     state.runKills = 0; state.capsulesGot = 0; state.runAchievements = [];
     resetPod();
+    // 格納庫の永続強化を適用
+    const meta = loadMeta();
+    state.lives += meta.up.lives || 0;
+    state.bombs += meta.up.bombs || 0;
     $('#pauseOverlay').classList.add('hidden');
     $('#pauseBtn').textContent = '⏸';
     resetPower();
+    player.speedLv = meta.up.speed || 0;
+    player.options = Math.min(ship().maxOptions, meta.up.option || 0);
+    player.barrier = (meta.up.barrier || 0) * 3;
+    renderPowerMeter();
     $('#startScreen').classList.add('hidden');
     $('#overScreen').classList.add('hidden');
     $('#gameScreen').classList.remove('hidden');
@@ -452,11 +612,28 @@
     lastTs = performance.now();
     requestAnimationFrame(frame);
   }
+  function finalizeRunRecords(cleared) {
+    const pts = awardMetaPoints();
+    if (state.daily) {
+      const prev = dailyRecord();
+      if (!prev || prev.date !== todayKey() || state.score > prev.score) {
+        try { localStorage.setItem('azure_viper_daily', JSON.stringify({
+          date: todayKey(), score: state.score, stage: state.stage + 1 })); } catch (e) {}
+      }
+    }
+    if (state.bossRush && cleared && state.rushTime > 0) {
+      const best = bossRushBest();
+      if (!best || state.rushTime < best) {
+        try { localStorage.setItem('azure_viper_bossrush_best', String(state.rushTime)); } catch (e) {}
+      }
+    }
+    return pts;
+  }
   function backToStart() {
     const wasPlaying = state.playing;
-    state.playing = false; state.paused = false;
+    state.playing = false; state.paused = false; state.briefing = false; state.ending = false;
     stopBgm();
-    if (wasPlaying) saveHistory('帰還');
+    if (wasPlaying) { saveHistory('帰還'); finalizeRunRecords(false); }
     saveBest();
     $('#pauseOverlay').classList.add('hidden');
     $('#pauseBtn').textContent = '⏸';
@@ -481,9 +658,10 @@
     requestAnimationFrame(frame);
   }
   function endGame(cleared) {
-    state.playing = false;
+    state.playing = false; state.briefing = false; state.ending = false;
     stopBgm();
     saveHistory(cleared ? 'クリア' : '撃墜');
+    const metaPts = finalizeRunRecords(cleared);
     saveBest();
     document.body.classList.remove('playing');
     $('#gameScreen').classList.add('hidden');
@@ -491,6 +669,8 @@
     $('#overHero').textContent = cleared ? '🏆' : '💥';
     $('#overTitle').textContent = state.practice
       ? (cleared ? '練習クリア！' : '練習終了')
+      : state.bossRush ? (cleared ? 'ボスラッシュ制覇！' : 'ボスラッシュ終了')
+      : state.daily ? 'デイリーチャレンジ終了'
       : cleared ? '全ステージクリア！' : 'ゲームオーバー';
     $('#overText').textContent = cleared
       ? '最終要塞の中枢を破壊し、蒼天に平和が戻った。'
@@ -510,7 +690,10 @@
         ' ／ 最大コンボ ' + state.maxCombo +
         ' ／ カプセル ' + state.capsulesGot +
         ' ／ ボム使用 ' + state.bombsUsed + '</div>' +
-        (achNames.length ? '<div>獲得した称号：' + achNames.join('、') + '</div>' : '');
+        (achNames.length ? '<div>獲得した称号：' + achNames.join('、') + '</div>' : '') +
+        (metaPts > 0 ? '<div>🔧 整備ポイント +' + metaPts + 'pt 獲得（格納庫で強化できる）</div>' : '') +
+        (state.bossRush ? '<div>👑 ボスラッシュタイム ' + state.rushTime.toFixed(1) + '秒</div>' : '') +
+        (state.daily ? '<div>📅 デイリーチャレンジ記録を保存した</div>' : '');
     }
     $('#overBest').textContent = bestScore().toLocaleString();
     const contBtn = $('#continueBtn');
@@ -537,6 +720,8 @@
       popups.push({ x: W / 2, y: 120, text: state.combo + ' COMBO!', life: 1.2, big: true });
     }
     sfx.explosion();
+    if (e.kind === 'midboss' || e.kind === 'shield') state.hitstop = Math.max(state.hitstop, 0.07);
+    else if (e.kind === 'heavy' || e.kind === 'spreader') state.hitstop = Math.max(state.hitstop, 0.035);
     explode(e.x, e.y, e.kind === 'heavy' || e.kind === 'spreader' || e.kind === 'midboss');
     debris(e.x, e.y, e.kind === 'midboss' ? 16 : 6);
     if (e.oneUpCarrier) {
@@ -579,6 +764,9 @@
       updateHud();
     }
   }
+  function bossPartY(boss, part) {
+    return boss.y + part.dy + Math.sin(boss.t * 2.1 + (part.dy > 0 ? 0 : Math.PI)) * 14;
+  }
   function damageBossPart(boss, part, dmg, x, y) {
     if (!part.alive) return;
     part.hp -= dmg;
@@ -589,6 +777,7 @@
       addScore(2000, boss.x - 30, boss.y + part.dy - 30);
       popups.push({ x: boss.x - 60, y: boss.y + part.dy,
         text: '部位破壊！', life: 1.3, big: true });
+      state.hitstop = Math.max(state.hitstop, 0.09);
       explode(boss.x - 30, boss.y + part.dy, true);
       debris(boss.x - 30, boss.y + part.dy, 14);
       sfx.bigExplosion();
@@ -668,9 +857,11 @@
       crawler: { hp: 4, r: 17, score: 250, img: 'enemyBat' },
       spreader: { hp: 8, r: 24, score: 400, img: 'enemySaucer' },
       midboss: { hp: 90, r: 46, score: 5000, img: 'midboss' },
+      shield: { hp: 9, r: 26, score: 600, img: 'enemyHeavy' },
+      warper: { hp: 4, r: 18, score: 450, img: 'enemySaucer' },
     }[kind];
-    const e = Object.assign({ kind, x, y, t: 0, fireTimer: 1 + Math.random() * 1.5,
-      baseY: y, phase: Math.random() * Math.PI * 2 }, base, extra || {});
+    const e = Object.assign({ kind, x, y, t: 0, fireTimer: 1 + gameRandom() * 1.5,
+      baseY: y, phase: gameRandom() * Math.PI * 2, warpTimer: 1.6 + gameRandom() }, base, extra || {});
     if (kind === 'midboss') e.hp += state.stage * 45;
     e.hp = Math.max(1, Math.round(e.hp * diff().enemyHp * (1 + (state.loop - 1) * 0.35)));
     e.flash = 0;
@@ -681,9 +872,9 @@
   spawnEnemy.seq = 0;
   function spawnWave() {
     const st = state.stage;
-    const roll = Math.random();
+    const roll = gameRandom();
     if (roll < 0.30) { // 編隊（全滅でカプセル。形は4種）
-      const y = 110 + Math.random() * (H - 220);
+      const y = 110 + gameRandom() * (H - 220);
       const shape = formationCount % 4;
       if (shape === 0) { // 横一列
         for (let i = 0; i < 5; i++) spawnEnemy('dart', W + 40 + i * 46, y, { formation: true });
@@ -706,22 +897,26 @@
       }
       formationCount++;
     } else if (roll < 0.55) { // サイン波
-      const y = 110 + Math.random() * (H - 220);
+      const y = 110 + gameRandom() * (H - 220);
       for (let i = 0; i < 4; i++) spawnEnemy('saucer', W + 40 + i * 52, y);
     } else if (roll < 0.75) { // 突撃
-      const y = 70 + Math.random() * (H - 140);
+      const y = 70 + gameRandom() * (H - 140);
       spawnEnemy('bat', W + 40, y);
       if (st >= 1) spawnEnemy('bat', W + 110, H - y);
     } else if (roll < 0.86) { // 重装
-      spawnEnemy('heavy', W + 60, 110 + Math.random() * (H - 220));
+      spawnEnemy('heavy', W + 60, 110 + gameRandom() * (H - 220));
     } else if (roll < 0.93 && st >= 1) { // 壁這い（上下の壁沿いを進む）
-      const top = Math.random() < 0.5;
+      const top = gameRandom() < 0.5;
       spawnEnemy('crawler', W + 40, top ? 46 : H - 46, { top });
       spawnEnemy('crawler', W + 110, top ? 46 : H - 46, { top });
-    } else if (roll < 0.97 && st >= 1) { // ばらまき（停滞して放射弾）
-      spawnEnemy('spreader', W + 60, 120 + Math.random() * (H - 240));
+    } else if (roll < 0.945 && st >= 1) { // 盾持ち（正面攻撃を防ぐ）
+      spawnEnemy('shield', W + 60, 110 + gameRandom() * (H - 220));
+    } else if (roll < 0.97 && st >= 2) { // ワープ（瞬間移動して狙撃）
+      spawnEnemy('warper', W + 60, 110 + gameRandom() * (H - 220));
+    } else if (roll < 0.985 && st >= 1) { // ばらまき（停滞して放射弾）
+      spawnEnemy('spreader', W + 60, 120 + gameRandom() * (H - 240));
     } else { // 砲台（上下の岩壁上）
-      const top = Math.random() < 0.5;
+      const top = gameRandom() < 0.5;
       spawnEnemy('turret', W + 40, top ? 52 : H - 52, { top });
     }
   }
@@ -745,19 +940,52 @@
 
   // ---- 入力 ----
   const keys = {};
+  let keyCapture = null; // キーコンフィグ受付中のアクションID
   document.addEventListener('keydown', e => {
-    keys[e.key.toLowerCase()] = true;
-    if (e.key === ' ') { e.preventDefault(); activatePower(); }
-    if (e.key.toLowerCase() === 'x' || e.key.toLowerCase() === 'b') useBomb();
-    if (e.key.toLowerCase() === 'c') togglePod();
-    if (e.key.toLowerCase() === 'v' && !e.repeat) chargeStart();
-    if ((e.key === 'Escape' || e.key.toLowerCase() === 'p') && state.playing) setPaused(!state.paused);
-    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(e.key.toLowerCase())) e.preventDefault();
+    const k = e.key === ' ' ? ' ' : e.key.toLowerCase();
+    if (keyCapture) {
+      e.preventDefault();
+      if (k.length === 1 && k !== 'escape') {
+        settings.keys[keyCapture] = k;
+        saveSettings();
+      }
+      keyCapture = null;
+      renderKeyConfig();
+      return;
+    }
+    if (state.briefing && (k === ' ' || k === 'enter')) { e.preventDefault(); closeBriefing(); return; }
+    keys[k] = true;
+    if (k === settings.keys.power) { e.preventDefault(); activatePower(); }
+    if (k === settings.keys.bomb) useBomb();
+    if (k === settings.keys.force) togglePod();
+    if (k === settings.keys.charge && !e.repeat) chargeStart();
+    if ((e.key === 'Escape' || k === settings.keys.pause) && state.playing) setPaused(!state.paused);
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
   });
   document.addEventListener('keyup', e => {
-    keys[e.key.toLowerCase()] = false;
-    if (e.key.toLowerCase() === 'v') chargeRelease();
+    const k = e.key === ' ' ? ' ' : e.key.toLowerCase();
+    keys[k] = false;
+    if (k === settings.keys.charge) chargeRelease();
   });
+  const KEY_DEFS = [
+    { id: 'power', label: '⚡POWER' }, { id: 'bomb', label: '💣BOMB' },
+    { id: 'force', label: '🛡FORCE' }, { id: 'charge', label: '🔥CHARGE' },
+    { id: 'pause', label: '⏸PAUSE' },
+  ];
+  function keyLabel(k) { return k === ' ' ? 'SPACE' : k.toUpperCase(); }
+  function renderKeyConfig() {
+    const wrap = $('#keyConfigRow');
+    if (!wrap || !document.createElement) return;
+    wrap.innerHTML = '';
+    for (const d of KEY_DEFS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'miniBtn keyBtn' + (keyCapture === d.id ? ' listening' : '');
+      btn.textContent = d.label + '：' + (keyCapture === d.id ? 'キー入力待ち…' : keyLabel(settings.keys[d.id]));
+      btn.addEventListener('click', () => { keyCapture = d.id; renderKeyConfig(); });
+      wrap.appendChild(btn);
+    }
+  }
   let drag = null;
   function canvasPos(e) {
     const rect = canvas.getBoundingClientRect();
@@ -798,6 +1026,9 @@
       el.style.right = 'auto';
       el.style.bottom = 'auto';
       el.style.transform = 'translate(-50%,-50%)';
+      const bs = Math.round(76 * settings.btnSize);
+      el.style.width = bs + 'px'; el.style.height = bs + 'px';
+      el.style.fontSize = Math.round(13 * settings.btnSize) + 'px';
       el.classList.toggle('editing', btnEditMode);
     }
   }
@@ -877,6 +1108,7 @@
       return;
     }
     player.dead = 1.6;
+    state.hitstop = Math.max(state.hitstop, 0.12);
     state.slowmo = Math.max(state.slowmo, 0.35);
     state.lives--;
     state.combo = 0; state.comboTimer = 0; state.noMiss = false; state.runNoMiss = false;
@@ -912,9 +1144,25 @@
     return { x: p.x - 6 - (i === 2 ? 16 : 0), y: p.y + (i === 0 ? 26 : i === 1 ? -26 : 0) * 0.4 };
   }
 
+  function startNextLoop() {
+    unlockAchievement('loop2');
+    if (state.runNoMiss) unlockAchievement('noMissClear');
+    if (state.bombsUsed === 0) unlockAchievement('noBombClear');
+    state.loop++;
+    state.lives++;
+    popups.push({ x: W / 2, y: H / 2 - 90,
+      text: state.loop + '周目突入！ スコア' + state.loop + '倍', life: 2.2, big: true });
+    updateHud();
+    startStage(0);
+  }
   function proceedNextStage() {
     if (state.stage === 0) unlockAchievement('firstClear');
     if (state.practice) { endGame(true); return; }
+    if (state.bossRush) {
+      if (state.stage >= STAGES.length - 1) { endGame(true); }
+      else startStage(state.stage + 1);
+      return;
+    }
     if (state.stage >= STAGES.length - 1 && state.endless) {
       state.endlessLv++;
       state.lives++;
@@ -923,15 +1171,12 @@
       updateHud();
       startStage(0);
     } else if (state.stage >= STAGES.length - 1) {
-      unlockAchievement('loop2');
-      if (state.runNoMiss) unlockAchievement('noMissClear');
-      if (state.bombsUsed === 0) unlockAchievement('noBombClear');
-      state.loop++;
-      state.lives++;
-      popups.push({ x: W / 2, y: H / 2 - 90,
-        text: state.loop + '周目突入！ スコア' + state.loop + '倍', life: 2.2, big: true });
-      updateHud();
-      startStage(0);
+      if (state.daily) { endGame(true); return; }
+      // エンディング表示（ボタンで2周目へ）
+      state.ending = true;
+      const eo = $('#endingOverlay');
+      if (eo) eo.classList.remove('hidden');
+      sfx.clearJingle();
     } else {
       startStage(state.stage + 1);
     }
@@ -939,6 +1184,7 @@
   function update(dt) {
     const cfg = STAGES[state.stage];
     state.time += dt;
+    if (state.bossRush) state.rushTime += dt;
     state.scroll += dt * 60;
     if (state.shake > 0) state.shake -= dt;
     if (state.bombFx > 0) state.bombFx -= dt;
@@ -1030,7 +1276,7 @@
     }
 
     // ステージギミック: 開閉ゲート（隙間を抜けないと衝突）
-    if (state.stage >= 1 && !state.boss && state.stageClearTimer <= 0 && state.bonusTimer <= 0) {
+    if (state.stage >= 1 && !state.boss && !state.bossRush && state.stageClearTimer <= 0 && state.bonusTimer <= 0) {
       state.gateTimer -= dt;
       if (state.gateTimer <= 0 && state.time < cfg.length - 4) {
         state.gateTimer = 13 + Math.random() * 5;
@@ -1048,7 +1294,7 @@
     }
     gates = gates.filter(g => g.x > -60);
     // 重力ゾーン（ステージ3以降、周期的に上下へ引かれる）
-    if (state.stage >= 2 && player.dead <= 0 && !state.boss) {
+    if (state.stage >= 2 && player.dead <= 0 && !state.boss && !state.bossRush) {
       const phase = Math.sin(state.time * 0.45);
       if (Math.abs(phase) > 0.72) {
         player.y += Math.sign(phase) * 95 * dt;
@@ -1059,7 +1305,7 @@
       }
     }
     // 隠し1UP: 金色の敵が中盤過ぎに一度だけ横切る
-    if (!state.oneUpSpawned && !state.boss && state.time >= cfg.length * 0.72 &&
+    if (!state.oneUpSpawned && !state.boss && !state.bossRush && state.time >= cfg.length * 0.72 &&
         state.stageClearTimer <= 0 && state.bonusTimer <= 0) {
       state.oneUpSpawned = true;
       spawnEnemy('dart', W + 40, 90 + Math.random() * (H - 180), { oneUpCarrier: true });
@@ -1146,12 +1392,31 @@
       } else if (e.kind === 'midboss') {
         if (e.x > W - 230) e.x -= 70 * dt;
         else { e.y = H / 2 + Math.sin(e.t * 0.9 + e.phase) * 140; e.x -= 6 * dt; }
+      } else if (e.kind === 'shield') {
+        if (e.x > W - 260) e.x -= 80 * dt;
+        else { e.y = e.baseY + Math.sin(e.t * 1.2 + e.phase) * 80; e.x -= 12 * dt; }
+      } else if (e.kind === 'warper') {
+        e.x -= 55 * dt;
+        e.warpTimer -= dt;
+        if (e.warpTimer <= 0 && e.x < W - 60 && e.x > player.x + 160) {
+          burst(e.x, e.y, '#c084fc', 14);
+          rings.push({ x: e.x, y: e.y, r: 8, vr: 260, life: 0.35, color: '#c084fc' });
+          e.x = Math.max(player.x + 260, e.x - 150 - gameRandom() * 120);
+          e.baseY = Math.max(70, Math.min(H - 70, player.y + (gameRandom() - 0.5) * 260));
+          e.y = e.baseY;
+          e.warpTimer = 2.2 + gameRandom() * 0.8;
+          e.fireTimer = Math.min(e.fireTimer, 0.45);
+          burst(e.x, e.y, '#c084fc', 14);
+          sfx.warp();
+        }
+        e.y = e.baseY + Math.sin(e.t * 2.4 + e.phase) * 26;
       }
       if (e.flash > 0) e.flash -= dt;
 
       e.fireTimer -= dt;
       const canShoot = e.kind === 'heavy' || e.kind === 'turret' ||
         e.kind === 'crawler' || e.kind === 'spreader' || e.kind === 'midboss' ||
+        e.kind === 'shield' || e.kind === 'warper' ||
         (e.kind === 'saucer' && state.stage >= 1);
       if (canShoot && e.fireTimer <= 0 && e.x < W && e.x > player.x + 40 && player.dead <= 0) {
         e.fireTimer = ((e.kind === 'heavy' ? 1.5 : e.kind === 'spreader' ? 2.4 :
@@ -1231,10 +1496,10 @@
           part.fireTimer -= dt;
           if (part.fireTimer <= 0) {
             part.fireTimer = 1.7;
-            const dx = player.x - (boss.x - 30), dy = player.y - (boss.y + part.dy);
+            const dx = player.x - (boss.x - 30), dy = player.y - bossPartY(boss, part);
             const d = Math.hypot(dx, dy) || 1;
             const spd = 260 * diff().bulletSpd;
-            enemyBullets.push({ x: boss.x - 56, y: boss.y + part.dy,
+            enemyBullets.push({ x: boss.x - 56, y: bossPartY(boss, part),
               vx: dx / d * spd, vy: dy / d * spd, r: 6 });
           }
         }
@@ -1282,6 +1547,14 @@
       if (b.dead) continue;
       for (const e of enemies) {
         if (e.hp > 0 && hitTest(b, e, e.r)) {
+          if (e.kind === 'shield' && !b.wave && !b.charge && b.vy === 0 && b.x < e.x + 12) {
+            // 盾で正面攻撃を防ぐ（ミサイル/斜め弾/波動/チャージで崩せ）
+            b.dead = true;
+            e.flash = 0.05;
+            burst(b.x, b.y, '#93c5fd', 6);
+            sfx.shieldBlock();
+            break;
+          }
           if ((b.wave || b.charge) && b.hitIds.has(e.id)) continue;
           e.hp -= b.dmg || 2;
           e.flash = 0.08;
@@ -1295,7 +1568,7 @@
         let hitPart = false;
         for (const part of boss.parts) {
           if (!part.alive) continue;
-          const px = boss.x - 30, py = boss.y + part.dy;
+          const px = boss.x - 30, py = bossPartY(boss, part);
           if (Math.hypot(b.x - px, b.y - py) < b.r + part.r) {
             if (!(b.wave && b.hitIds.has('part' + part.dy))) {
               if (b.wave) b.hitIds.add('part' + part.dy); else b.dead = true;
@@ -1329,7 +1602,7 @@
         sfx.explosion();
         state.shake = Math.max(state.shake, 0.3);
       }
-      if (bd.t <= 0) { state.bossDeath = null; state.stageClearTimer = 2.2; state.warp = 0.9; }
+      if (bd.t <= 0) { state.bossDeath = null; state.stageClearTimer = 2.2; state.warp = 0.9; sfx.clearJingle(); }
     }
     // ステージクリア遷移（全クリア後は2周目へ）
     if (state.stageClearTimer > 0) {
@@ -1344,7 +1617,7 @@
         if (state.bombs < 5) state.bombs++;
         saveRecords();
         // ボーナスステージ条件: ノーミス＋25コンボ以上でクリア
-        if (!state.practice && state.noMiss && state.stageMaxCombo >= 25 && !state.bonusDone) {
+        if (!state.practice && !state.bossRush && !state.daily && state.noMiss && state.stageMaxCombo >= 25 && !state.bonusDone) {
           state.bonusDone = true;
           state.bonusTimer = 8;
           state.bonusTick = 0;
@@ -1503,7 +1776,7 @@
     popups = popups.filter(pp => pp.life > 0);
     for (const rg of rings) { rg.r += rg.vr * dt; rg.life -= dt; }
     rings = rings.filter(rg => rg.life > 0);
-    if (state.flash > 0) state.flash -= dt;
+    if (state.flash > 0) state.flash = Math.max(0, Math.min(0.5, state.flash) - dt * 1.7);
   }
 
   // ---- 描画 ----
@@ -1660,8 +1933,24 @@
     }
     // 敵
     for (const e of enemies) {
-      const baseSize = e.kind === 'midboss' ? 156 : e.kind === 'heavy' ? 84 :
+      const baseSize = e.kind === 'midboss' ? 156 : e.kind === 'heavy' || e.kind === 'shield' ? 84 :
         e.kind === 'spreader' ? 66 : e.kind === 'turret' ? 52 : 48;
+      // 推進炎（敵は左向きに進むので炎は右側へ揺れる）
+      if (e.kind !== 'turret') {
+        const fl = 12 + Math.sin(performance.now() / 55 + e.phase * 7) * 5 + Math.random() * 4;
+        ctx.fillStyle = 'rgba(251,146,60,.55)';
+        ctx.beginPath();
+        ctx.moveTo(e.x + baseSize * 0.34, e.y - 5);
+        ctx.lineTo(e.x + baseSize * 0.34 + fl, e.y);
+        ctx.lineTo(e.x + baseSize * 0.34, e.y + 5);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(254,215,170,.9)';
+        ctx.beginPath();
+        ctx.moveTo(e.x + baseSize * 0.34, e.y - 2.4);
+        ctx.lineTo(e.x + baseSize * 0.34 + fl * 0.55, e.y);
+        ctx.lineTo(e.x + baseSize * 0.34, e.y + 2.4);
+        ctx.closePath(); ctx.fill();
+      }
       const size = baseSize * (1 + Math.max(0, e.flash) * 1.6);
       if (!drawSprite(imgs[e.img], e.x, e.y, size, size)) {
         ctx.fillStyle = '#ff5d73';
@@ -1678,6 +1967,20 @@
         ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 8 + Math.sin(e.t * 8) * 2.5, 0, Math.PI * 2); ctx.stroke();
         ctx.fillStyle = 'rgba(250,204,21,.35)';
         ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 4, 0, Math.PI * 2); ctx.fill();
+      }
+      if (e.kind === 'shield') {
+        // 正面シールド（左側の弧）
+        const pulse = 0.75 + Math.sin(e.t * 6) * 0.25;
+        ctx.strokeStyle = 'rgba(96,165,250,' + pulse + ')'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 12, Math.PI * 0.62, Math.PI * 1.38); ctx.stroke();
+        ctx.strokeStyle = 'rgba(191,219,254,.85)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 17, Math.PI * 0.7, Math.PI * 1.3); ctx.stroke();
+      }
+      if (e.kind === 'warper') {
+        ctx.strokeStyle = 'rgba(192,132,252,' + (0.5 + Math.sin(e.t * 9) * 0.4) + ')';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r + 9, e.t * 4, e.t * 4 + 4.2); ctx.stroke();
       }
       if (e.kind === 'crawler' || e.kind === 'spreader') {
         ctx.strokeStyle = e.kind === 'crawler' ? 'rgba(94,234,212,.85)' : 'rgba(255,209,102,.9)';
@@ -1706,7 +2009,7 @@
         ctx.globalAlpha = 1;
       }
       for (const part of boss.parts) {
-        const px = boss.x - 30, py = boss.y + part.dy;
+        const px = boss.x - 30, py = bossPartY(boss, part);
         if (!part.alive) {
           ctx.fillStyle = 'rgba(30,30,40,.8)';
           ctx.beginPath(); ctx.arc(px, py, part.r * 0.8, 0, Math.PI * 2); ctx.fill();
@@ -1728,6 +2031,12 @@
         ctx.fillRect(px - 26, py - 46, 52, 6);
         ctx.fillStyle = '#facc15';
         ctx.fillRect(px - 26, py - 46, 52 * Math.max(0, part.hp / part.maxHp), 6);
+      }
+      ctx.strokeStyle = boss.final ? 'rgba(74,222,128,.7)' : 'rgba(255,120,140,.7)';
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 3; i++) {
+        const a0 = boss.t * (boss.form2 ? 3.4 : 1.8) + i * Math.PI * 2 / 3;
+        ctx.beginPath(); ctx.arc(boss.x - 18, boss.y, boss.r * 0.52, a0, a0 + 1.5); ctx.stroke();
       }
       const corePulse = (boss.form2 ? 22 : 14) + Math.sin(boss.t * (boss.form2 ? 11 : 6)) * 4;
       ctx.fillStyle = boss.final ? 'rgba(74,222,128,.9)' : 'rgba(255,60,80,.85)';
@@ -1799,6 +2108,7 @@
     if (player.dead <= 0) {
       for (let i = 0; i < player.options; i++) {
         const o = optionPos(i);
+        o.y += Math.sin(performance.now() / 160 + i * 2.1) * 3;
         if (!drawSprite(imgs.option, o.x, o.y, 34, 34)) {
           ctx.fillStyle = '#f97316';
           ctx.beginPath(); ctx.arc(o.x, o.y, 11, 0, Math.PI * 2); ctx.fill();
@@ -1886,7 +2196,7 @@
     ctx.textAlign = 'center';
     for (const pp of popups) {
       ctx.globalAlpha = Math.min(1, pp.life * 1.6);
-      ctx.fillStyle = pp.big ? '#ffd166' : '#fff7ed';
+      ctx.fillStyle = pp.color || (pp.big ? '#ffd166' : '#fff7ed');
       ctx.font = 'bold ' + (pp.big ? 34 : 16) + 'px sans-serif';
       ctx.fillText(pp.text, pp.x, pp.y);
     }
@@ -1983,7 +2293,7 @@
       ctx.fillRect(0, 0, W, H);
     }
     if (state.flash > 0) {
-      ctx.fillStyle = 'rgba(255,255,255,' + state.flash + ')';
+      ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.5, state.flash) + ')';
       ctx.fillRect(0, 0, W, H);
     }
     ctx.restore();
@@ -1992,10 +2302,18 @@
   let lastTs = 0;
   function frame(ts) {
     if (!state.playing) return;
-    let dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+    const rawDt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+    let dt = rawDt;
     lastTs = ts;
-    if (state.slowmo > 0) { state.slowmo -= dt; dt *= 0.32; }
-    if (!state.paused && !state.guide) update(dt);
+    // 描画品質の自動調整（FPSが落ちたら粒子を減らす）
+    if (settings.quality === 'auto' && rawDt > 0) {
+      const fps = 1 / rawDt;
+      if (fps < 45) autoParticleMax = Math.max(120, autoParticleMax - 30);
+      else if (fps > 57) autoParticleMax = Math.min(420, autoParticleMax + 10);
+    }
+    if (state.hitstop > 0) { state.hitstop -= rawDt; dt *= 0.06; }
+    if (state.slowmo > 0) { state.slowmo -= rawDt; dt *= 0.32; }
+    if (!state.paused && !state.guide && !state.briefing && !state.ending) update(dt);
     draw();
     if (state.playing) requestAnimationFrame(frame);
   }
@@ -2019,6 +2337,39 @@
       const el = $(id);
       if (el) el.textContent = settings.autoPower ? '⚡ 自動確定 ON' : '⚡ 自動確定 OFF';
     }
+    const qLabel = { auto: '自動', high: '高', low: '低' }[settings.quality];
+    for (const id of ['#qualityBtn', '#qualityPauseBtn']) {
+      const el = $(id);
+      if (el) el.textContent = '🎨 描画品質 ' + qLabel;
+    }
+    const bs = $('#btnSizePause');
+    if (bs) bs.value = settings.btnSize;
+    const bv = $('#btnSizeVal');
+    if (bv) bv.textContent = settings.btnSize.toFixed(2).replace(/0$/, '');
+    applyBtnPos();
+  }
+  // ---- セーブデータのエクスポート/インポート ----
+  const SAVE_KEYS = ['azure_viper_settings', 'azure_viper_best', 'azure_viper_best_record',
+    'azure_viper_records', 'azure_viper_achievements', 'azure_viper_history',
+    'azure_viper_meta', 'azure_viper_daily', 'azure_viper_bossrush_best',
+    'azure_viper_guide_seen'];
+  function exportSave() {
+    const data = {};
+    for (const k of SAVE_KEYS) {
+      try { const v = localStorage.getItem(k); if (v !== null) data[k] = v; } catch (e) {}
+    }
+    return 'AV1.' + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  }
+  function importSave(code) {
+    if (!code || !code.startsWith('AV1.')) return false;
+    try {
+      const data = JSON.parse(decodeURIComponent(escape(atob(code.slice(4).trim()))));
+      if (!data || typeof data !== 'object') return false;
+      for (const k of SAVE_KEYS) {
+        if (typeof data[k] === 'string') localStorage.setItem(k, data[k]);
+      }
+      return true;
+    } catch (e) { return false; }
   }
   document.querySelectorAll('.diffBtn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -2067,6 +2418,51 @@
   });
   const endlessBtn = $('#endlessBtn');
   if (endlessBtn) endlessBtn.addEventListener('click', () => startGame({ endless: true }));
+  const dailyBtn = $('#dailyBtn');
+  if (dailyBtn) dailyBtn.addEventListener('click', () => startGame({ daily: true }));
+  const rushBtn = $('#bossRushBtn');
+  if (rushBtn) rushBtn.addEventListener('click', () => startGame({ bossRush: true }));
+  const briefBtn = $('#briefBtn');
+  if (briefBtn) briefBtn.addEventListener('click', closeBriefing);
+  const endingBtn = $('#endingBtn');
+  if (endingBtn) endingBtn.addEventListener('click', () => {
+    state.ending = false;
+    const eo = $('#endingOverlay');
+    if (eo) eo.classList.add('hidden');
+    lastTs = performance.now();
+    startNextLoop();
+  });
+  const cycleQuality = () => {
+    settings.quality = settings.quality === 'auto' ? 'high' : settings.quality === 'high' ? 'low' : 'auto';
+    saveSettings(); syncSettingsUi();
+  };
+  for (const id of ['#qualityBtn', '#qualityPauseBtn']) {
+    const el = $(id);
+    if (el) el.addEventListener('click', cycleQuality);
+  }
+  const btnSizeEl = $('#btnSizePause');
+  if (btnSizeEl) btnSizeEl.addEventListener('input', e => {
+    settings.btnSize = Number(e.target.value);
+    saveSettings(); syncSettingsUi();
+  });
+  const exportBtn = $('#exportBtn');
+  if (exportBtn) exportBtn.addEventListener('click', () => {
+    const ta = $('#saveCode');
+    if (ta) { ta.value = exportSave(); if (ta.select) ta.select(); }
+    const msg = $('#saveMsg');
+    if (msg) msg.textContent = 'コードをコピーして、移行先でインポートしてください';
+  });
+  const importBtn = $('#importBtn');
+  if (importBtn) importBtn.addEventListener('click', () => {
+    const ta = $('#saveCode');
+    const msg = $('#saveMsg');
+    if (ta && importSave(ta.value.trim())) {
+      if (msg) msg.textContent = '✅ インポート完了。画面を再読み込みします';
+      setTimeout(() => { if (window.location) window.location.reload(); }, 600);
+    } else if (msg) {
+      msg.textContent = '⚠ コードが正しくありません';
+    }
+  });
   $('#startBtn').addEventListener('click', startGame);
   $('#retryBtn').addEventListener('click', startGame);
   $('#continueBtn').addEventListener('click', continueGame);
@@ -2075,6 +2471,7 @@
   syncSettingsUi();
   renderPowerMeter();
   applyBtnPos();
+  renderKeyConfig();
 
   // テスト用フック
   window.__azureViper = { state, player, settings, startGame, spawnBoss, spawnWave,
@@ -2084,5 +2481,8 @@
     loadHistory, applyBtnPos, setBtnEditMode, damageBossPart, ACHIEVEMENTS,
     get enemies() { return enemies; }, get bullets() { return bullets; },
     get capsules() { return capsules; }, get enemyBullets() { return enemyBullets; },
-    get gates() { return gates; }, chargeStart, chargeRelease };
+    get gates() { return gates; }, chargeStart, chargeRelease,
+    loadMeta, saveMeta, META_DEFS, refreshHangar, exportSave, importSave,
+    closeBriefing, startNextLoop, dailyRecord, bossRushBest, particleMax,
+    renderKeyConfig, gameRandom, seedRng };
 })();
