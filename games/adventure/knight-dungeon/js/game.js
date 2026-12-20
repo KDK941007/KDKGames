@@ -30,6 +30,9 @@
     mimic:    { name: 'ミミック', hp: 16, atk: 7, def: 2, xp: 15, minFloor: 1 },
     golem:    { name: 'ゴーレム', hp: 40, atk: 8, def: 3, xp: 18, minFloor: 16, ability: 'slow' },
     dragon:   { name: 'ドラゴン', hp: 55, atk: 10, def: 2, xp: 30, minFloor: 22, ability: 'breath' },
+    archer:   { name: '弓兵', hp: 15, atk: 5, def: 0, xp: 11, minFloor: 9, ability: 'shoot', sprite: 'thief' },
+    bombGoblin:{ name: '爆弾ゴブリン', hp: 12, atk: 4, def: 0, xp: 10, minFloor: 11, ability: 'bomb', sprite: 'goblin' },
+    kingSlime:{ name: 'キングスライム', hp: 38, atk: 7, def: 1, xp: 22, minFloor: 15, ability: 'split', sprite: 'slime' },
   };
   let enemySeq = 0;
   function makeEnemy(kind, x, y, floor) {
@@ -99,7 +102,7 @@
     'potionHeal', 'potionHeal', 'potionPoison', 'potionAntidote', 'bread', 'bread',
     'scrollWarp', 'scrollBlast', 'scrollIdentify', 'scrollReturn', 'scrollUncurse',
     'wandFire', 'wandSleep', 'wandWarp', 'bagSave', 'bagFuse', 'bagEnhance',
-    'equipment', 'equipment', 'arrows',
+    'equipment', 'equipment', 'arrows', 'potionPower', 'scrollConfuse', 'breadLarge',
   ];
 
   function generateFloor(floor) {
@@ -199,11 +202,15 @@
             used.add(key(c.x, c.y));
             shopItems.push({
               x: c.x, y: c.y, kind: pick(ITEM_KINDS),
-              price: 60 + floor * 12 + rand(60),
+              price: 50 + floor * 8 + rand(50),
             });
           }
         }
       }
+      const isFountain = !isShop && !isMonsterHouse && floor % 5 === 1 && floor > 1;
+      const isAltar = !isShop && !isMonsterHouse && floor % 5 === 4;
+      const fountain = isFountain ? take(c => manhattan(c, playerStart) >= 6) : null;
+      const altar = isAltar ? take(c => manhattan(c, playerStart) >= 6) : null;
       const chest = take();
       const trapKinds = ['warp', 'sleep', 'mine', 'poisonArrow', 'pit'];
       const hiddenTraps = [];
@@ -214,7 +221,7 @@
       }
       return {
         floor, walls, rooms, playerStart, stairs, gem, enemies,
-        floorItems, shopItems, shopkeeper, chest, hiddenTraps, isMonsterHouse, isShop,
+        floorItems, shopItems, shopkeeper, fountain, altar, chest, hiddenTraps, isMonsterHouse, isShop,
       };
     }
     throw new Error('floor generation failed');
@@ -253,32 +260,36 @@ arrows: { name: '矢の束', icon: 'arrows', note: '一番近い敵に8ダメー
 bagSave: { name: '保存の鞄', icon: 'bag', note: 'アイテムを4つまで入れられる', bag: true},
 bagFuse: { name: '合成の鞄', icon: 'bag', note: '同種装備2つを合成する', bag: true},
 bagEnhance: { name: '強化の鞄', icon: 'bag', note: '入れた装備の+値が1上がる（1回で壊れる）', bag: true},
+potionPower: { name: '力のポーション', icon: 'potion', note: '基礎攻撃力+1', unidentified: true},
+scrollConfuse: { name: '混乱の巻物', icon: 'scroll', note: '周囲の敵を混乱させる', unidentified: true},
+breadLarge: { name: '大きなパン', icon: 'bread', note: '満腹度が全回復'},
 };
 const SEALS = { fire: '炎', crit: '会心', guard: '守', poisonGuard: '毒無効', hunger: '満腹'};
 const WEAPONS = [
-{ name: '鉄の剣', atk: 2}, { name: '騎士の剣', atk: 4},
-{ name: '炎の剣', atk: 6}, { name: '竜殺しの剣', atk: 9},
+{ name: '鉄の剣', atk: 2}, { name: '鋼の剣', atk: 3}, { name: '騎士の剣', atk: 4},
+{ name: '銀の剣', atk: 5}, { name: '炎の剣', atk: 6}, { name: '竜殺しの剣', atk: 9},
 ];
 const SHIELDS = [
-{ name: '木の盾', def: 1}, { name: '鉄の盾', def: 2},
-{ name: '騎士の盾', def: 3}, { name: '竜鱗の盾', def: 5},
+{ name: '木の盾', def: 1}, { name: '革の盾', def: 2}, { name: '鉄の盾', def: 2},
+{ name: '騎士の盾', def: 3}, { name: 'ミスリルの盾', def: 4}, { name: '竜鱗の盾', def: 5},
 ];
 function makeAliases() {
 const shuffle = arr => [...arr].sort(() => Math.random() - 0.5);
-const potions = shuffle(['あかいポーション', 'あおいポーション', 'みどりのポーション', 'むらさきのポーション']);
-const scrolls = shuffle(['ぼろぼろの巻物', 'きんの巻物', 'ぬれた巻物', 'かたい巻物', 'うすい巻物', 'あかい巻物']);
+const potions = shuffle(['あかいポーション', 'あおいポーション', 'みどりのポーション', 'むらさきのポーション', 'きんのポーション']);
+const scrolls = shuffle(['ぼろぼろの巻物', 'きんの巻物', 'ぬれた巻物', 'かたい巻物', 'うすい巻物', 'あかい巻物', 'うずまきの巻物']);
 const wands = shuffle(['まがった杖', 'ほそい杖', 'かたい杖', 'ひかる杖']);
 return {
 potionHeal: potions[0], potionPoison: potions[1], potionAntidote: potions[2],
 scrollWarp: scrolls[0], scrollBlast: scrolls[1], scrollIdentify: scrolls[2],
 scrollReturn: scrolls[3], scrollUncurse: scrolls[4],
 wandFire: wands[0], wandSleep: wands[1], wandWarp: wands[2],
+potionPower: potions[4], scrollConfuse: scrolls[6],
 };
 }
 function makeEquipment(floor) {
 const isWeapon = Math.random() < 0.5;
 const pool = (isWeapon? WEAPONS: SHIELDS)
-.filter((_, i) => floor >= i * 7);
+.filter((_, i) => floor >= i * 5);
 const base = pick(pool);
 const seals = [];
 if (Math.random() < 0.35) {
@@ -308,11 +319,12 @@ return item.name + (item.plus? '+' + item.plus: '') + seals +
 const state = {
 playing: false, busy: false, padEditing: false, floor: 1, walls: new Set(),
 player: { x: 1, y: 1}, stairs: null, gem: null, enemies: [],
-floorItems: [], shopItems: [], shopkeeper: null, chest: null, hiddenTraps: [],
+floorItems: [], shopItems: [], shopkeeper: null, fountain: null, altar: null,
+    chest: null, hiddenTraps: [], isShopFloor: false, isHouseFloor: false,
 hp: 15, maxHp: 15, baseAtk: 3, level: 1, xp: 0,
 score: 0, gold: 0, kills: 0, hunger: 100, turnCount: 0,
 poison: 0, sleepTurns: 0, inventory: [], facing: 1,
-    faceDir: { x: 1, y: 0 }, faceMode: false,
+    faceDir: { x: 1, y: 0 }, faceMode: false, dashMode: false, diagLock: false,
 aliases: {}, identified: {}, recorded: false, wanted: false,
 };
 const entityEls = new Map();
@@ -475,6 +487,32 @@ store.recordValue('knight-dungeon', 'clears', 1);
 } catch (_) { /* 続行 */}
 }
 
+/* --- 実績・記録 --- */
+const RECORDS_KEY = 'knight_dungeon_records_v1';
+function loadRecords() {
+  try {
+    const r = JSON.parse(localStorage.getItem(RECORDS_KEY) || 'null');
+    if (r && typeof r === 'object') {
+      return { clears: r.clears || 0, deepest: r.deepest || 0,
+        totalKills: r.totalKills || 0, seen: r.seen || {} };
+    }
+  } catch (_) { /* 続行 */ }
+  return { clears: 0, deepest: 0, totalKills: 0, seen: {} };
+}
+function updateRecords(fn) {
+  try {
+    const r = loadRecords();
+    fn(r);
+    localStorage.setItem(RECORDS_KEY, JSON.stringify(r));
+  } catch (_) { /* 続行 */ }
+}
+function recordsText() {
+  const r = loadRecords();
+  const seenCount = Object.keys(r.seen).length;
+  return 'クリア ' + r.clears + '回　最深 地下' + r.deepest + '階　総撃破 ' +
+    r.totalKills + '体　図鑑 ' + seenCount + '/' + Object.keys(MONSTERS).length + '種';
+}
+
 /* --- サウンド（簡易） --- */
 let audioCtx = null, soundOn = true;
 function beep(freq, dur, type) {
@@ -492,8 +530,25 @@ osc.start();
 osc.stop(audioCtx.currentTime + dur);
 } catch (_) { /* 続行 */}
 }
+let bgmTimer = null, bgmStep = 0, bgmMode = 'normal';
+const BGM_NOTES = {
+  normal: [262, 330, 392, 330, 294, 349, 440, 349],
+  shop: [392, 440, 494, 587, 494, 440, 392, 330],
+  house: [196, 208, 196, 185, 196, 208, 233, 220],
+};
+function setBgmMode(mode) {
+  bgmMode = mode;
+  if (bgmTimer) return;
+  bgmTimer = setInterval(() => {
+    if (!soundOn || !state.playing) return;
+    const notes = BGM_NOTES[bgmMode] || BGM_NOTES.normal;
+    beep(notes[bgmStep % notes.length], 0.32, 'triangle');
+    bgmStep++;
+  }, 360);
+}
 const sfx = {
-move: () => beep(220, 0.05),
+move: () => beep(200 + Math.random() * 60, 0.05, 'triangle'),
+coin: () => { beep(1568, 0.06); setTimeout(() => beep(2093, 0.1), 50); },
 slash: () => beep(660, 0.08, 'sawtooth'),
 hurt: () => beep(140, 0.15, 'sawtooth'),
 pickup: () => { beep(880, 0.07); setTimeout(() => beep(1320, 0.09), 60);},
@@ -503,9 +558,20 @@ trap: () => beep(90, 0.25, 'sawtooth'),
 function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
 
   /* --- 描画 --- */
+  const logHistory = [];
   function log(text) {
     $('#logOverlay').textContent = text;
     $('#menuLog').textContent = text;
+    logHistory.push(text);
+    if (logHistory.length > 30) logHistory.shift();
+    const histEl = $('#logHistory');
+    if (histEl) {
+      histEl.innerHTML = logHistory.slice().reverse()
+        .map(line => '<div></div>').join('');
+      [...histEl.children].forEach((el, i) => {
+        el.textContent = logHistory[logHistory.length - 1 - i];
+      });
+    }
   }
   function viewOrigin() {
     return {
@@ -577,6 +643,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     dot(state.player.x, state.player.y, '#ffffff', 4);
   }
   function render() {
+    boardEl.dataset.depth = state.floor <= 10 ? '1' : state.floor <= 20 ? '2' : '3';
     $('#hudFloor').textContent = state.floor;
     $('#hudHpText').textContent = state.hp + '/' + state.maxHp;
     $('#hpFill').style.width = Math.max(0, state.hp / state.maxHp * 100) + '%';
@@ -595,6 +662,13 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       (state.poison > 0 ? '　☠毒' : '') + (state.sleepTurns > 0 ? '　💤睡眠' : '');
 
     const o = viewOrigin();
+    if (render.lastOrigin &&
+        (render.lastOrigin.x !== o.x || render.lastOrigin.y !== o.y)) {
+      entitiesEl.classList.add('noTrans');
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => entitiesEl.classList.remove('noTrans')));
+    }
+    render.lastOrigin = o;
     let html = '';
     for (let vy = 0; vy < VIEW_Y; vy++) {
       for (let vx = 0; vx < VIEW_X; vx++) {
@@ -609,6 +683,12 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           glyph = img('stairs');
         } else if (state.chest && state.chest.x === x && state.chest.y === y) {
           glyph = img('chest');
+        } else if (state.fountain && state.fountain.x === x && state.fountain.y === y) {
+          glyph = '<span class="eventGlyph">⛲</span>';
+          classes.push('fountainCell');
+        } else if (state.altar && state.altar.x === x && state.altar.y === y) {
+          glyph = '<span class="eventGlyph">🗿</span>';
+          classes.push('altarCell');
         } else if (state.shopkeeper && state.shopkeeper.x === x &&
             state.shopkeeper.y === y) {
           glyph = img('shopkeeper');
@@ -647,7 +727,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     }
     for (const enemy of state.enemies) {
       const id = 'e' + enemy.id;
-      upsertEntity(id, 'enemy', img(enemy.kind), enemy.x, enemy.y,
+      upsertEntity(id, 'enemy', img(MONSTERS[enemy.kind].sprite || enemy.kind), enemy.x, enemy.y,
         enemy.hp / enemy.maxHp);
       seen.add(id);
     }
@@ -812,6 +892,12 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     state.floorItems = gen.floorItems;
     state.shopItems = gen.shopItems;
     state.shopkeeper = gen.shopkeeper || null;
+    state.fountain = gen.fountain || null;
+    state.altar = gen.altar || null;
+    state.isShopFloor = !!gen.isShop;
+    state.isHouseFloor = !!gen.isMonsterHouse;
+    updateRecords(r => { r.deepest = Math.max(r.deepest, floor); });
+    setBgmMode(gen.isMonsterHouse ? 'house' : gen.isShop ? 'shop' : 'normal');
     state.chest = gen.chest;
     state.hiddenTraps = gen.hiddenTraps;
     state.explored = new Set();
@@ -819,6 +905,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     render();
     if (gen.isMonsterHouse) log('モンスターハウスだ！ 囲まれる前に逃げるか戦うか…。');
     else if (gen.isShop) log('店がある。商品に乗ると買える。');
+    else if (gen.fountain) log('泉の気配がする…。');
+    else if (gen.altar) log('祭壇の気配がする…。');
     return gen;
   }
   function saveRun() {
@@ -836,7 +924,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         facing: state.facing, player: state.player,
         stairs: state.stairs, gem: state.gem, enemies: state.enemies,
         floorItems: state.floorItems, shopItems: state.shopItems,
-        shopkeeper: state.shopkeeper,
+        shopkeeper: state.shopkeeper, fountain: state.fountain, altar: state.altar,
+        isShopFloor: state.isShopFloor, isHouseFloor: state.isHouseFloor,
         chest: state.chest, hiddenTraps: state.hiddenTraps,
         walls: [...state.walls], explored: [...(state.explored || [])],
       }));
@@ -914,6 +1003,11 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       state.floorItems = resumeSave.floorItems || [];
       state.shopItems = resumeSave.shopItems || [];
       state.shopkeeper = resumeSave.shopkeeper || null;
+      state.fountain = resumeSave.fountain || null;
+      state.altar = resumeSave.altar || null;
+      state.isShopFloor = !!resumeSave.isShopFloor;
+      state.isHouseFloor = !!resumeSave.isHouseFloor;
+      setBgmMode(state.isHouseFloor ? 'house' : state.isShopFloor ? 'shop' : 'normal');
       state.chest = resumeSave.chest || null;
       state.hiddenTraps = resumeSave.hiddenTraps || [];
       clearEntities();
@@ -941,6 +1035,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       while (town.carried.length > 12) town.warehouse.push(town.carried.pop());
     }
     saveTown(town);
+    if (kind === 'clear') updateRecords(r => { r.clears++; });
     recordResult(kind === 'clear');
     const best = bestRecords();
     $('#overTitle').textContent =
@@ -964,6 +1059,8 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
     $('#bestFloor').textContent = best.floor || '-';
     $('#bestScore').textContent = best.score ? best.score.toLocaleString() : '-';
     $('#continueBtn').classList.toggle('hidden', !loadRun());
+    const recEl = $('#recordLine');
+    if (recEl) recEl.textContent = '🏆 ' + recordsText();
   }
 
   /* --- 戦闘 --- */
@@ -983,6 +1080,15 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   function killEnemy(enemy) {
     state.enemies = state.enemies.filter(e => e !== enemy);
     state.kills++;
+    updateRecords(r => { r.totalKills++; r.seen[enemy.kind] = true; });
+    if (MONSTERS[enemy.kind].ability === 'bomb' &&
+        cheby(enemy, state.player) <= 1) {
+      log('爆弾ゴブリンが爆発した！');
+      particles(enemy.x, enemy.y, '#fb923c');
+      shakeBoard();
+      damagePlayer(8, '爆発');
+      if (checkDeath()) return;
+    }
     const base = MONSTERS[enemy.kind];
     state.score += base.xp * 10 + state.floor * 2;
     log(base.name + 'を倒した！');
@@ -991,6 +1097,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       const gold = 10 + rand(30) + state.floor * 2;
       state.gold += gold;
       log(gold + 'ゴールドを手に入れた。');
+      sfx.coin();
     } else if (Math.random() < 0.12) {
       state.floorItems.push({ x: enemy.x, y: enemy.y, kind: pick(ITEM_KINDS) });
     }
@@ -1102,6 +1209,14 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           }
           break;
         }
+        if (base.ability === 'shoot' && dist >= 2 && dist <= 4 &&
+          enemy.turnCount % 2 === 0 && hasLineOfSight(enemy, state.player)) {
+          log('弓兵が矢を放った！');
+          await projectile(enemy.x, enemy.y, state.player.x, state.player.y, 'arrows');
+          damagePlayer(enemy.atk, '弓兵の矢');
+          if (checkDeath()) return;
+          break;
+        }
         if (base.ability === 'breath' && dist >= 2 && dist <= 3 &&
           hasLineOfSight(enemy, state.player) &&
           enemy.turnCount % 3 === 0) {
@@ -1190,14 +1305,14 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
           await sleep(120);
           killEnemy(enemy);
         } else {
-          if (enemy.kind === 'slime' && !enemy.splitDone && Math.random() < 0.18) {
+          if ((enemy.kind === 'slime' || enemy.kind === 'kingSlime') && !enemy.splitDone && Math.random() < 0.18) {
             enemy.splitDone = true;
             const cell = DIR_LIST
               .map(dd => ({ x: enemy.x + dd.x, y: enemy.y + dd.y }))
               .find(c => inBoard(c.x, c.y) && !state.walls.has(key(c.x, c.y)) &&
                 !enemyAt(c.x, c.y) && !(c.x === state.player.x && c.y === state.player.y));
             if (cell) {
-              const child = makeEnemy('slime', cell.x, cell.y, state.floor);
+              const child = makeEnemy(enemy.kind === 'kingSlime' ? 'kingSlime' : 'slime', cell.x, cell.y, state.floor);
               child.alert = true;
               child.splitDone = true;  // 分裂した子はさらに分裂しない
               state.enemies.push(child);
@@ -1232,6 +1347,50 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
         await sleep(250);
         startFloor(state.floor + 1);
         await floorBanner('地下 ' + state.floor + ' 階');
+        return true;
+      }
+      if (state.fountain && state.fountain.x === nx && state.fountain.y === ny) {
+        state.fountain = null;
+        state.hp = state.maxHp;
+        state.poison = 0;
+        log('泉の水を飲んだ！ HP全回復、毒も治った。');
+        particles(nx, ny, '#7dd3fc');
+        sfx.level();
+        render();
+        return true;
+      }
+      if (state.altar && state.altar.x === nx && state.altar.y === ny) {
+        const choice = await showEvent('🗿', '祭壇',
+          '古い祭壇だ。一度だけ祈ることができる。',
+          [
+            { id: 'enhance', label: '装備を強化', note: '装備中の武器と盾の+値が1上がる' },
+            { id: 'uncurse', label: '呪いを解く', note: '持ち物の呪いを全て解く' },
+            { id: 'leave', label: '立ち去る', note: 'あとで祈れる' },
+          ]);
+        if (choice !== 'leave') {
+          state.altar = null;
+          if (choice === 'enhance') {
+            let n = 0;
+            for (const slot of ['weapon', 'shield']) {
+              const eq = equippedItem(slot);
+              if (eq) { eq.plus = Math.min(9, eq.plus + 1); n++; }
+            }
+            log(n ? '祭壇の光で装備が強化された！' : '装備していないので何も起きなかった…。');
+          } else {
+            let n = 0;
+            const uncurseAll = items => {
+              for (const i of items) {
+                if (i.kind === 'equipment' && i.cursed) { i.cursed = false; n++; }
+                if (Array.isArray(i.contents)) uncurseAll(i.contents);
+              }
+            };
+            uncurseAll(state.inventory);
+            log(n ? '呪いが解けた！' : '呪われた物はなかった。');
+          }
+          particles(nx, ny, '#fde68a');
+          sfx.level();
+        }
+        render();
         return true;
       }
       if (state.shopkeeper && state.shopkeeper.x === nx &&
@@ -1375,6 +1534,40 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   }
   async function takeTurn(dirName) {
     if (!state.playing || state.busy || state.padEditing) return;
+    if (state.diagLock && DIRS[dirName] && DIRS[dirName].x && DIRS[dirName].y) {
+      return;  // 斜めロック中は斜め入力を無効化
+    }
+    if (state.dashMode && !state.faceMode && dirName !== 'wait' &&
+        state.sleepTurns <= 0) {
+      state.busy = true;
+      const d = DIRS[dirName];
+      for (let stepCount = 0; stepCount < 40 && state.playing; stepCount++) {
+        const nx = state.player.x + d.x, ny = state.player.y + d.y;
+        if (!inBoard(nx, ny) || state.walls.has(key(nx, ny))) break;
+        if (d.x && d.y &&
+            (state.walls.has(key(state.player.x + d.x, state.player.y)) ||
+             state.walls.has(key(state.player.x, state.player.y + d.y)))) break;
+        if (enemyAt(nx, ny)) break;
+        if (state.floorItems.some(i => i.x === nx && i.y === ny)) break;
+        if (state.shopItems.some(i => i.x === nx && i.y === ny)) break;
+        if (state.stairs && state.stairs.x === nx && state.stairs.y === ny) break;
+        if (state.gem && state.gem.x === nx && state.gem.y === ny) break;
+        if (state.chest && state.chest.x === nx && state.chest.y === ny) break;
+        if (state.fountain && state.fountain.x === nx && state.fountain.y === ny) break;
+        if (state.altar && state.altar.x === nx && state.altar.y === ny) break;
+        if (state.shopkeeper && state.shopkeeper.x === nx &&
+            state.shopkeeper.y === ny) break;
+        state.actedCombat = false;
+        const consumed = await playerStep(dirName);
+        if (!consumed || !state.playing) break;
+        await enemyTurn();
+        if (!state.playing) break;
+        if (state.enemies.some(e => cheby(e, state.player) <= 1)) break;
+        await sleep(55);
+      }
+      state.busy = false;
+      return;
+    }
     if (state.faceMode && dirName !== 'wait') {
       const d = DIRS[dirName];
       state.faceDir = { x: d.x, y: d.y };
@@ -1634,6 +1827,22 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       state.poison = 0;
       log('解毒ポーションを使った。毒が治った。');
       sfx.pickup();
+    } else if (kind === 'potionPower') {
+      state.baseAtk++;
+      log('力のポーション！ 基礎攻撃力が上がった（ATK ' + playerAtk() + '）。');
+      particles(state.player.x, state.player.y, '#fda4af');
+      sfx.level();
+    } else if (kind === 'scrollConfuse') {
+      let n = 0;
+      for (const e of state.enemies) {
+        if (cheby(e, state.player) <= 3) { e.confused = 5; e.alert = true; n++; }
+      }
+      log('混乱の巻物！ ' + n + '体の敵が混乱した。');
+      sfx.level();
+    } else if (kind === 'breadLarge') {
+      state.hunger = 100;
+      log('大きなパンを食べた。満腹だ！');
+      sfx.pickup();
     } else if (kind === 'bread') {
       state.hunger = Math.min(100, state.hunger + 60);
       log('パンを食べた。満腹度' + state.hunger + '。');
@@ -1806,6 +2015,7 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
   });
   $('#menuBtn').addEventListener('click', () => {
     if (state.padEditing) return;
+    $('#menuRecords').textContent = '🏆 ' + recordsText();
     $('#menuOverlay').classList.remove('hidden');
   });
   $('#faceBtn').addEventListener('click', () => {
@@ -1815,6 +2025,23 @@ function vibrate(ms) { if (navigator.vibrate) navigator.vibrate(ms);}
       ? '向き変更モードON：方向キーで向きだけ変える。中央（・）で攻撃。'
       : '向き変更モードOFF');
     render();
+  });
+  $('#dashBtn').addEventListener('click', () => {
+    state.dashMode = !state.dashMode;
+    $('#dashBtn').classList.toggle('on', state.dashMode);
+    log(state.dashMode ? 'ダッシュモードON：方向入力で一気に進む。' : 'ダッシュモードOFF');
+  });
+  $('#diagBtn').addEventListener('click', () => {
+    state.diagLock = !state.diagLock;
+    $('#diagBtn').classList.toggle('on', state.diagLock);
+    log(state.diagLock ? '斜めロックON：斜め入力を無効化。' : '斜めロックOFF');
+  });
+  $('#helpBtn').addEventListener('click', () => {
+    $('#menuOverlay').classList.add('hidden');
+    $('#helpOverlay').classList.remove('hidden');
+  });
+  $('#helpCloseBtn').addEventListener('click', () => {
+    $('#helpOverlay').classList.add('hidden');
   });
   $('#menuCloseBtn').addEventListener('click', () => {
     $('#menuOverlay').classList.add('hidden');
