@@ -748,3 +748,9 @@ h1 .logoMain{
 h1 .logoSub{
   margin-left:.5em;font-size:.52em;font-weight:900;letter-spacing:.14em;vertical-align:.35em;
   color:#9fd8ff;text-shadow:0 0 8px rgba(80,180,255,.85),0 1px 0 rgba(4,20,40,.9)}
+
+/* ---- 長押し時のテキスト選択・コールアウト防止 ---- */
+html,body,button,.board,.padOverlay,.hudOverlay,.logOverlay,.modal{
+  -webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent}
