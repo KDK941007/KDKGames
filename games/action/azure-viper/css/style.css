@@ -64,3 +64,12 @@ body.playing .app{width:100%;max-width:none;padding:0;height:100dvh;display:grid
 .pausePanel .primaryBtn{margin:8px auto;min-height:50px}
 .pauseBtns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
 .dangerBtn{display:block;margin:10px auto 2px;border-color:#7f1d3a;color:#ffb3c1}
+
+.shipBtn{background:rgba(20,28,64,.8);border:1px solid #2b3a7a;color:#c7d2fe;border-radius:999px;padding:8px 14px;font-weight:900;cursor:pointer;font-size:13px}
+.shipBtn.sel{background:#ffd166;color:#3a2a00;border-color:#ffd166}
+.bombBtn{position:absolute;right:96px;bottom:10px;width:76px;height:76px;border-radius:50%;
+  border:2px solid #ff8fa3;background:rgba(80,10,24,.85);color:#ffb3c1;font-weight:1000;font-size:13px;
+  cursor:pointer;touch-action:none}
+.bombBtn:active{background:#ff5d73;color:#fff}
+.hudCombo{color:#ffd166}
+.powerMeter{right:182px}

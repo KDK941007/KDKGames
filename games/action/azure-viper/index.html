@@ -14,13 +14,21 @@
     <div class="kicker">HORIZONTAL SCROLLING SHOOTER</div>
     <h1>アズールバイパー</h1>
     <div class="subtitle">〜 蒼天の翼 〜</div>
-    <p class="lead">全3ステージの横スクロールシューティング。カプセルでパワーメーターを進め、ミサイル・レーザー・オプション・バリアを装備してボスを撃破せよ。</p>
+    <p class="lead">全5ステージの横スクロールシューティング。カプセルでパワーメーターを進め、ミサイル・レーザー・オプション・バリアを装備し、中ボスと最終ボスを撃破せよ。</p>
     <div class="howto">
       <div>🖱 ドラッグ／矢印キー・WASD：移動（ショットは自動連射）</div>
       <div>⚡ POWERボタン／スペース：パワーメーターで選択中の装備を確定</div>
+      <div>💣 BOMBボタン／Xキー：画面全体攻撃＋敵弾消去（残数制）</div>
+      <div>🔥 連続撃破でコンボ倍率アップ。ノーミスでステージクリアボーナス</div>
       <div>🛡 バリア中は被弾を防げる。地形にぶつかるとミス</div>
     </div>
-    <div class="bestBox">HI-SCORE <strong id="bestStart">0</strong><div id="bestDetail" class="bestDetail"></div></div>
+    <div class="bestBox">HI-SCORE <strong id="bestStart">0</strong><div id="bestDetail" class="bestDetail"></div>
+      <div id="recordLine" class="bestDetail"></div></div>
+    <div class="settingRow" role="group" aria-label="自機選択">
+      <span>自機</span>
+      <button class="shipBtn" data-ship="viper" type="button">🛩 アズールバイパー（バランス型）</button>
+      <button class="shipBtn" data-ship="crimson" type="button">🔺 クリムゾンファング（重装・高火力・判定小）</button>
+    </div>
     <div class="settingRow" role="group" aria-label="難易度">
       <span>難易度</span>
       <button class="diffBtn" data-diff="easy" type="button">やさしい</button>
@@ -32,6 +40,7 @@
       <span id="sensStartVal">1.4</span></div>
     <button id="startBtn" class="primaryBtn" type="button">▶ 出撃する</button>
     <div class="startFooter">
+      <button id="autoPowerBtn" class="miniBtn" type="button">⚡ 自動確定 OFF</button>
       <button id="soundBtn" class="miniBtn" type="button">🔊 SOUND ON</button>
       <a class="miniBtn" href="../../../index.html">← ポータルへ戻る</a>
     </div>
@@ -44,9 +53,12 @@
         <span id="hudScore">SCORE 0</span>
         <span id="hudStage">STAGE 1</span>
         <span id="hudLives">🛩×3</span>
+        <span id="hudBombs">💣×2</span>
+        <span id="hudCombo" class="hudCombo"></span>
       </div>
       <div id="bossBar" class="bossBar hidden"><span>BOSS</span><div class="bossGauge"><i id="bossFill"></i></div></div>
       <div id="powerMeter" class="powerMeter"></div>
+      <button id="bombBtn" class="bombBtn" type="button">💣<br>BOMB</button>
       <button id="powerBtn" class="powerBtn" type="button">⚡<br>POWER</button>
       <button id="pauseBtn" class="pauseBtn" type="button" aria-label="ポーズ">⏸</button>
       <div id="pauseOverlay" class="pauseOverlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
@@ -59,6 +71,7 @@
           <div class="pauseBtns">
             <button id="soundPauseBtn" class="miniBtn" type="button">🔊 SOUND ON</button>
             <button id="vibrateBtn" class="miniBtn" type="button">📳 振動 ON</button>
+            <button id="autoPowerPauseBtn" class="miniBtn" type="button">⚡ 自動確定 OFF</button>
           </div>
           <button id="pauseBackBtn" class="miniBtn dangerBtn" type="button">🏰 スタート画面に戻る</button>
         </div>
