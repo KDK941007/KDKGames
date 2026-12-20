@@ -30,7 +30,29 @@
       rock: '#3f2a1d', rockEdge: '#b45309', length: 65, bossHp: 480 },
   ];
 
-  let soundOn = true;
+  const DIFFS = {
+    easy:   { label: 'やさしい', lives: 5, enemyHp: 0.8, bulletSpd: 0.8, scoreMul: 0.8 },
+    normal: { label: 'ふつう', lives: 3, enemyHp: 1, bulletSpd: 1, scoreMul: 1 },
+    hard:   { label: 'きびしい', lives: 2, enemyHp: 1.35, bulletSpd: 1.25, scoreMul: 1.5 },
+  };
+  const settings = { sound: true, vibrate: true, sensitivity: 1.35, difficulty: 'normal' };
+  try {
+    const saved = JSON.parse(localStorage.getItem('azure_viper_settings') || '{}');
+    if (saved && typeof saved === 'object') {
+      if (typeof saved.sound === 'boolean') settings.sound = saved.sound;
+      if (typeof saved.vibrate === 'boolean') settings.vibrate = saved.vibrate;
+      if (Number.isFinite(saved.sensitivity)) settings.sensitivity = Math.max(0.8, Math.min(2.2, saved.sensitivity));
+      if (DIFFS[saved.difficulty]) settings.difficulty = saved.difficulty;
+    }
+  } catch (e) { /* ignore */ }
+  function saveSettings() {
+    try { localStorage.setItem('azure_viper_settings', JSON.stringify(settings)); } catch (e) {}
+  }
+  function diff() { return DIFFS[settings.difficulty] || DIFFS.normal; }
+  function vibrate(pattern) {
+    if (settings.vibrate && navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} }
+  }
+  let soundOn = settings.sound;
   let audioCtx = null, bgmTimer = null, bgmStep = 0, bgmMode = 'stage';
   function audio() {
     if (!audioCtx) {
@@ -81,15 +103,17 @@
   const state = {
     playing: false, paused: false, stage: 0, time: 0, scroll: 0,
     score: 0, lives: 3, powerGauge: 0, boss: null, bossWarned: false,
-    stageClearTimer: 0, shake: 0, flash: 0,
+    stageClearTimer: 0, shake: 0, flash: 0, loop: 1, continues: 3,
+    bossDeath: null, furthestStage: 1,
   };
   const player = {
-    x: 120, y: H / 2, r: 13, speedLv: 0, missile: false, double: false,
-    laser: false, options: 0, barrier: 0, invuln: 0, dead: 0, fireTimer: 0,
+    x: 120, y: H / 2, r: 13, speedLv: 0, missile: false, missileLv: 0,
+    double: false, laser: false, laserLv: 0, options: 0, barrier: 0,
+    invuln: 0, dead: 0, fireTimer: 0, engineTimer: 0,
     trail: [],
   };
   let bullets = [], enemyBullets = [], enemies = [], capsules = [],
-      particles = [], missiles = [], stars = [], rocks = [];
+      particles = [], missiles = [], stars = [], rocks = [], popups = [], rings = [];
   let spawnTimer = 0, formationCount = 0;
 
   for (let i = 0; i < 130; i++) {
@@ -97,19 +121,50 @@
       s: Math.random() * 2 + 0.5, v: 30 + Math.random() * 140 });
   }
 
+  function bestRecord() {
+    try {
+      const rec = JSON.parse(localStorage.getItem('azure_viper_best_record') || 'null');
+      if (rec && Number.isFinite(rec.score)) return rec;
+    } catch (e) { /* ignore */ }
+    return { score: bestScore(), stage: 0, loop: 0, date: '', difficulty: '' };
+  }
   function bestScore() {
     try { return Number(localStorage.getItem('azure_viper_best') || 0); }
     catch (e) { return 0; }
   }
   function saveBest() {
     try {
-      if (state.score > bestScore()) localStorage.setItem('azure_viper_best', String(state.score));
+      if (state.score > bestScore()) {
+        localStorage.setItem('azure_viper_best', String(state.score));
+        const now = new Date();
+        localStorage.setItem('azure_viper_best_record', JSON.stringify({
+          score: state.score, stage: state.furthestStage, loop: state.loop,
+          difficulty: diff().label,
+          date: now.getFullYear() + '/' + (now.getMonth() + 1) + '/' + now.getDate(),
+        }));
+      }
     } catch (e) { /* ignore */ }
+  }
+  function refreshBest() {
+    const rec = bestRecord();
+    $('#bestStart').textContent = rec.score.toLocaleString();
+    $('#bestDetail').textContent = rec.score > 0 && rec.stage
+      ? rec.loop + '周目 STAGE ' + rec.stage + ' 到達' +
+        (rec.difficulty ? '（' + rec.difficulty + '）' : '') +
+        (rec.date ? ' ' + rec.date : '')
+      : '';
+  }
+  function addScore(base, x, y) {
+    const pts = Math.round(base * diff().scoreMul * state.loop);
+    state.score += pts;
+    if (x !== undefined) popups.push({ x, y, text: '+' + pts.toLocaleString(), life: 0.9 });
+    return pts;
   }
 
   function resetPower() {
-    player.speedLv = 0; player.missile = false; player.double = false;
-    player.laser = false; player.options = 0; player.barrier = 0;
+    player.speedLv = 0; player.missile = false; player.missileLv = 0;
+    player.double = false; player.laser = false; player.laserLv = 0;
+    player.options = 0; player.barrier = 0;
     state.powerGauge = 0;
     renderPowerMeter();
   }
@@ -118,9 +173,9 @@
     el.innerHTML = POWER_SLOTS.map((s, i) => {
       const maxed =
         (s.id === 'speed' && player.speedLv >= 4) ||
-        (s.id === 'missile' && player.missile) ||
+        (s.id === 'missile' && player.missileLv >= 2) ||
         (s.id === 'double' && player.double && !player.laser) ||
-        (s.id === 'laser' && player.laser) ||
+        (s.id === 'laser' && player.laserLv >= 3) ||
         (s.id === 'option' && player.options >= 2) ||
         (s.id === 'barrier' && player.barrier >= 3);
       return '<div class="slot' + (state.powerGauge === i + 1 ? ' sel' : '') +
@@ -134,9 +189,9 @@
     const id = POWER_SLOTS[idx].id;
     let ok = true;
     if (id === 'speed') { if (player.speedLv < 4) player.speedLv++; else ok = false; }
-    else if (id === 'missile') { if (!player.missile) player.missile = true; else ok = false; }
-    else if (id === 'double') { if (!player.double) { player.double = true; player.laser = false; } else ok = false; }
-    else if (id === 'laser') { if (!player.laser) { player.laser = true; player.double = false; } else ok = false; }
+    else if (id === 'missile') { if (player.missileLv < 2) { player.missileLv++; player.missile = true; } else ok = false; }
+    else if (id === 'double') { if (!player.double) { player.double = true; player.laser = false; player.laserLv = 0; } else ok = false; }
+    else if (id === 'laser') { if (player.laserLv < 3) { player.laserLv++; player.laser = true; player.double = false; } else ok = false; }
     else if (id === 'option') { if (player.options < 2) player.options++; else ok = false; }
     else if (id === 'barrier') { player.barrier = 3; }
     if (!ok) return;
@@ -146,28 +201,41 @@
     renderPowerMeter();
   }
 
-  function burst(x, y, color, n) {
+  function burst(x, y, color, n, big) {
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * 180;
+      const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * (big ? 320 : 190);
       particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
-        life: 0.5 + Math.random() * 0.4, color, s: 2 + Math.random() * 3 });
+        life: 0.5 + Math.random() * (big ? 0.9 : 0.45), color,
+        s: 2 + Math.random() * (big ? 5 : 3), drag: 2.2 });
     }
+    if (big) rings.push({ x, y, r: 8, vr: 340, life: 0.45, color });
+  }
+  function explode(x, y, big) {
+    burst(x, y, '#ffd166', big ? 46 : 16, big);
+    burst(x, y, '#ff8fa3', big ? 34 : 12, big);
+    burst(x, y, '#fff7ed', big ? 18 : 6, big);
+    if (big) { state.flash = Math.max(state.flash, 0.22); state.shake = Math.max(state.shake, 0.45); }
   }
 
   function startStage(n) {
     state.stage = n; state.time = 0; state.scroll = 0;
     state.boss = null; state.bossWarned = false; state.stageClearTimer = 0;
     bullets = []; enemyBullets = []; enemies = []; capsules = [];
-    missiles = []; rocks = []; spawnTimer = 1.2; formationCount = 0;
+    missiles = []; rocks = []; popups = []; rings = []; state.bossDeath = null;
+    spawnTimer = 1.2; formationCount = 0;
+    state.furthestStage = Math.max(state.furthestStage, n + 1);
     player.x = 120; player.y = H / 2; player.dead = 0; player.invuln = 2;
     player.trail = [];
-    $('#hudStage').textContent = 'STAGE ' + (n + 1);
+    $('#hudStage').textContent = (state.loop > 1 ? state.loop + '周目 ' : '') + 'STAGE ' + (n + 1);
     $('#bossBar').classList.add('hidden');
     startBgm('stage');
     updateHud();
   }
   function startGame() {
-    state.score = 0; state.lives = 3; state.playing = true; state.paused = false;
+    state.score = 0; state.lives = diff().lives; state.playing = true; state.paused = false;
+    state.loop = 1; state.continues = 3; state.furthestStage = 1;
+    $('#pauseOverlay').classList.add('hidden');
+    $('#pauseBtn').textContent = '⏸';
     resetPower();
     $('#startScreen').classList.add('hidden');
     $('#overScreen').classList.add('hidden');
@@ -175,6 +243,31 @@
     document.body.classList.add('playing');
     audio();
     startStage(0);
+    lastTs = performance.now();
+    requestAnimationFrame(frame);
+  }
+  function backToStart() {
+    state.playing = false; state.paused = false;
+    stopBgm();
+    saveBest();
+    $('#pauseOverlay').classList.add('hidden');
+    $('#pauseBtn').textContent = '⏸';
+    $('#gameScreen').classList.add('hidden');
+    $('#overScreen').classList.add('hidden');
+    $('#startScreen').classList.remove('hidden');
+    document.body.classList.remove('playing');
+    refreshBest();
+  }
+  function continueGame() {
+    if (state.continues <= 0) return;
+    state.continues--;
+    state.lives = diff().lives; state.playing = true; state.paused = false;
+    resetPower();
+    $('#overScreen').classList.add('hidden');
+    $('#gameScreen').classList.remove('hidden');
+    document.body.classList.add('playing');
+    audio();
+    startStage(state.stage);
     lastTs = performance.now();
     requestAnimationFrame(frame);
   }
@@ -192,6 +285,9 @@
       : 'STAGE ' + (state.stage + 1) + ' で撃墜された…。';
     $('#overScore').textContent = state.score.toLocaleString();
     $('#overBest').textContent = bestScore().toLocaleString();
+    const contBtn = $('#continueBtn');
+    contBtn.classList.toggle('hidden', cleared || state.continues <= 0);
+    contBtn.textContent = 'コンティニュー（残り' + state.continues + '回・スコア引き継ぎ）';
   }
   function updateHud() {
     $('#hudScore').textContent = 'SCORE ' + state.score.toLocaleString();
@@ -206,9 +302,14 @@
       bat:    { hp: 2, r: 17, score: 200, img: 'enemyBat' },
       heavy:  { hp: 10, r: 30, score: 500, img: 'enemyHeavy' },
       turret: { hp: 6, r: 18, score: 300, img: 'enemyHeavy' },
+      crawler: { hp: 4, r: 17, score: 250, img: 'enemyBat' },
+      spreader: { hp: 8, r: 24, score: 400, img: 'enemySaucer' },
     }[kind];
-    enemies.push(Object.assign({ kind, x, y, t: 0, fireTimer: 1 + Math.random() * 1.5,
-      baseY: y, phase: Math.random() * Math.PI * 2 }, base, extra || {}));
+    const e = Object.assign({ kind, x, y, t: 0, fireTimer: 1 + Math.random() * 1.5,
+      baseY: y, phase: Math.random() * Math.PI * 2 }, base, extra || {});
+    e.hp = Math.max(1, Math.round(e.hp * diff().enemyHp * (1 + (state.loop - 1) * 0.35)));
+    e.maxHp = e.hp;
+    enemies.push(e);
   }
   function spawnWave() {
     const st = state.stage;
@@ -225,8 +326,14 @@
       const y = 70 + Math.random() * (H - 140);
       spawnEnemy('bat', W + 40, y);
       if (st >= 1) spawnEnemy('bat', W + 110, H - y);
-    } else if (roll < 0.9) { // 重装
+    } else if (roll < 0.86) { // 重装
       spawnEnemy('heavy', W + 60, 110 + Math.random() * (H - 220));
+    } else if (roll < 0.93 && st >= 1) { // 壁這い（上下の壁沿いを進む）
+      const top = Math.random() < 0.5;
+      spawnEnemy('crawler', W + 40, top ? 46 : H - 46, { top });
+      spawnEnemy('crawler', W + 110, top ? 46 : H - 46, { top });
+    } else if (roll < 0.97 && st >= 1) { // ばらまき（停滞して放射弾）
+      spawnEnemy('spreader', W + 60, 120 + Math.random() * (H - 240));
     } else { // 砲台（上下の岩壁上）
       const top = Math.random() < 0.5;
       spawnEnemy('turret', W + 40, top ? 52 : H - 52, { top });
@@ -234,7 +341,8 @@
   }
   function spawnBoss() {
     const cfg = STAGES[state.stage];
-    state.boss = { x: W + 160, y: H / 2, hp: cfg.bossHp, maxHp: cfg.bossHp,
+    const bossHp = Math.round(cfg.bossHp * diff().enemyHp * (1 + (state.loop - 1) * 0.5));
+    state.boss = { x: W + 160, y: H / 2, hp: bossHp, maxHp: bossHp,
       r: 78, t: 0, phase: 'enter', fireTimer: 1, spiral: 0, entered: false };
     $('#bossBar').classList.remove('hidden');
     startBgm('boss');
@@ -248,6 +356,7 @@
   document.addEventListener('keydown', e => {
     keys[e.key.toLowerCase()] = true;
     if (e.key === ' ') { e.preventDefault(); activatePower(); }
+    if ((e.key === 'Escape' || e.key.toLowerCase() === 'p') && state.playing) setPaused(!state.paused);
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(e.key.toLowerCase())) e.preventDefault();
   });
   document.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
@@ -266,8 +375,8 @@
   canvas.addEventListener('pointermove', e => {
     if (!drag) return;
     const p = canvasPos(e);
-    player.x += (p.x - drag.lx) * 1.35;
-    player.y += (p.y - drag.ly) * 1.35;
+    player.x += (p.x - drag.lx) * settings.sensitivity;
+    player.y += (p.y - drag.ly) * settings.sensitivity;
     drag = { lx: p.x, ly: p.y };
   });
   const endDrag = () => { drag = null; };
@@ -276,10 +385,16 @@
   $('#powerBtn').addEventListener('pointerdown', e => {
     e.preventDefault(); e.stopPropagation(); activatePower();
   });
-  $('#pauseBtn').addEventListener('click', () => {
-    state.paused = !state.paused;
-    $('#pauseBtn').textContent = state.paused ? '▶' : '⏸';
-  });
+  function setPaused(v) {
+    if (!state.playing) return;
+    state.paused = v;
+    $('#pauseBtn').textContent = v ? '▶' : '⏸';
+    $('#pauseOverlay').classList.toggle('hidden', !v);
+    if (v) syncSettingsUi();
+  }
+  $('#pauseBtn').addEventListener('click', () => setPaused(!state.paused));
+  $('#resumeBtn').addEventListener('click', () => setPaused(false));
+  $('#pauseBackBtn').addEventListener('click', backToStart);
 
   // ---- 更新 ----
   function playerHit() {
@@ -288,21 +403,23 @@
       player.barrier--;
       player.invuln = 1;
       sfx.hit();
-      burst(player.x, player.y, '#5eead4', 12);
+      vibrate(40);
+      burst(player.x, player.y, '#5eead4', 16);
+      rings.push({ x: player.x, y: player.y, r: 20, vr: 260, life: 0.35, color: '#5eead4' });
       renderPowerMeter();
       return;
     }
     player.dead = 1.6;
     state.lives--;
-    state.shake = 0.5;
+    state.shake = 0.6;
     sfx.bigExplosion();
-    burst(player.x, player.y, '#ffb3c1', 40);
-    burst(player.x, player.y, '#ffd166', 24);
+    vibrate([80, 40, 120]);
+    explode(player.x, player.y, true);
     updateHud();
   }
   function fireFrom(x, y) {
     if (player.laser) {
-      bullets.push({ x: x + 26, y, vx: 900, vy: 0, r: 5, dmg: 2, laser: true });
+      bullets.push({ x: x + 26, y, vx: 900, vy: 0, r: 4 + player.laserLv * 2, dmg: 1 + player.laserLv, laser: true, laserLv: player.laserLv });
     } else {
       bullets.push({ x: x + 26, y, vx: 760, vy: 0, r: 4, dmg: 1 });
       if (player.double) bullets.push({ x: x + 16, y: y - 6, vx: 620, vy: -300, r: 4, dmg: 1 });
@@ -343,6 +460,13 @@
       if (keys['arrowdown'] || keys['s']) player.y += sp * dt;
       player.x = Math.max(30, Math.min(W - 30, player.x));
       player.y = Math.max(26, Math.min(H - 26, player.y));
+      player.engineTimer -= dt;
+      if (player.engineTimer <= 0) {
+        player.engineTimer = 0.03;
+        particles.push({ x: player.x - 30, y: player.y + (Math.random() - 0.5) * 6,
+          vx: -190 - Math.random() * 90, vy: (Math.random() - 0.5) * 36,
+          life: 0.28, color: Math.random() < 0.5 ? '#67e8f9' : '#38bdf8', s: 3.5, drag: 0.5 });
+      }
       player.trail.unshift({ x: player.x, y: player.y });
       if (player.trail.length > 40) player.trail.pop();
       if (player.invuln > 0) player.invuln -= dt;
@@ -358,6 +482,9 @@
         }
         if (player.missile) {
           missiles.push({ x: player.x, y: player.y + 14, vx: 260, vy: 130, r: 6 });
+          if (player.missileLv >= 2) {
+            missiles.push({ x: player.x, y: player.y - 14, vx: 260, vy: -130, r: 6, up: true });
+          }
         }
         sfx.shoot();
       }
@@ -398,10 +525,13 @@
     for (const b of bullets) { b.x += b.vx * dt; b.y += b.vy * dt; }
     bullets = bullets.filter(b => b.x < W + 40 && b.y > -30 && b.y < H + 30);
     for (const m of missiles) {
-      m.vy += 520 * dt; m.x += m.vx * dt; m.y += m.vy * dt;
+      m.vy += (m.up ? -520 : 520) * dt; m.x += m.vx * dt; m.y += m.vy * dt;
       for (const r of rocks) {
-        if (m.x > r.x && m.x < r.x + r.w && m.y > r.botY) { m.y = r.botY; m.vy = 0; m.vx = 420; }
+        if (!m.up && m.x > r.x && m.x < r.x + r.w && m.y > r.botY) { m.y = r.botY; m.vy = 0; m.vx = 420; }
+        if (m.up && m.x > r.x && m.x < r.x + r.w && m.y < r.topH) { m.y = r.topH; m.vy = 0; m.vx = 420; }
       }
+      if (Math.random() < 0.7) particles.push({ x: m.x - 8, y: m.y, vx: -60, vy: 0,
+        life: 0.3, color: 'rgba(226,232,240,.8)', s: 3, drag: 1 });
     }
     missiles = missiles.filter(m => m.x < W + 40 && m.y < H + 30);
     for (const b of enemyBullets) { b.x += b.vx * dt; b.y += b.vy * dt; }
@@ -420,16 +550,33 @@
         if (e.x > W - 190) e.x -= 85 * dt;
         else { e.y = e.baseY + Math.sin(e.t * 1.4) * 70; e.x -= 14 * dt; }
       } else if (e.kind === 'turret') e.x -= 60 * dt;
+      else if (e.kind === 'crawler') {
+        e.x -= 120 * dt;
+        e.y = (e.top ? 46 : H - 46) + Math.sin(e.t * 5 + e.phase) * 10;
+      } else if (e.kind === 'spreader') {
+        if (e.x > W - 240) e.x -= 95 * dt;
+        else { e.y = e.baseY + Math.sin(e.t * 1.1 + e.phase) * 60; e.x -= 10 * dt; }
+      }
 
       e.fireTimer -= dt;
       const canShoot = e.kind === 'heavy' || e.kind === 'turret' ||
+        e.kind === 'crawler' || e.kind === 'spreader' ||
         (e.kind === 'saucer' && state.stage >= 1);
       if (canShoot && e.fireTimer <= 0 && e.x < W && e.x > player.x + 40 && player.dead <= 0) {
-        e.fireTimer = (e.kind === 'heavy' ? 1.5 : 2.1) - state.stage * 0.2;
+        e.fireTimer = ((e.kind === 'heavy' ? 1.5 : e.kind === 'spreader' ? 2.4 : 2.1)
+          - state.stage * 0.2) / (1 + (state.loop - 1) * 0.15);
         const dx = player.x - e.x, dy = player.y - e.y;
         const d = Math.hypot(dx, dy) || 1;
-        const spd = 215 + state.stage * 35;
-        enemyBullets.push({ x: e.x - 14, y: e.y, vx: dx / d * spd, vy: dy / d * spd, r: 5 });
+        const spd = (215 + state.stage * 35) * diff().bulletSpd * (1 + (state.loop - 1) * 0.12);
+        if (e.kind === 'spreader') {
+          for (let i = 0; i < 8; i++) {
+            const a = Math.PI + (i - 3.5) * 0.32 + Math.sin(e.t) * 0.15;
+            enemyBullets.push({ x: e.x - 14, y: e.y,
+              vx: Math.cos(a) * spd * 0.82, vy: Math.sin(a) * spd * 0.82, r: 5 });
+          }
+        } else {
+          enemyBullets.push({ x: e.x - 14, y: e.y, vx: dx / d * spd, vy: dy / d * spd, r: 5 });
+        }
         if (e.kind === 'heavy' && state.stage >= 2) {
           enemyBullets.push({ x: e.x - 14, y: e.y, vx: -spd, vy: -70, r: 5 });
           enemyBullets.push({ x: e.x - 14, y: e.y, vx: -spd, vy: 70, r: 5 });
@@ -438,7 +585,13 @@
     }
     enemies = enemies.filter(e => e.x > -70 && e.hp > 0);
 
-    // ボス
+    // ボス（撃破連鎖中も残骸を表示）
+    if (state.bossDeath) {
+      const bd = state.bossDeath;
+      ctx.globalAlpha = Math.max(0, bd.t / 1.5);
+      drawSprite(imgs.boss, bd.x, bd.y, 250, 250);
+      ctx.globalAlpha = 1;
+    }
     const boss = state.boss;
     if (boss) {
       boss.t += dt;
@@ -456,18 +609,18 @@
             for (let i = -1; i <= 1; i++) {
               const dx = player.x - boss.x, dy = player.y - boss.y + i * 60;
               const d = Math.hypot(dx, dy) || 1;
-              enemyBullets.push({ x: boss.x - 60, y: boss.y, vx: dx / d * 290, vy: dy / d * 290, r: 6 });
+              enemyBullets.push({ x: boss.x - 60, y: boss.y, vx: dx / d * 290 * diff().bulletSpd, vy: dy / d * 290 * diff().bulletSpd, r: 6 });
             }
           } else if (pat === 1) { // 扇状
             for (let i = 0; i < 7; i++) {
               const a = Math.PI + (i - 3) * 0.24;
-              enemyBullets.push({ x: boss.x - 60, y: boss.y, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, r: 6 });
+              enemyBullets.push({ x: boss.x - 60, y: boss.y, vx: Math.cos(a) * 240 * diff().bulletSpd, vy: Math.sin(a) * 240 * diff().bulletSpd, r: 6 });
             }
           } else { // 螺旋
             boss.spiral += 0.7;
             for (let i = 0; i < 2; i++) {
               const a = Math.PI + Math.sin(boss.spiral + i * Math.PI) * 0.9;
-              enemyBullets.push({ x: boss.x - 60, y: boss.y, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, r: 6 });
+              enemyBullets.push({ x: boss.x - 60, y: boss.y, vx: Math.cos(a) * 260 * diff().bulletSpd, vy: Math.sin(a) * 260 * diff().bulletSpd, r: 6 });
             }
           }
           if (Math.random() < 0.3) spawnEnemy('dart', boss.x - 40, boss.y - 90);
@@ -486,9 +639,9 @@
           b.dead = true;
           burst(b.x, b.y, '#fde68a', 4);
           if (e.hp <= 0) {
-            state.score += e.score;
+            addScore(e.score, e.x, e.y - 18);
             sfx.explosion();
-            burst(e.x, e.y, '#ffb3c1', 18);
+            explode(e.x, e.y, e.kind === 'heavy' || e.kind === 'spreader');
             if (e.formation) {
               const mates = enemies.filter(o => o.formation && o.hp > 0 && o !== e);
               if (mates.length === 0) dropCapsule(e.x, e.y);
@@ -504,16 +657,16 @@
         boss.hp -= b.dmg || 2;
         b.dead = true;
         burst(b.x, b.y, '#fde68a', 5);
-        if (boss.hp <= 0) {
-          state.score += 10000 * (state.stage + 1);
+        if (boss.hp <= 0 && !state.bossDeath) {
+          addScore(10000 * (state.stage + 1), boss.x, boss.y - 70);
           sfx.bigExplosion();
-          state.shake = 0.8; state.flash = 0.35;
-          burst(boss.x, boss.y, '#ffd166', 70);
-          burst(boss.x, boss.y, '#ffb3c1', 50);
+          vibrate([60, 40, 60, 40, 160]);
+          state.shake = 0.9; state.flash = 0.4;
+          explode(boss.x, boss.y, true);
+          state.bossDeath = { x: boss.x, y: boss.y, t: 1.5, tick: 0 };
           state.boss = null;
           enemyBullets = [];
           $('#bossBar').classList.add('hidden');
-          state.stageClearTimer = 2.6;
           updateHud();
         }
       }
@@ -522,12 +675,32 @@
     missiles = missiles.filter(m => !m.dead);
     enemies = enemies.filter(e => e.hp > 0);
 
-    // ステージクリア遷移
+    // ボス撃破の連鎖爆発
+    if (state.bossDeath) {
+      const bd = state.bossDeath;
+      bd.t -= dt; bd.tick -= dt;
+      if (bd.tick <= 0) {
+        bd.tick = 0.13;
+        explode(bd.x + (Math.random() - 0.5) * 150, bd.y + (Math.random() - 0.5) * 150, true);
+        sfx.explosion();
+        state.shake = Math.max(state.shake, 0.3);
+      }
+      if (bd.t <= 0) { state.bossDeath = null; state.stageClearTimer = 2.2; }
+    }
+    // ステージクリア遷移（全クリア後は2周目へ）
     if (state.stageClearTimer > 0) {
       state.stageClearTimer -= dt;
       if (state.stageClearTimer <= 0) {
-        if (state.stage >= STAGES.length - 1) { endGame(true); return; }
-        startStage(state.stage + 1);
+        if (state.stage >= STAGES.length - 1) {
+          state.loop++;
+          state.lives++;
+          popups.push({ x: W / 2, y: H / 2 - 90,
+            text: state.loop + '周目突入！ スコア' + state.loop + '倍', life: 2.2, big: true });
+          updateHud();
+          startStage(0);
+        } else {
+          startStage(state.stage + 1);
+        }
       }
     }
 
@@ -537,7 +710,7 @@
       if (c.x < -30) return false;
       if (player.dead <= 0 && Math.hypot(c.x - player.x, c.y - player.y) < c.r + 22) {
         state.powerGauge = Math.min(POWER_SLOTS.length, state.powerGauge + 1);
-        state.score += 50;
+        addScore(50, c.x, c.y - 16);
         sfx.capsule();
         renderPowerMeter();
         updateHud();
@@ -560,7 +733,7 @@
         for (const e of enemies) {
           if (Math.hypot(e.x - player.x, e.y - player.y) < e.r + player.r) {
             e.hp = 0;
-            burst(e.x, e.y, '#ffb3c1', 18);
+            explode(e.x, e.y, false);
             playerHit();
             break;
           }
@@ -575,8 +748,13 @@
 
     for (const p of particles) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      if (p.drag) { const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy *= k; }
     }
     particles = particles.filter(p => p.life > 0);
+    for (const pp of popups) { pp.y -= 42 * dt; pp.life -= dt; }
+    popups = popups.filter(pp => pp.life > 0);
+    for (const rg of rings) { rg.r += rg.vr * dt; rg.life -= dt; }
+    rings = rings.filter(rg => rg.life > 0);
     if (state.flash > 0) state.flash -= dt;
   }
 
@@ -610,6 +788,49 @@
     for (const s of stars) {
       ctx.fillStyle = 'rgba(255,255,255,' + (0.35 + s.s / 3) + ')';
       ctx.fillRect(s.x, s.y, s.s, s.s);
+    }
+    // 多層パララックス（遠景シルエット＋中景）
+    const layer = (speed, baseY, amp, color, seed) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(-20, H + 20);
+      for (let x = -20; x <= W + 20; x += 40) {
+        const wx = x + state.scroll * speed;
+        const y = baseY + Math.sin(wx * 0.008 + seed) * amp +
+          Math.sin(wx * 0.021 + seed * 2) * amp * 0.45;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W + 20, H + 20);
+      ctx.closePath(); ctx.fill();
+    };
+    if (state.stage === 0) { // 宇宙: 遠くの惑星＋小惑星帯
+      const px = ((W + 260 - state.scroll * 0.08) % (W + 520) + W + 520) % (W + 520) - 260;
+      const pg = ctx.createRadialGradient(px - 30, 96, 10, px, 130, 110);
+      pg.addColorStop(0, 'rgba(147,197,253,.75)');
+      pg.addColorStop(1, 'rgba(30,58,138,.15)');
+      ctx.fillStyle = pg;
+      ctx.beginPath(); ctx.arc(px, 130, 96, 0, Math.PI * 2); ctx.fill();
+      layer(0.35, H - 58, 26, 'rgba(30,41,82,.55)', 3);
+      layer(0.7, H - 26, 18, 'rgba(15,23,52,.75)', 7);
+    } else if (state.stage === 1) { // 惑星上空: 雲海と山並み
+      layer(0.3, H - 120, 34, 'rgba(88,28,135,.45)', 5);
+      layer(0.65, H - 64, 26, 'rgba(59,17,85,.65)', 11);
+      ctx.fillStyle = 'rgba(233,213,255,.16)';
+      for (let i = 0; i < 7; i++) {
+        const cx = ((i * 230 - state.scroll * 0.9) % (W + 320) + W + 320) % (W + 320) - 160;
+        ctx.beginPath();
+        ctx.ellipse(cx, 70 + (i % 3) * 44, 92, 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else { // 要塞内部: 柱と配管のシルエット
+      ctx.fillStyle = 'rgba(69,10,10,.65)';
+      for (let i = 0; i < 6; i++) {
+        const cx = ((i * 260 - state.scroll * 0.55) % (W + 300) + W + 300) % (W + 300) - 150;
+        ctx.fillRect(cx, 0, 54, H);
+        ctx.fillRect(cx - 12, 60, 78, 16);
+        ctx.fillRect(cx - 12, H - 76, 78, 16);
+      }
+      layer(0.8, H - 30, 12, 'rgba(40,8,8,.8)', 13);
     }
     // 地形
     for (const r of rocks) {
@@ -650,16 +871,22 @@
     }
     // 敵
     for (const e of enemies) {
-      const size = e.kind === 'heavy' ? 84 : e.kind === 'turret' ? 52 : 48;
+      const size = e.kind === 'heavy' ? 84 : e.kind === 'spreader' ? 66 :
+        e.kind === 'turret' ? 52 : 48;
       if (!drawSprite(imgs[e.img], e.x, e.y, size, size)) {
         ctx.fillStyle = '#ff5d73';
         ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.fill();
       }
-      if (e.hp > 1 && e.kind === 'heavy') {
+      if (e.kind === 'crawler' || e.kind === 'spreader') {
+        ctx.strokeStyle = e.kind === 'crawler' ? 'rgba(94,234,212,.85)' : 'rgba(255,209,102,.9)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 7 + Math.sin(e.t * 6) * 2, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (e.maxHp > 2) {
         ctx.fillStyle = 'rgba(0,0,0,.6)';
-        ctx.fillRect(e.x - 26, e.y - 48, 52, 6);
+        ctx.fillRect(e.x - 26, e.y - size / 2 - 10, 52, 6);
         ctx.fillStyle = '#ff5d73';
-        ctx.fillRect(e.x - 26, e.y - 48, 52 * Math.max(0, e.hp / 10), 6);
+        ctx.fillRect(e.x - 26, e.y - size / 2 - 10, 52 * Math.max(0, e.hp / e.maxHp), 6);
       }
     }
     // ボス
@@ -676,10 +903,13 @@
     // 自弾・ミサイル
     for (const b of bullets) {
       if (b.laser) {
+        const th = 3 + (b.laserLv || 1) * 2.5;
+        ctx.fillStyle = 'rgba(103,232,249,.45)';
+        ctx.fillRect(b.x - 30, b.y - th, 46, th * 2);
         ctx.fillStyle = '#67e8f9';
-        ctx.fillRect(b.x - 26, b.y - 3, 40, 6);
+        ctx.fillRect(b.x - 30, b.y - th / 2, 46, th);
         ctx.fillStyle = '#ecfeff';
-        ctx.fillRect(b.x - 26, b.y - 1, 40, 2);
+        ctx.fillRect(b.x - 30, b.y - 1, 46, 2);
       } else {
         ctx.fillStyle = '#fde68a';
         ctx.beginPath(); ctx.ellipse(b.x, b.y, 9, 3.4, 0, 0, Math.PI * 2); ctx.fill();
@@ -713,13 +943,19 @@
       const blink = player.invuln > 0 && Math.floor(performance.now() / 90) % 2 === 0;
       if (!blink) {
         // エンジン炎
-        const flame = 16 + Math.random() * 14;
-        ctx.fillStyle = 'rgba(103,232,249,.9)';
-        ctx.beginPath();
-        ctx.moveTo(player.x - 24, player.y - 5);
-        ctx.lineTo(player.x - 24 - flame, player.y);
-        ctx.lineTo(player.x - 24, player.y + 5);
-        ctx.closePath(); ctx.fill();
+        const flame = 18 + Math.random() * 16 + player.speedLv * 3;
+        for (const [len, wid, col] of [
+          [flame, 7, 'rgba(56,189,248,.45)'],
+          [flame * 0.72, 4.5, 'rgba(103,232,249,.9)'],
+          [flame * 0.42, 2.4, 'rgba(236,254,255,.95)'],
+        ]) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(player.x - 24, player.y - wid);
+          ctx.lineTo(player.x - 24 - len, player.y);
+          ctx.lineTo(player.x - 24, player.y + wid);
+          ctx.closePath(); ctx.fill();
+        }
         if (!drawSprite(imgs.player, player.x, player.y, 64, 64)) {
           ctx.fillStyle = '#4da3ff';
           ctx.beginPath();
@@ -729,9 +965,19 @@
           ctx.closePath(); ctx.fill();
         }
         if (player.barrier > 0) {
-          ctx.strokeStyle = 'rgba(94,234,212,' + (0.55 + Math.sin(performance.now() / 140) * 0.3) + ')';
-          ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(player.x, player.y, 34, 0, Math.PI * 2); ctx.stroke();
+          const rot = performance.now() / 420;
+          ctx.fillStyle = 'rgba(94,234,212,.10)';
+          ctx.beginPath(); ctx.arc(player.x, player.y, 36, 0, Math.PI * 2); ctx.fill();
+          ctx.lineWidth = 3.5;
+          for (let i = 0; i < 6; i++) {
+            ctx.strokeStyle = i < player.barrier * 2
+              ? 'rgba(94,234,212,' + (0.65 + Math.sin(performance.now() / 140) * 0.3) + ')'
+              : 'rgba(94,234,212,.18)';
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, 36, rot + i * Math.PI / 3 + 0.08,
+              rot + (i + 1) * Math.PI / 3 - 0.08);
+            ctx.stroke();
+          }
         }
       }
     }
@@ -741,12 +987,26 @@
       ctx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s);
     }
     ctx.globalAlpha = 1;
+    for (const rg of rings) {
+      ctx.globalAlpha = Math.max(0, rg.life * 1.8);
+      ctx.strokeStyle = rg.color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+    for (const pp of popups) {
+      ctx.globalAlpha = Math.min(1, pp.life * 1.6);
+      ctx.fillStyle = pp.big ? '#ffd166' : '#fff7ed';
+      ctx.font = 'bold ' + (pp.big ? 34 : 16) + 'px sans-serif';
+      ctx.fillText(pp.text, pp.x, pp.y);
+    }
+    ctx.globalAlpha = 1;
     // ステージ表示・警告・クリア
     ctx.textAlign = 'center';
     if (state.time < 2.2 && !boss) {
       ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, (2.2 - state.time)) + ')';
       ctx.font = 'bold 40px sans-serif';
-      ctx.fillText(cfg.name, W / 2, H / 2 - 60);
+      ctx.fillText((state.loop > 1 ? state.loop + '周目 ' : '') + cfg.name, W / 2, H / 2 - 60);
     }
     if (state.bossWarned && !boss && state.stageClearTimer <= 0) {
       ctx.fillStyle = Math.floor(performance.now() / 220) % 2 ? '#ff5d73' : '#ffd166';
@@ -757,13 +1017,6 @@
       ctx.fillStyle = '#ffd166';
       ctx.font = 'bold 44px sans-serif';
       ctx.fillText('STAGE CLEAR!', W / 2, H / 2 - 40);
-    }
-    if (state.paused) {
-      ctx.fillStyle = 'rgba(0,0,0,.55)';
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 40px sans-serif';
-      ctx.fillText('PAUSE', W / 2, H / 2);
     }
     if (state.flash > 0) {
       ctx.fillStyle = 'rgba(255,255,255,' + state.flash + ')';
@@ -782,22 +1035,53 @@
     if (state.playing) requestAnimationFrame(frame);
   }
 
+  function syncSettingsUi() {
+    soundOn = settings.sound;
+    $('#soundBtn').textContent = soundOn ? '🔊 SOUND ON' : '🔇 SOUND OFF';
+    $('#soundPauseBtn').textContent = soundOn ? '🔊 SOUND ON' : '🔇 SOUND OFF';
+    $('#vibrateBtn').textContent = settings.vibrate ? '📳 振動 ON' : '📴 振動 OFF';
+    for (const id of ['#sensStart', '#sensPause']) $(id).value = settings.sensitivity;
+    for (const id of ['#sensStartVal', '#sensPauseVal']) {
+      $(id).textContent = settings.sensitivity.toFixed(1);
+    }
+    document.querySelectorAll('.diffBtn').forEach(btn => {
+      btn.classList.toggle('sel', btn.dataset.diff === settings.difficulty);
+    });
+  }
+  document.querySelectorAll('.diffBtn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      settings.difficulty = btn.dataset.diff;
+      saveSettings(); syncSettingsUi();
+    });
+  });
+  for (const id of ['#sensStart', '#sensPause']) {
+    $(id).addEventListener('input', e => {
+      settings.sensitivity = Number(e.target.value);
+      saveSettings(); syncSettingsUi();
+    });
+  }
+  const toggleSound = () => {
+    settings.sound = !settings.sound;
+    saveSettings(); syncSettingsUi();
+  };
+  $('#soundBtn').addEventListener('click', toggleSound);
+  $('#soundPauseBtn').addEventListener('click', toggleSound);
+  $('#vibrateBtn').addEventListener('click', () => {
+    settings.vibrate = !settings.vibrate;
+    saveSettings(); syncSettingsUi();
+    if (settings.vibrate) vibrate(30);
+  });
   $('#startBtn').addEventListener('click', startGame);
   $('#retryBtn').addEventListener('click', startGame);
-  $('#overBackBtn').addEventListener('click', () => {
-    $('#overScreen').classList.add('hidden');
-    $('#startScreen').classList.remove('hidden');
-    $('#bestStart').textContent = bestScore().toLocaleString();
-  });
-  $('#soundBtn').addEventListener('click', () => {
-    soundOn = !soundOn;
-    $('#soundBtn').textContent = soundOn ? '🔊 SOUND ON' : '🔇 SOUND OFF';
-  });
-  $('#bestStart').textContent = bestScore().toLocaleString();
+  $('#continueBtn').addEventListener('click', continueGame);
+  $('#overBackBtn').addEventListener('click', backToStart);
+  refreshBest();
+  syncSettingsUi();
   renderPowerMeter();
 
   // テスト用フック
-  window.__azureViper = { state, player, startGame, spawnBoss, spawnWave,
-    activatePower, update, dropCapsule,
+  window.__azureViper = { state, player, settings, startGame, spawnBoss, spawnWave,
+    spawnEnemy, activatePower, update, dropCapsule, setPaused, backToStart,
+    continueGame, endGame,
     get enemies() { return enemies; }, get bullets() { return bullets; } };
 })();

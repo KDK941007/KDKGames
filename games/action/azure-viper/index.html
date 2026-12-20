@@ -20,7 +20,16 @@
       <div>⚡ POWERボタン／スペース：パワーメーターで選択中の装備を確定</div>
       <div>🛡 バリア中は被弾を防げる。地形にぶつかるとミス</div>
     </div>
-    <div class="bestBox">HI-SCORE <strong id="bestStart">0</strong></div>
+    <div class="bestBox">HI-SCORE <strong id="bestStart">0</strong><div id="bestDetail" class="bestDetail"></div></div>
+    <div class="settingRow" role="group" aria-label="難易度">
+      <span>難易度</span>
+      <button class="diffBtn" data-diff="easy" type="button">やさしい</button>
+      <button class="diffBtn" data-diff="normal" type="button">ふつう</button>
+      <button class="diffBtn" data-diff="hard" type="button">きびしい</button>
+    </div>
+    <div class="settingRow"><label for="sensStart">ドラッグ感度</label>
+      <input id="sensStart" type="range" min="0.8" max="2.2" step="0.1" value="1.35">
+      <span id="sensStartVal">1.4</span></div>
     <button id="startBtn" class="primaryBtn" type="button">▶ 出撃する</button>
     <div class="startFooter">
       <button id="soundBtn" class="miniBtn" type="button">🔊 SOUND ON</button>
@@ -40,6 +49,20 @@
       <div id="powerMeter" class="powerMeter"></div>
       <button id="powerBtn" class="powerBtn" type="button">⚡<br>POWER</button>
       <button id="pauseBtn" class="pauseBtn" type="button" aria-label="ポーズ">⏸</button>
+      <div id="pauseOverlay" class="pauseOverlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="pausePanel">
+          <h2 id="pauseTitle">PAUSE</h2>
+          <button id="resumeBtn" class="primaryBtn" type="button">▶ ゲームに戻る</button>
+          <div class="settingRow"><label for="sensPause">ドラッグ感度</label>
+            <input id="sensPause" type="range" min="0.8" max="2.2" step="0.1" value="1.35">
+            <span id="sensPauseVal">1.4</span></div>
+          <div class="pauseBtns">
+            <button id="soundPauseBtn" class="miniBtn" type="button">🔊 SOUND ON</button>
+            <button id="vibrateBtn" class="miniBtn" type="button">📳 振動 ON</button>
+          </div>
+          <button id="pauseBackBtn" class="miniBtn dangerBtn" type="button">🏰 スタート画面に戻る</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -48,6 +71,7 @@
     <h2 id="overTitle">ゲームオーバー</h2>
     <p id="overText" class="lead"></p>
     <div class="bestBox">SCORE <strong id="overScore">0</strong>　HI-SCORE <strong id="overBest">0</strong></div>
+    <button id="continueBtn" class="primaryBtn hidden" type="button">コンティニュー</button>
     <button id="retryBtn" class="primaryBtn" type="button">もう一度出撃</button>
     <button id="overBackBtn" class="miniBtn" type="button">スタート画面に戻る</button>
     <a class="miniBtn" href="../../../index.html">← ポータルへ戻る</a>
