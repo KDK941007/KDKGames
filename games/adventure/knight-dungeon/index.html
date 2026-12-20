@@ -29,6 +29,7 @@
           <div class="bestBox"><span>BEST SCORE</span><strong id="bestScore">-</strong></div>
         </div>
         <p id="recordLine" class="recordLine"></p>
+        <p id="questLine" class="recordLine questLine"></p>
       </div>
       <div class="startRight">
         <div class="townBox">
@@ -37,6 +38,12 @@
           <h3 style="margin-top:8px">📦 倉庫<span id="warehouseCount"></span>（タップで持ち出す）
             <button id="warehouseSortBtn" class="miniBtn" type="button">⇅ 整理</button></h3>
           <div id="warehouseList"></div>
+        </div>
+        <div class="diffRow" role="group" aria-label="難易度選択">
+          <span>難易度</span>
+          <button type="button" class="diffBtn" data-diff="easy">やさしい</button>
+          <button type="button" class="diffBtn on" data-diff="normal">ふつう</button>
+          <button type="button" class="diffBtn" data-diff="hard">きびしい</button>
         </div>
         <button id="continueBtn" class="primary hidden" type="button">続きから再開</button>
         <button id="startBtn" class="primary" type="button">地下迷宮へ入る</button>
@@ -51,6 +58,7 @@
     <section id="gameScreen" class="panel hidden">
       <div id="board" class="board" aria-label="地下迷宮">
         <div id="cells" class="cells"></div>
+        <div id="ambient" class="ambient" aria-hidden="true"></div>
         <div id="entities" class="entities"></div>
         <div id="light" class="light"></div>
         <div id="fx" class="fx"></div>
@@ -121,7 +129,7 @@
       <button id="padSettingsBtn" type="button" class="choice"><b>🎮 コントローラー設定</b><span>サイズ・透明度・位置</span></button>
       <button id="helpBtn" type="button" class="choice"><b>❓ ヘルプ</b><span>操作とルール</span></button>
       <button id="backToStartBtn" type="button" class="choice"><b>🏰 スタート画面に戻る</b><span>中断セーブして戻る</span></button>
-      <div class="choice menuRecordsCell"><b>🏆 実績</b><span id="menuRecords"></span></div>
+      <button id="achievementsBtn" type="button" class="choice menuRecordsCell"><b>🏆 実績・称号</b><span id="menuRecords"></span></button>
     </div>
     <div id="logHistory" class="logHistory"></div>
     <button id="menuCloseBtn" class="primary" type="button">閉じる</button>
@@ -137,7 +145,9 @@
       <p><b>🧭 向き変更</b>：オンの間は方向入力で向きだけ変わる（ターン消費なし）。中央ボタンで向いた方向に攻撃。矢・杖は向いた方向に飛ぶ。</p>
       <p><b>⏩ ダッシュ</b>：オンの間、方向入力で壁・敵・アイテム・階段の手前まで一気に進む（1マスごとにターン経過）。</p>
       <p><b>✚ 斜めロック</b>：オンの間は斜め入力を無効化する。</p>
-      <p><b>アイテム</b>：ポーション・巻物・杖は未識別（仮名）。鞄は保存／合成／強化／識別／解呪。持ち物は置いて後で拾える。足元の物は画面下に表示される。</p>
+      <p><b>アイテム</b>：ポーション・巻物・杖は未識別（仮名）。鞄は保存／合成／強化／識別／解呪／変化／底抜け。勧誘の巻物で敵を仲間（最大2体）にできる。持ち物は置いて後で拾える。</p>
+      <p><b>地形・罠</b>：草むらでは敵に見つかりにくく、水路では満腹度が回復し炎ダメージ半減。召喚の罠と回転の罠にも注意。</p>
+      <p><b>依頼・難易度・称号</b>：スタート画面に依頼が表示され、達成で報酬。難易度は敵の強さとスコア倍率に影響。条件達成で称号がもらえる（メニューの実績から確認）。</p>
       <p><b>印</b>：武器は炎・会心・三方向（正面3マス同時攻撃）、盾は守・毒無効・満腹・見切り（回避率アップ）・反射（近接ダメージを跳ね返す）。合成の鞄で印を集められる。</p>
       <p><b>ボスとエンドレス</b>：30階には宝玉の守護者がいる。倒せばボーナス、避けて宝玉を奪ってもよい。クリア後はスタート画面からエンドレス（31階〜、最深記録あり）に挑める。</p>
       <p><b>ミニマップ</b>：階段=黄、宝玉=水色、宝箱=橙、店=桃、泉=青緑、祭壇=紫、ボス=赤。</p>
@@ -145,6 +155,14 @@
       <p><b>満腹度</b>：ターン経過で減り、0になるとHPが減る。パンを食べよう。HPは数ターンで少しずつ回復する。</p>
     </div>
     <button id="helpCloseBtn" class="primary" type="button">閉じる</button>
+  </div>
+</div>
+
+<div id="achievementsOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="achievementsTitle">
+  <div class="modal">
+    <h2 id="achievementsTitle">🏆 実績・称号</h2>
+    <div id="achievementsList" class="helpText"></div>
+    <button id="achievementsCloseBtn" class="primary" type="button">閉じる</button>
   </div>
 </div>
 
