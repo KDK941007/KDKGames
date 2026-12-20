@@ -48,6 +48,7 @@
         <button id="continueBtn" class="primary hidden" type="button">続きから再開</button>
         <button id="startBtn" class="primary" type="button">地下迷宮へ入る</button>
         <button id="endlessBtn" class="primary endlessBtn hidden" type="button">♾ エンドレス（31階〜）</button>
+        <button id="dailyBtn" class="primary dailyBtn" type="button">📅 日替わりダンジョン</button>
         <div class="startSubRow">
           <button id="restartBtn" class="subBtn" type="button">最初から（持ち物全ロスト）</button>
           <a class="portalBackBtn" href="../../../index.html">← ポータルへ戻る</a>
@@ -71,12 +72,20 @@
           <span class="hudHp">🍞 <b id="hudHungerText">100</b>
             <span class="hpBar hungerBar"><span id="hungerFill"></span></span>
           </span>
+          <span class="hudHp">⚡ <b id="hudSpecialText">0</b>
+            <span class="hpBar specialBar"><span id="specialFill"></span></span>
+          </span>
         </div>
         <button id="menuBtn" class="menuBtn" type="button" aria-label="メニュー">☰</button>
         <button id="faceBtn" class="faceBtn" type="button" aria-label="向き変更モード">🧭</button>
         <button id="dashBtn" class="dashBtn" type="button" aria-label="ダッシュモード">⏩</button>
         <button id="diagBtn" class="diagBtn" type="button" aria-label="斜め移動ロック">✚</button>
+        <button id="specialBtn" class="specialBtn" type="button" aria-label="必殺技">⚡</button>
         <canvas id="minimap" class="minimap" width="152" height="88"></canvas>
+        <div id="tutorialTip" class="tutorialTip hidden">
+          <span id="tutorialText"></span>
+          <button id="tutorialCloseBtn" type="button" aria-label="チュートリアルを閉じる">✕</button>
+        </div>
         <div id="footItem" class="footItem hidden"></div>
         <div id="logOverlay" class="logOverlay"></div>
         <div class="padOverlay" aria-label="8方向キー">
@@ -152,6 +161,8 @@
       <p><b>ボスとエンドレス</b>：30階には宝玉の守護者がいる。倒せばボーナス、避けて宝玉を奪ってもよい。クリア後はスタート画面からエンドレス（31階〜、最深記録あり）に挑める。</p>
       <p><b>ミニマップ</b>：階段=黄、宝玉=水色、宝箱=橙、店=桃、泉=青緑、祭壇=紫、ボス=赤。</p>
       <p><b>施設</b>：店（商品に乗って買う／盗むと警備兵）、泉（HP全回復）、祭壇（装備強化か解呪）、モンスターハウスに注意。</p>
+      <p><b>⚡ 必殺技</b>：攻撃・被弾・撃破でゲージが溜まり、満タンで⚡ボタン（周囲2マスの敵に大ダメージ）。武器は敵を倒すほど熟練度が上がり、10体ごとに攻撃力+1（最大+3）。</p>
+      <p><b>日替わり・記録</b>：日替わりダンジョンは日付で迷宮が固定される。冒険の記録（直近10件）はメニューの実績・称号で見られる。臆病な敵は弱ると逃げるので追い詰めよう。</p>
       <p><b>満腹度</b>：ターン経過で減り、0になるとHPが減る。パンを食べよう。HPは数ターンで少しずつ回復する。</p>
     </div>
     <button id="helpCloseBtn" class="primary" type="button">閉じる</button>

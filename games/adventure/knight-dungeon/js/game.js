@@ -14,7 +14,26 @@
   const inBoard = (x, y) => x >= 0 && x < MAP_W && y >= 0 && y < MAP_H;
   const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
   const cheby = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
-  const rand = (n) => Math.floor(Math.random() * n);
+  // シード付き乱数: 日替わりダンジョンでは setSeed() してから生成すると
+  // 同じ日・同じ階で毎回同じフロアになる（未設定時は通常の Math.random）
+  let rngState = null;
+  function setSeed(seed) {
+    rngState = seed === null || seed === undefined ? null : (seed >>> 0) || 1;
+  }
+  function rng() {
+    if (rngState === null) return Math.random();
+    rngState = (rngState * 1664525 + 1013904223) >>> 0;  // LCG
+    return rngState / 4294967296;
+  }
+  function seedFromString(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  const rand = (n) => Math.floor(rng() * n);
   const pick = (arr) => arr[rand(arr.length)];
 
   const MONSTERS = {
@@ -35,7 +54,7 @@
     kingSlime:{ name: 'キングスライム', hp: 38, atk: 7, def: 1, xp: 22, minFloor: 15, ability: 'split', sprite: 'slime' },
     devourer: { name: '屍食いカラス', hp: 14, atk: 5, def: 0, xp: 14, minFloor: 13, ability: 'devour', sprite: 'bat' },
     grandThief:{ name: '大盗賊', hp: 20, atk: 6, def: 1, xp: 16, minFloor: 14, ability: 'stealItem', sprite: 'thief' },
-    guardian: { name: '宝玉の守護者', hp: 110, atk: 12, def: 3, xp: 100, minFloor: 30, ability: 'breath', sprite: 'dragon' },
+    guardian: { name: '宝玉の守護者', hp: 110, atk: 12, def: 3, xp: 100, minFloor: 30, ability: 'breath', sprite: 'guardian' },
   };
   let enemySeq = 0;
   // 難易度: easy/normal/hard。敵ステータスに反映（開始時に設定）
@@ -134,16 +153,31 @@
       const walls = new Set();
       for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) walls.add(key(x, y));
       const rooms = [];
-      const roomCount = 6 + rand(3);
+      // 形状パターン: 通常 / 大部屋 / 迷路寄り（小部屋多数＋通路多め）
+      const shapeRoll = rng();
+      const shape = shapeRoll < 0.18 ? 'bigRoom' :
+        shapeRoll < 0.38 ? 'maze' : 'normal';
+      if (shape === 'bigRoom') {
+        const bw = 15 + rand(7), bh = 9 + rand(5);
+        const bx = 1 + rand(Math.max(1, MAP_W - bw - 1));
+        const by = 1 + rand(Math.max(1, MAP_H - bh - 1));
+        rooms.push({ x: bx, y: by, w: bw, h: bh });
+        for (let y = by; y < by + bh; y++) {
+          for (let x = bx; x < bx + bw; x++) walls.delete(key(x, y));
+        }
+      }
+      const roomCount = shape === 'maze' ? 9 + rand(3) :
+        shape === 'bigRoom' ? 8 : 6 + rand(3);
       for (let i = 0; i < roomCount; i++) {
-        const w = 4 + rand(4), h = 3 + rand(3);
+        const w = shape === 'maze' ? 3 + rand(3) : 4 + rand(4);
+        const h = 3 + rand(3);
         const rx = 1 + rand(MAP_W - w - 1), ry = 1 + rand(MAP_H - h - 1);
         if (rooms.some(r => rx < r.x + r.w + 1 && rx + w + 1 > r.x &&
           ry < r.y + r.h + 1 && ry + h + 1 > r.y)) continue;
         rooms.push({ x: rx, y: ry, w, h });
         for (let y = ry; y < ry + h; y++) for (let x = rx; x < rx + w; x++) walls.delete(key(x, y));
       }
-      if (rooms.length < 5) continue;
+      if (rooms.length < (shape === 'bigRoom' ? 4 : 5)) continue;
       const centers = rooms.map(r => ({
         x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor(r.h / 2),
       }));
@@ -155,12 +189,22 @@
       };
       for (let i = 1; i < centers.length; i++) carve(centers[i - 1], centers[i]);
       carve(centers[centers.length - 1], centers[0]);
+      if (shape === 'maze') {
+        // 迷路寄り: 追加の通路で分岐を増やす
+        for (let i = 0; i < 4; i++) {
+          carve(pick(centers), pick(centers));
+        }
+      }
 
       const floors = [];
       for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
         if (!walls.has(key(x, y))) floors.push({ x, y });
       }
-      const shuffled = [...floors].sort(() => Math.random() - 0.5);
+      const shuffled = [...floors];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = rand(i + 1);
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
       const playerStart = shuffled.pop();
       const far = shuffled.filter(c => manhattan(c, playerStart) >= 12);
       if (!far.length) continue;
@@ -191,7 +235,7 @@
           manhattan({ x: r.x, y: r.y }, playerStart) >= 8)) || rooms[rooms.length - 1];
         for (let y = room.y; y < room.y + room.h; y++) {
           for (let x = room.x; x < room.x + room.w; x++) {
-            if (Math.random() < 0.45 && !used.has(key(x, y)) &&
+            if (rng() < 0.45 && !used.has(key(x, y)) &&
               !(x === playerStart.x && y === playerStart.y)) {
               used.add(key(x, y));
               const e = makeEnemy(monsterKindForFloor(floor), x, y, floor);
@@ -281,7 +325,7 @@
         terrain.push({ x: center.x, y: center.y, kind });
         for (const d of DIR_LIST) {
           const nx = center.x + d.x, ny = center.y + d.y;
-          if (Math.random() < 0.55 && !walls.has(key(nx, ny)) &&
+          if (rng() < 0.55 && !walls.has(key(nx, ny)) &&
               !used.has(key(nx, ny)) &&
               !(nx === playerStart.x && ny === playerStart.y)) {
             used.add(key(nx, ny));
@@ -292,7 +336,7 @@
       return {
         floor, walls, rooms, playerStart, stairs, gem, enemies,
         floorItems, shopItems, shopkeeper, fountain, altar, chest, hiddenTraps, isMonsterHouse, isShop,
-        terrain,
+        terrain, shape,
       };
     }
     throw new Error('floor generation failed');
@@ -301,6 +345,7 @@
   globalThis.KnightDungeonCore = {
     MAP_W, MAP_H, VIEW_X, VIEW_Y, MAX_FLOOR, MONSTERS, DIRS,
     generateFloor, reachable, nextStep, setDifficulty, makeEnemy,
+    setSeed, seedFromString,
   };
 
   if (typeof document === 'undefined') return;
@@ -315,30 +360,30 @@
 
 /* --- アイテム定義 --- */
 const ITEM_DEFS = {
-potionHeal: { name: '回復ポーション', icon: 'potion', note: 'HPを20回復', unidentified: true},
-potionPoison: { name: '毒ポーション', icon: 'potion', note: '毒状態になる', unidentified: true},
-potionAntidote: { name: '解毒ポーション', icon: 'potion', note: '毒を治す', unidentified: true},
-bread: { name: 'パン', icon: 'bread', note: '満腹度+60'},
-scrollWarp: { name: 'ワープの巻物', icon: 'scroll', note: '別の場所へ飛ぶ', unidentified: true},
-scrollBlast: { name: '爆発の巻物', icon: 'scroll', note: '周囲の敵に15ダメージ', unidentified: true},
-scrollIdentify: { name: '識別の巻物', icon: 'scroll', note: '持ち物すべての正体が分かる', unidentified: true},
-scrollReturn: { name: '帰還の巻物', icon: 'scroll', note: '持ち物を持って地上へ戻る', unidentified: true},
-scrollUncurse: { name: '解呪の巻物', icon: 'scroll', note: '装備の呪いを解く', unidentified: true},
-wandFire: { name: '炎の杖', icon: 'wand', note: '向いた方向に炎を放ち12ダメージ', unidentified: true, wand: true},
-wandSleep: { name: '眠りの杖', icon: 'wand', note: '向いた方向の敵を眠らせる', unidentified: true, wand: true},
-wandWarp: { name: 'ワープの杖', icon: 'wand', note: '向いた方向の敵を飛ばす', unidentified: true, wand: true},
-arrows: { name: '矢の束', icon: 'arrows', note: '向いた方向に矢を放ち8ダメージ'},
-bagSave: { name: '保存の鞄', icon: 'bag', note: 'アイテムを4つまで入れられる', bag: true},
-bagFuse: { name: '合成の鞄', icon: 'bag', note: '同種装備2つを合成する', bag: true},
-bagEnhance: { name: '強化の鞄', icon: 'bag', note: '入れた装備の+値が1上がる（1回で壊れる）', bag: true},
-bagIdentify: { name: '識別の鞄', icon: 'bag', note: '入れた物の正体が分かる（3つまで）', bag: true},
-bagUncurse: { name: '解呪の鞄', icon: 'bag', note: '入れた装備の呪いを解く（2つまで）', bag: true},
-potionPower: { name: '力のポーション', icon: 'potion', note: '基礎攻撃力+1', unidentified: true},
-scrollConfuse: { name: '混乱の巻物', icon: 'scroll', note: '周囲の敵を混乱させる', unidentified: true},
-breadLarge: { name: '大きなパン', icon: 'bread', note: '満腹度が全回復'},
-scrollRecruit: { name: '勧誘の巻物', icon: 'scroll', note: '近くの敵1体を仲間にする（最大2体）', unidentified: true},
-bagChange: { name: '変化の鞄', icon: 'bag', note: '入れた物が別の物に変化する（3つまで）', bag: true},
-bagBottomless: { name: '底抜けの鞄', icon: 'bag', note: '入れた物がゴールドに変わる', bag: true},
+potionHeal: { name: '回復ポーション', icon: 'potion', note: 'HPを20回復', unidentified: true, flavor: '甘い香りがする。冒険者の命綱。'},
+potionPoison: { name: '毒ポーション', icon: 'potion', note: '毒状態になる', unidentified: true, flavor: 'どす黒く濁っている。飲むな危険。'},
+potionAntidote: { name: '解毒ポーション', icon: 'potion', note: '毒を治す', unidentified: true, flavor: '苦いが毒には効く。'},
+bread: { name: 'パン', icon: 'bread', note: '満腹度+60', flavor: '焼きたての香ばしさ。腹が減っては戦はできぬ。'},
+scrollWarp: { name: 'ワープの巻物', icon: 'scroll', note: '別の場所へ飛ぶ', unidentified: true, flavor: '読むと景色がぐにゃりと歪む。'},
+scrollBlast: { name: '爆発の巻物', icon: 'scroll', note: '周囲の敵に15ダメージ', unidentified: true, flavor: '火薬の匂いがする巻物。'},
+scrollIdentify: { name: '識別の巻物', icon: 'scroll', note: '持ち物すべての正体が分かる', unidentified: true, flavor: '真実を映す文字が刻まれている。'},
+scrollReturn: { name: '帰還の巻物', icon: 'scroll', note: '持ち物を持って地上へ戻る', unidentified: true, flavor: '故郷の風の香りがする。'},
+scrollUncurse: { name: '解呪の巻物', icon: 'scroll', note: '装備の呪いを解く', unidentified: true, flavor: '清らかな光を放つ文字。'},
+wandFire: { name: '炎の杖', icon: 'wand', note: '向いた方向に炎を放ち12ダメージ', unidentified: true, wand: true, flavor: '先端がほのかに熱い。'},
+wandSleep: { name: '眠りの杖', icon: 'wand', note: '向いた方向の敵を眠らせる', unidentified: true, wand: true, flavor: '振ると眠気を誘う鈴の音。'},
+wandWarp: { name: 'ワープの杖', icon: 'wand', note: '向いた方向の敵を飛ばす', unidentified: true, wand: true, flavor: '空間の歪みを感じる杖。'},
+arrows: { name: '矢の束', icon: 'arrows', note: '向いた方向に矢を放ち8ダメージ', flavor: '羽根の揃った上等な矢。'},
+bagSave: { name: '保存の鞄', icon: 'bag', note: 'アイテムを4つまで入れられる', bag: true, flavor: '見た目より中が広い不思議な鞄。'},
+bagFuse: { name: '合成の鞄', icon: 'bag', note: '同種装備2つを合成する', bag: true, flavor: '二つの装備が一つに溶け合う。'},
+bagEnhance: { name: '強化の鞄', icon: 'bag', note: '入れた装備の+値が1上がる（1回で壊れる）', bag: true, flavor: '入れた装備が輝きを増す。'},
+bagIdentify: { name: '識別の鞄', icon: 'bag', note: '入れた物の正体が分かる（3つまで）', bag: true, flavor: '中を覗くと正体が見える。'},
+bagUncurse: { name: '解呪の鞄', icon: 'bag', note: '入れた装備の呪いを解く（2つまで）', bag: true, flavor: '清らかな香りが漂う鞄。'},
+potionPower: { name: '力のポーション', icon: 'potion', note: '基礎攻撃力+1', unidentified: true, flavor: '飲むと力がみなぎるという。'},
+scrollConfuse: { name: '混乱の巻物', icon: 'scroll', note: '周囲の敵を混乱させる', unidentified: true, flavor: '読むと頭がくらくらする。'},
+breadLarge: { name: '大きなパン', icon: 'bread', note: '満腹度が全回復', flavor: '顔ほどもある大きなパン。'},
+scrollRecruit: { name: '勧誘の巻物', icon: 'scroll', note: '近くの敵1体を仲間にする（最大2体）', unidentified: true, flavor: '魔物の心に届く言葉が書かれている。'},
+bagChange: { name: '変化の鞄', icon: 'bag', note: '入れた物が別の物に変化する（3つまで）', bag: true, flavor: '中身がころころ姿を変える。'},
+bagBottomless: { name: '底抜けの鞄', icon: 'bag', note: '入れた物がゴールドに変わる', bag: true, flavor: '底が見えない。落とした物は金になる。'},
 };
 /* 飛び道具の専用イラスト対応表。アイテムアイコンをそのまま飛ばさず、
    飛び道具ごとに専用スプライト（右向き基準、projectile()が回転）を使う。
@@ -351,6 +396,21 @@ const PROJECTILE_ART = {
   wandSleep: 'orbSleep',     // 眠りの杖
   wandWarp: 'orbWarp',       // ワープの杖
 };
+/* モンスター歩行2フレーム目（移動のたびに切り替える） */
+const WALK_SPRITES = {
+  slime: 'slimeWalk2', goblin: 'goblinWalk2', bat: 'batWalk2',
+  skeleton: 'skeletonWalk2', orc: 'orcWalk2', spider: 'spiderWalk2',
+};
+function walkSprite(creature) {
+  const base = MONSTERS[creature.kind].sprite || creature.kind;
+  if (creature._lx !== creature.x || creature._ly !== creature.y) {
+    creature._lx = creature.x;
+    creature._ly = creature.y;
+    creature._wf = !creature._wf;
+  }
+  const frame2 = WALK_SPRITES[base];
+  return creature._wf && frame2 && A[frame2] ? frame2 : base;
+}
 const SEALS = { fire: '炎', crit: '会心', triple: '三方向', guard: '守',
   poisonGuard: '毒無効', hunger: '満腹', evade: '見切り', reflect: '反射'};
 const WEAPONS = [
@@ -362,7 +422,7 @@ const SHIELDS = [
 { name: '騎士の盾', def: 3}, { name: 'ミスリルの盾', def: 4}, { name: '竜鱗の盾', def: 5},
 ];
 function makeAliases() {
-const shuffle = arr => [...arr].sort(() => Math.random() - 0.5);
+const shuffle = arr => [...arr].sort(() => rng() - 0.5);
 const potions = shuffle(['あかいポーション', 'あおいポーション', 'みどりのポーション', 'むらさきのポーション', 'きんのポーション']);
 const scrolls = shuffle(['ぼろぼろの巻物', 'きんの巻物', 'ぬれた巻物', 'かたい巻物', 'うすい巻物', 'あかい巻物', 'うずまきの巻物', 'ひかる巻物']);
 const wands = shuffle(['まがった杖', 'ほそい杖', 'かたい杖', 'ひかる杖']);
@@ -431,6 +491,7 @@ poison: 0, sleepTurns: 0, inventory: [], facing: 1,
     faceDir: { x: 1, y: 0 }, faceMode: false, dashMode: false, diagLock: false,
 aliases: {}, identified: {}, recorded: false, wanted: false, endless: false,
 allies: [], terrain: [], difficulty: 'normal', tookDamage: false, onWater: false,
+    special: 0, daily: null, historyRecorded: false,
 };
 const entityEls = new Map();
 
@@ -440,7 +501,7 @@ i.kind === 'equipment' && i.slot === slot && i.equipped) || null;
 }
 function playerAtk() {
 const w = equippedItem('weapon');
-return state.baseAtk + (w? w.atk + w.plus: 0);
+return state.baseAtk + (w? w.atk + w.plus + masteryBonus(w): 0);
 }
 function playerDef() {
 const s = equippedItem('shield');
@@ -467,22 +528,39 @@ if (def.bag) name += '（' + (item.contents? item.contents.length: 0) + '個入�
 if (def.wand) name += '（残り' + item.charges + '回）';
 return name;
 }
+const EQUIP_FLAVOR = {
+'鉄の剣': '駆け出し騎士の相棒。', '鋼の剣': 'よく鍛えられた鋼の刃。',
+'騎士の剣': '騎士団の紋章が刻まれている。', '銀の剣': '魔物を祓う銀の輝き。',
+'炎の剣': '刃がほのかに熱を帯びる。', '竜殺しの剣': '竜の鱗をも断つ伝説の剣。',
+'木の盾': '心許ないが無いよりマシ。', '革の盾': '軽くて扱いやすい。',
+'鉄の盾': 'ずっしり重い鉄の守り。', '騎士の盾': '騎士団の誇り。',
+'ミスリルの盾': '羽のように軽い秘銀の盾。', '竜鱗の盾': '竜の鱗で編まれた最強の盾。',
+};
+function masteryBonus(item) {
+return item && item.kind === 'equipment' && item.slot === 'weapon'
+? Math.min(3, Math.floor((item.mastery || 0) / 10)) : 0;
+}
 function itemNote(item) {
 if (item.kind === 'equipment') {
 const parts = [];
-if (item.atk) parts.push('ATK+' + (item.atk + item.plus));
+if (item.atk) parts.push('ATK+' + (item.atk + item.plus + masteryBonus(item)));
 if (item.def) parts.push('DEF+' + (item.def + item.plus));
 if (item.seals && item.seals.length) {
 parts.push('印:' + item.seals.map(s => SEALS[s]).join('・'));
 }
-return parts.join(' ');
+if (item.slot === 'weapon' && (item.mastery || 0) > 0) {
+parts.push('熟練Lv' + masteryBonus(item) + '（' + item.mastery + '体）');
+}
+const note = parts.join(' ');
+const fl = EQUIP_FLAVOR[item.name];
+return fl ? note + '｜' + fl : note;
 }
 const def = ITEM_DEFS[item.kind];
 if (def.unidentified &&!state.identified[item.kind]) return '正体不明';
 if (def.bag && item.contents && item.contents.length) {
 return item.contents.map(itemDisplayName).join('、');
 }
-return def.note;
+return def.flavor ? def.note + '｜' + def.flavor : def.note;
 }
 
 /* --- 町（倉庫・持ち出し） --- */
@@ -626,10 +704,11 @@ function loadRecords() {
         totalKills: r.totalKills || 0, seen: r.seen || {},
         endlessDeepest: r.endlessDeepest || 0, titles: r.titles || {},
         bossKills: r.bossKills || 0, questClears: r.questClears || 0,
-        hardClears: r.hardClears || 0, recruited: r.recruited || 0 };
+        hardClears: r.hardClears || 0, recruited: r.recruited || 0,
+        history: Array.isArray(r.history) ? r.history : [] };
     }
   } catch (_) { /* 続行 */ }
-  return { clears: 0, deepest: 0, totalKills: 0, seen: {}, endlessDeepest: 0, titles: {}, bossKills: 0, questClears: 0, hardClears: 0, recruited: 0 };
+  return { clears: 0, deepest: 0, totalKills: 0, seen: {}, endlessDeepest: 0, titles: {}, bossKills: 0, questClears: 0, hardClears: 0, recruited: 0, history: [] };
 }
 function updateRecords(fn) {
   try {
@@ -686,9 +765,19 @@ function checkAchievements() {
 }
 function achievementsHtml() {
   const r = loadRecords();
-  return ACHIEVEMENTS.map(a =>
+  let html = ACHIEVEMENTS.map(a =>
     '<p>' + (r.titles[a.id] ? '🏆 <b>' + a.title + '</b>' : '🔒 ？？？') +
     '　<span style="opacity:.75">' + a.note + '</span></p>').join('');
+  html += '<p style="margin-top:10px"><b>📜 冒険の記録（直近10件）</b></p>';
+  if (!r.history.length) {
+    html += '<p><span style="opacity:.75">まだ記録がない。</span></p>';
+  } else {
+    html += r.history.map(h =>
+      '<p>' + h.date + '　' + h.result + '　地下' + h.floor + '階　' +
+      h.score.toLocaleString() + '点　' + h.mode + '／' +
+      (DIFFICULTY_LABEL[h.difficulty] || h.difficulty) + '</p>').join('');
+  }
+  return html;
 }
 
 /* --- 依頼クエスト --- */
@@ -980,6 +1069,15 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     hungerFill.style.width = Math.max(0, state.hunger) + '%';
     hungerFill.style.background = state.hunger <= 20 ? '#ff5d73' : '#f5a623';
     drawMinimap();
+    const specialFill = $('#specialFill');
+    if (specialFill) {
+      specialFill.style.width = Math.min(100, state.special || 0) + '%';
+      $('#hudSpecialText').textContent = Math.min(100, state.special || 0);
+    }
+    const specialBtn = $('#specialBtn');
+    if (specialBtn) {
+      specialBtn.classList.toggle('ready', (state.special || 0) >= 100);
+    }
     $('#hudLevel').textContent = state.level;
     $('#hudAtk').textContent = playerAtk();
     $('#hudScore').textContent = state.score.toLocaleString();
@@ -1068,7 +1166,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
           enemy.y - o.y >= 0 && enemy.y - o.y < VIEW_Y) markSeen(enemy.kind);
       const id = 'e' + enemy.id;
       const el = upsertEntity(id, enemy.boss ? 'enemy boss' : 'enemy',
-        img(MONSTERS[enemy.kind].sprite || enemy.kind), enemy.x, enemy.y,
+        img(walkSprite(enemy)), enemy.x, enemy.y,
         enemy.hp / enemy.maxHp);
       // 待機モーション（呼吸・揺れ）の速度を種類と個体でずらす
       el.style.setProperty('--idleDur',
@@ -1078,7 +1176,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     for (const ally of state.allies || []) {
       const id = 'a' + ally.id;
       const el = upsertEntity(id, 'ally',
-        img(MONSTERS[ally.kind].sprite || ally.kind) +
+        img(walkSprite(ally)) +
         '<span class="allyMark">💚</span>', ally.x, ally.y,
         ally.hp / ally.maxHp);
       el.style.setProperty('--idleDur', (1.3 + (ally.id % 4) * 0.2) + 's');
@@ -1263,6 +1361,10 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
 
   /* --- フロア・開始・終了 --- */
   function startFloor(floor) {
+    // 日替わりダンジョン: 日付＋階層でシードを固定し、同じ日は同じフロア
+    if (state.daily) {
+      setSeed(seedFromString(state.daily) + floor * 7919);
+    }
     const gen = generateFloor(floor, state.endless);
     state.floor = floor;
     state.walls = gen.walls;
@@ -1274,6 +1376,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     state.shopItems = gen.shopItems;
     state.floorItems.forEach(e => materializeEntry(e, floor));
     state.shopItems.forEach(e => materializeEntry(e, floor));
+    setSeed(null);  // 生成が終わったら通常乱数に戻す
     state.shopkeeper = gen.shopkeeper || null;
     state.fountain = gen.fountain || null;
     state.altar = gen.altar || null;
@@ -1328,7 +1431,8 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
         floorItems: state.floorItems, shopItems: state.shopItems,
         shopkeeper: state.shopkeeper, fountain: state.fountain, altar: state.altar,
         isShopFloor: state.isShopFloor, isHouseFloor: state.isHouseFloor,
-        endless: !!state.endless,
+        endless: !!state.endless, special: state.special || 0,
+        daily: state.daily || null,
         allies: state.allies || [], terrain: state.terrain || [],
         difficulty: state.difficulty || 'normal',
         tookDamage: !!state.tookDamage,
@@ -1373,10 +1477,18 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     state.onWater = false;
     applyDifficulty(resumeSave && resumeSave.difficulty ?
       resumeSave.difficulty : loadDifficulty());
+    if (!resumeSave && opts && opts.daily) {
+      setSeed(seedFromString(opts.daily));
+    }
     state.aliases = makeAliases();
+    setSeed(null);
     state.identified = {};
     state.recorded = false;
     state.endless = resumeSave ? !!resumeSave.endless : !!(opts && opts.endless);
+    state.daily = resumeSave ? (resumeSave.daily || null) :
+      (opts && opts.daily ? opts.daily : null);
+    state.special = resumeSave ? (resumeSave.special || 0) : 0;
+    state.historyRecorded = false;
     boardEl.classList.remove('deathFx');
     boardEl.classList.remove('clearFx');
     let startAt = state.endless && !resumeSave ? MAX_FLOOR + 1 : 1;
@@ -1436,8 +1548,11 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       startFloor(startAt);
     }
     log(resumeSave ? '地下' + startAt + '階から再開。' :
+      state.daily ? '📅 日替わりダンジョン（' + state.daily +
+        '）開始！ 今日はこの迷宮だ。' :
       state.endless ? 'エンドレス開始！ 地下31階から、どこまで深く潜れるか。' :
       '地下1階。宝玉は地下30階だ。');
+    if (!resumeSave) startTutorial();
     saveRun();
     await floorBanner('地下 ' + startAt + ' 階');
     state.busy = false;
@@ -1485,6 +1600,24 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       });
       checkAchievements();
     }
+    if (!state.historyRecorded) {
+      state.historyRecorded = true;
+      const now = new Date();
+      const pad2 = n => String(n).padStart(2, '0');
+      updateRecords(r => {
+        r.history = r.history || [];
+        r.history.unshift({
+          date: (now.getMonth() + 1) + '/' + now.getDate() + ' ' +
+            pad2(now.getHours()) + ':' + pad2(now.getMinutes()),
+          floor: state.floor, score: state.score,
+          difficulty: state.difficulty || 'normal',
+          mode: state.daily ? '日替わり' : state.endless ? 'エンドレス' : '通常',
+          result: kind === 'clear' ? '🏆クリア' :
+            kind === 'return' ? '🏰帰還' : '💀死亡',
+        });
+        r.history = r.history.slice(0, 10);
+      });
+    }
     recordResult(kind === 'clear');
     const best = bestRecords();
     $('#overTitle').textContent =
@@ -1519,6 +1652,12 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     }
     const questEl = $('#questLine');
     if (questEl) questEl.textContent = questText();
+    const dailyEl = $('#dailyBtn');
+    if (dailyEl) {
+      const now = new Date();
+      dailyEl.textContent = '📅 日替わりダンジョン（' +
+        (now.getMonth() + 1) + '/' + now.getDate() + '）';
+    }
     if (!state.playing) applyDifficulty(loadDifficulty());
   }
 
@@ -1538,9 +1677,29 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       sfx.level();
     }
   }
-  function killEnemy(enemy) {
+  function gainSpecial(amount) {
+    if (state.special >= 100) return;
+    state.special = Math.min(100, state.special + amount);
+    if (state.special >= 100) log('⚡ 必殺技ゲージが満タン！ ⚡ボタンで発動できる。');
+  }
+  function killEnemy(enemy, byWeapon) {
     state.enemies = state.enemies.filter(e => e !== enemy);
     state.kills++;
+    gainSpecial(6);
+    // 武器熟練度: 装備中の武器で倒すと上がり、10体ごとに攻撃力+1（最大+3）
+    if (byWeapon) {
+      const weapon = equippedItem('weapon');
+      if (weapon) {
+        const before = masteryBonus(weapon);
+        weapon.mastery = (weapon.mastery || 0) + 1;
+        if (masteryBonus(weapon) > before) {
+          log('⚔ ' + weapon.name + 'の熟練度が上がった！ 攻撃力+' +
+            masteryBonus(weapon) + '。');
+          sfx.level();
+          particles(state.player.x, state.player.y, '#fde68a');
+        }
+      }
+    }
     updateRecords(r => { r.totalKills++; r.seen[enemy.kind] = true; });
     if (MONSTERS[enemy.kind].ability === 'bomb' &&
         cheby(enemy, state.player) <= 1) {
@@ -1616,6 +1775,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       (seals.has('guard') ? 1 : 0));
     state.hp -= reduced;
     state.tookDamage = true;
+    gainSpecial(12);
     log(sourceName + 'の攻撃！ ' + reduced + 'ダメージ。');
     dmgNumber(state.player.x, state.player.y, '-' + reduced, 'hurt');
     vibrate(60);
@@ -1731,6 +1891,29 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       const moves = base.ability === 'fast' ? 2 : 1;
       for (let m = 0; m < moves; m++) {
         if (!state.playing) return;
+        // 臆病な敵はHPが1/4以下になると逃げ出す
+        const cowardly = ['goblin', 'thief', 'bat', 'archer'].includes(enemy.kind);
+        if (cowardly && !enemy.boss && enemy.confused <= 0 &&
+            enemy.hp <= enemy.maxHp / 4 && cheby(enemy, state.player) <= 4) {
+          if (!enemy.fled) {
+            enemy.fled = true;
+            log(base.name + 'は怯えて逃げ出した！');
+          }
+          let bestCell = null, bestDist = cheby(enemy, state.player);
+          for (const d of DIR_LIST) {
+            const nx = enemy.x + d.x, ny = enemy.y + d.y;
+            if (!inBoard(nx, ny) || state.walls.has(key(nx, ny)) ||
+                enemyAt(nx, ny) || allyAt(nx, ny) ||
+                (nx === state.player.x && ny === state.player.y)) continue;
+            if (d.x && d.y && base.ability !== 'phase' &&
+                (state.walls.has(key(enemy.x + d.x, enemy.y)) ||
+                 state.walls.has(key(enemy.x, enemy.y + d.y)))) continue;
+            const nd = cheby({ x: nx, y: ny }, state.player);
+            if (nd > bestDist) { bestDist = nd; bestCell = { x: nx, y: ny }; }
+          }
+          if (bestCell) { enemy.x = bestCell.x; enemy.y = bestCell.y; }
+          continue;
+        }
         // 隣接する仲間がいたら、そちらを攻撃することがある
         const nearAlly = (state.allies || []).find(a => {
           if (cheby(a, enemy) !== 1) return false;
@@ -1862,9 +2045,31 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
             ...state.enemies.filter(e => e !== enemy).map(e => key(e.x, e.y)),
             ...(state.allies || []).map(a => key(a.x, a.y)),
           ]);
-          step = nextStep(state.walls, blocked, enemy, state.player,
+          // 分散: 仲間がプレイヤーより近ければそちらを狙う敵も出る
+          let goal = state.player;
+          const nearAllies = (state.allies || [])
+            .filter(a => cheby(a, enemy) < cheby(state.player, enemy));
+          if (nearAllies.length && enemy.id % 2 === 0) {
+            goal = nearAllies.sort((a, b) =>
+              cheby(a, enemy) - cheby(b, enemy))[0];
+          }
+          // 回り込み: すでに2体以上がプレイヤーに隣接していたら、
+          // 空いている隣接マス（包囲位置）を目指す
+          if (goal === state.player && cheby(enemy, state.player) <= 3 &&
+              state.enemies.filter(e => e !== enemy &&
+                cheby(e, state.player) === 1).length >= 2) {
+            const flankCells = DIR_LIST
+              .map(d => ({ x: state.player.x + d.x, y: state.player.y + d.y }))
+              .filter(c => inBoard(c.x, c.y) &&
+                !state.walls.has(key(c.x, c.y)) && !enemyAt(c.x, c.y) &&
+                !allyAt(c.x, c.y))
+              .sort((a, b) => cheby(a, enemy) - cheby(b, enemy));
+            if (flankCells.length) goal = flankCells[0];
+          }
+          step = nextStep(state.walls, blocked, enemy, goal,
             base.ability === 'phase');
           if (step && step.x === state.player.x && step.y === state.player.y) step = null;
+          if (step && allyAt(step.x, step.y)) step = null;
           if (step && enemyAt(step.x, step.y)) step = null;
         }
         if (step) { enemy.x = step.x; enemy.y = step.y; }
@@ -1906,6 +2111,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       }
       const enemy = enemyAt(nx, ny);
       if (enemy) {
+        tutorialAdvance('attack');
         state.actedCombat = true;
         lunge('player', d);
         knightAttackAnim();
@@ -1918,13 +2124,14 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
         if (equippedSeals().has('fire')) dmg += 2;
         enemy.hp -= dmg;
         enemy.alert = true;
+        gainSpecial(8);
         dmgNumber(nx, ny, crit ? dmg + '!' : String(dmg), crit ? 'crit' : '');
         flashEntity('e' + enemy.id);
         if (crit) vibrate(45);
         sfx.slash();
         if (enemy.hp <= 0) {
           await sleep(120);
-          killEnemy(enemy);
+          killEnemy(enemy, true);
         } else {
           if ((enemy.kind === 'slime' || enemy.kind === 'kingSlime') && !enemy.splitDone && Math.random() < 0.18) {
             enemy.splitDone = true;
@@ -1958,13 +2165,14 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
             if (equippedSeals().has('fire')) sideDmg += 2;
             side.hp -= sideDmg;
             side.alert = true;
+            gainSpecial(4);
             slashFx(sx, sy, d);
             knockback('e' + side.id, d);
             dmgNumber(sx, sy, String(sideDmg), '');
             flashEntity('e' + side.id);
             if (side.hp <= 0) {
               await sleep(80);
-              killEnemy(side);
+              killEnemy(side, true);
             } else {
               log('三方向攻撃！ ' + MONSTERS[side.kind].name + 'に' +
                 sideDmg + 'ダメージ。');
@@ -1975,6 +2183,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
         return true;
       }
       state.player = { x: nx, y: ny };
+      tutorialAdvance('move');
       state.faceDir = { x: d.x, y: d.y };
         if (d.x) state.facing = d.x;
       knightWalkAnim();
@@ -2232,6 +2441,38 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       }
     }
     return true;
+  }
+  async function useSpecial() {
+    if (!state.playing || state.busy || state.padEditing || overlayOpen()) return;
+    if (state.sleepTurns > 0) { log('眠っていて必殺技が出せない…。'); return; }
+    if (state.special < 100) {
+      log('必殺技ゲージは' + state.special + '%。攻撃・被弾・撃破で溜まる。');
+      return;
+    }
+    state.special = 0;
+    state.busy = true;
+    log('⚡ 必殺技「旋風斬」！ 周囲の敵を薙ぎ払った！');
+    knightAttackAnim();
+    shakeBoard();
+    vibrate([60, 40, 90]);
+    sfx.level();
+    levelRing(state.player.x, state.player.y);
+    const dmg = playerAtk() * 2 + 10;
+    for (const enemy of [...state.enemies]) {
+      if (cheby(enemy, state.player) > 2) continue;
+      enemy.hp -= dmg;
+      enemy.alert = true;
+      dmgNumber(enemy.x, enemy.y, dmg + '!', 'crit');
+      slashFx(enemy.x, enemy.y,
+        { x: enemy.x - state.player.x, y: enemy.y - state.player.y });
+      particles(enemy.x, enemy.y, '#fde68a');
+      flashEntity('e' + enemy.id);
+      if (enemy.hp <= 0) killEnemy(enemy, true);
+    }
+    render();
+    await sleep(520);
+    if (state.playing) await enemyTurn();
+    state.busy = false;
   }
   function overlayOpen() {
     return [...document.querySelectorAll('.overlay')]
@@ -2815,6 +3056,45 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     state.busy = false;
   }
 
+  /* --- 初回チュートリアル（段階表示、2回目以降は出さない） --- */
+  const TUTORIAL_KEY = 'knight_dungeon_tutorial_done';
+  const TUTORIAL_STEPS = [
+    '👋 8方向パッドで移動してみよう',
+    '⚔ 敵にぶつかると攻撃できる',
+    '☰ 右下のメニューから持ち物を使える',
+    '🧭 向き変更モードで、矢や杖を狙った方向に撃てる',
+  ];
+  let tutorialStep = -1;
+  function updateTutorial() {
+    const tip = $('#tutorialTip');
+    if (!tip) return;
+    if (tutorialStep < 0 || tutorialStep >= TUTORIAL_STEPS.length) {
+      tip.classList.add('hidden');
+      return;
+    }
+    $('#tutorialText').textContent = TUTORIAL_STEPS[tutorialStep];
+    tip.classList.remove('hidden');
+  }
+  function startTutorial() {
+    try {
+      if (localStorage.getItem(TUTORIAL_KEY)) return;
+    } catch (_) { return; }
+    tutorialStep = 0;
+    updateTutorial();
+  }
+  function tutorialAdvance(eventName) {
+    if (tutorialStep < 0) return;
+    const order = { move: 0, attack: 1, menu: 2, face: 3 };
+    if (order[eventName] === undefined || order[eventName] < tutorialStep) return;
+    tutorialStep = order[eventName] + 1;
+    if (tutorialStep >= TUTORIAL_STEPS.length) {
+      tutorialStep = -1;
+      try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch (_) {}
+      log('チュートリアル完了！ 地下30階の宝玉を目指そう。');
+    }
+    updateTutorial();
+  }
+
   /* --- 入力・初期化 --- */
   document.querySelectorAll('.padOverlay button').forEach(btn => {
     btn.addEventListener('pointerdown', event => {
@@ -2855,6 +3135,11 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
       q: 'upLeft', e: 'upRight', z: 'downLeft', c: 'downRight',
       ' ': 'wait',
     };
+    if (event.key === 'x' || event.key === 'f') {
+      event.preventDefault();
+      useSpecial();
+      return;
+    }
     const dir = map[event.key];
     if (dir) { event.preventDefault(); takeTurn(dir); }
   });
@@ -2862,6 +3147,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     event.preventDefault();
     event.stopPropagation();
     if (state.padEditing) return;
+    tutorialAdvance('menu');
     $('#menuRecords').textContent = recordsText();
     $('#menuOverlay').classList.remove('hidden');
   });
@@ -2870,6 +3156,7 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     event.stopPropagation();
     if (state.padEditing) return;
     state.faceMode = !state.faceMode;
+    if (state.faceMode) tutorialAdvance('face');
     $('#faceBtn').classList.toggle('on', state.faceMode);
     log(state.faceMode
       ? '向き変更モードON：方向キーで向きだけ変える。中央（・）で攻撃。'
@@ -2892,6 +3179,23 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
     $('#diagBtn').classList.toggle('on', state.diagLock);
     log(state.diagLock ? '斜めロックON：斜め入力を無効化。' : '斜めロックOFF');
   });
+  const specialBtnEl = $('#specialBtn');
+  if (specialBtnEl) {
+    specialBtnEl.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (state.padEditing) return;
+      useSpecial();
+    });
+  }
+  const tutorialCloseBtn = $('#tutorialCloseBtn');
+  if (tutorialCloseBtn) {
+    tutorialCloseBtn.addEventListener('click', () => {
+      tutorialStep = -1;
+      try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch (_) {}
+      updateTutorial();
+    });
+  }
   $('#helpBtn').addEventListener('click', () => {
     $('#menuOverlay').classList.add('hidden');
     $('#helpOverlay').classList.remove('hidden');
@@ -2932,6 +3236,18 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
   $('#endlessBtn').addEventListener('click', async () => {
     if (await confirmOverwriteSave()) startGame(null, { endless: true });
   });
+  const dailyBtn = $('#dailyBtn');
+  if (dailyBtn) {
+    dailyBtn.addEventListener('click', async () => {
+      if (await confirmOverwriteSave()) {
+        const now = new Date();
+        const pad2 = n => String(n).padStart(2, '0');
+        const today = now.getFullYear() + '-' + pad2(now.getMonth() + 1) +
+          '-' + pad2(now.getDate());
+        startGame(null, { daily: today });
+      }
+    });
+  }
   $('#warehouseSortBtn').addEventListener('click', () => {
     const town = loadTown();
     town.warehouse = sortTownItems(town.warehouse);
@@ -3097,6 +3413,10 @@ function vibrate(ms) { if (soundOn && navigator.vibrate) navigator.vibrate(ms); 
   padEl.addEventListener('pointercancel', padPointerEnd);
   applyPadSettings();
   $('#heroImg').src = A.knightIdle;
+  if (A.startBg && document.documentElement) {
+    document.documentElement.style.setProperty(
+      '--start-bg', 'url(' + A.startBg + ')');
+  }
   renderTown();
   refreshStartScreen();
 })();

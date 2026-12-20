@@ -662,3 +662,51 @@ body.playing{position:fixed;inset:0;width:100%}
   background:var(--panel);color:var(--text);font-weight:900}
 .diffBtn.on{background:var(--accent);color:#241a04;border-color:var(--accent)}
 .questLine{color:var(--accent)}
+
+/* ---- クオリティ強化第4弾 ---- */
+/* 階層帯タイル: 1-10=石畳 / 11-20=洞窟 / 21-30=城壁風（色調フィルターは外す） */
+.board[data-depth="2"] .cells,.board[data-depth="3"] .cells{filter:none}
+.board[data-depth="2"] .cell{background:
+  repeating-conic-gradient(#3d3a2e 0% 25%,#35321f 0% 50%) 0 0/8px 8px}
+.board[data-depth="2"] .cell.wall{background:
+  repeating-linear-gradient(0deg,#1c1a10 0 6px,#2a2716 6px 7px),
+  repeating-linear-gradient(90deg,#211e12 0 10px,#332f1a 10px 11px);
+  background-blend-mode:multiply}
+.board[data-depth="3"] .cell{background:
+  repeating-conic-gradient(#40283a 0% 25%,#38222f 0% 50%) 0 0/8px 8px}
+.board[data-depth="3"] .cell.wall{background:
+  repeating-linear-gradient(0deg,#1e0f1c 0 6px,#30162a 6px 7px),
+  repeating-linear-gradient(90deg,#260f22 0 10px,#3d1a36 10px 11px);
+  background-blend-mode:multiply}
+/* 草むら・水路は階層帯より優先 */
+.board[data-depth] .cell.grassCell{background:linear-gradient(160deg,#14532d,#166534)}
+.board[data-depth] .cell.waterCell{background:linear-gradient(160deg,#0c4a6e,#0369a1)}
+.board[data-depth] .cell.shopCell{background:linear-gradient(160deg,#7f1d3a,#991b4d)}
+.board[data-depth] .cell.fountainCell{background:linear-gradient(160deg,#164e63,#155e75)}
+.board[data-depth] .cell.altarCell{background:linear-gradient(160deg,#713f12,#854d0e)}
+/* 必殺技ゲージとボタン */
+.specialBar #specialFill{display:block;height:100%;background:#facc15;
+  border-radius:999px;transition:width .25s ease}
+.specialBtn{position:absolute;bottom:218px;right:10px;z-index:12;width:46px;height:42px;
+  border-radius:12px;border:1px solid var(--line);background:rgba(20,16,48,.85);
+  font-size:19px;color:var(--text);opacity:.55;touch-action:none}
+.specialBtn.ready{opacity:1;background:linear-gradient(180deg,#fde68a,#f59e0b);
+  border-color:#fde68a;color:#3a2a00;animation:specialPulse .7s ease-in-out infinite alternate}
+@keyframes specialPulse{from{box-shadow:0 0 4px rgba(250,204,21,.5)}
+  to{box-shadow:0 0 16px rgba(250,204,21,.95)}}
+/* チュートリアル */
+.tutorialTip{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);
+  z-index:13;display:flex;align-items:center;gap:10px;max-width:88%;
+  background:rgba(20,16,48,.94);border:1px solid var(--accent);border-radius:14px;
+  padding:8px 8px 8px 14px;color:#fff;font-size:14px;font-weight:800;
+  box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.tutorialTip button{flex:none;width:30px;height:30px;border-radius:9px;
+  border:1px solid var(--line);background:var(--panel);color:var(--text);font-weight:900}
+/* 日替わりボタン */
+.dailyBtn{background:linear-gradient(180deg,#7dd3fc,#0284c7);color:#082f49;
+  box-shadow:0 6px 0 #075985}
+/* スタート画面背景（生成イラスト＋暗めオーバーレイ） */
+body:not(.playing){background-image:
+  linear-gradient(rgba(10,8,24,.72),rgba(10,8,24,.86)),var(--start-bg,none);
+  background-size:cover;background-position:center;background-attachment:fixed}
+body:not(.playing) .card{background:rgba(20,17,42,.82)}
