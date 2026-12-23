@@ -994,7 +994,7 @@
       r: def.r, t: 0, phase: 'enter', fireTimer: 1, spiral: 0,
       entered: false, final: !!cfg.final, flash: 0, partsBroken: false, form2: false,
       def, name: def.name, img: def.img, color: def.color, size: def.size,
-      dashWarned: false, summonTimer: 5,
+      dashWarned: false, summonTimer: 5, fightT: 0,
       parts: [
         { dy: -108, hp: partHp, maxHp: partHp, r: 34, alive: true, fireTimer: 1.4, flash: 0 },
         { dy: 108, hp: partHp, maxHp: partHp, r: 34, alive: true, fireTimer: 2.0, flash: 0 },
@@ -1491,16 +1491,17 @@
     }
     missiles = missiles.filter(m => m.x < W + 40 && m.y < H + 30);
     const splitBullets = [];
+    let gravPullX = 0, gravPullY = 0;
     for (const b of enemyBullets) {
       b.x += b.vx * dt; b.y += b.vy * dt;
       b.age = (b.age || 0) + dt;
-      if (b.grav && player.dead <= 0) { // 重力弾: 近くの自機を引き寄せる
+      if (b.grav && player.dead <= 0 && player.invuln <= 0) { // 重力弾: 近くの自機を引き寄せる（複数でも合計に上限）
         const dx = b.x - player.x, dy = b.y - player.y;
         const d = Math.hypot(dx, dy);
         if (d > 30 && d < 280) {
-          const pull = 150 * (1 - d / 280) * dt;
-          player.x = Math.max(26, Math.min(W - 26, player.x + dx / d * pull));
-          player.y = Math.max(26, Math.min(H - 26, player.y + dy / d * pull));
+          const pull = 150 * (1 - d / 280);
+          gravPullX += dx / d * pull;
+          gravPullY += dy / d * pull;
         }
       }
       if (b.ice && !b.split && b.age > 1.1) { // 氷弾: 途中で上下に分裂
@@ -1510,6 +1511,12 @@
       }
       if (Math.random() < 0.35) particles.push({ x: b.x, y: b.y, vx: 0, vy: 0,
         life: 0.2, color: b.color || 'rgba(255,93,115,.55)', s: b.grav ? 7 : 4, drag: 0 });
+    }
+    if (gravPullX || gravPullY) {
+      const mag = Math.hypot(gravPullX, gravPullY);
+      const cap = Math.min(1, 110 / mag); // 自機速度より弱く保ち、振り切れるようにする
+      player.x = Math.max(26, Math.min(W - 26, player.x + gravPullX * cap * dt));
+      player.y = Math.max(26, Math.min(H - 26, player.y + gravPullY * cap * dt));
     }
     if (splitBullets.length) enemyBullets.push(...splitBullets);
     enemyBullets = enemyBullets.filter(b => b.x > -30 && b.x < W + 30 && b.y > -30 && b.y < H + 30);
@@ -1617,10 +1624,15 @@
         if (boss.x <= W - 170) { boss.phase = 'fight'; boss.entered = true; }
       } else {
         const def = boss.def || BOSSES[0];
-        boss.y = H / 2 + Math.sin(boss.t * def.moveSpd) * def.moveAmp * (boss.form2 ? 1.08 : 1);
+        boss.fightT = (boss.fightT || 0) + dt;
+        // 登場中は中央固定なので、戦闘開始からの経過で動かして瞬間移動を防ぐ。
+        // 振幅はスプライトと部位が画面内に収まる範囲に制限する。
+        const yMargin = Math.max((boss.size || 250) * (boss.form2 ? 1.14 : 1) / 2, 142);
+        const yAmp = Math.min(def.moveAmp * (boss.form2 ? 1.08 : 1), H / 2 - yMargin);
+        boss.y = H / 2 + Math.sin(boss.fightT * def.moveSpd) * Math.max(0, yAmp);
         // ステージごとの動き: 2面=突進、3面=前後ゆらぎ、4面=緩やかな前後、他は定位置
         if (def.dash) {
-          const cyc = boss.t % 6.5;
+          const cyc = boss.fightT % 6.5;
           if (cyc > 4.6 && cyc <= 5.1 && !boss.dashWarned) {
             boss.dashWarned = true;
             popups.push({ x: boss.x - 120, y: boss.y - 110, text: '⚠ 突進！', life: 0.9, big: true });
