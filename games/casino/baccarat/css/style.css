@@ -190,7 +190,7 @@ button{touch-action:manipulation}
 .cardSvg .pipText{font-size:20px}
 .cardSvg .acePip{font-size:45px}
 .cardSvg .cornerRank{font-size:17px;font-weight:800}
-.cardSvg .cornerSuit{font-size:14px}
+.cardSvg .cornerSuit{font-size:23px}
 .cardSvg .courtLetter{font-size:25px;font-weight:800}
 .cardSvg .courtSuit{font-size:21px}
 .cardSvg .courtLine{stroke:#1d3f76;stroke-width:4}
@@ -341,7 +341,7 @@ button{touch-action:manipulation}
 .squeezeFace .cardSvg .pipText{font-size:27px}
 .squeezeFace .cardSvg .acePip{font-size:62px}
 .squeezeFace .cardSvg .cornerRank{font-size:13px}
-.squeezeFace .cardSvg .cornerSuit{font-size:10px}
+.squeezeFace .cardSvg .cornerSuit{font-size:19px}
 .squeezeFace .cardSvg .courtLetter{font-size:23px}
 .squeezeFace .cardSvg .courtSuit{font-size:21px}
 .squeezeFace .cardSvg .courtSkin{fill:#efc5a1;stroke:#6f422d;stroke-width:1}
@@ -754,7 +754,7 @@ body{
 .squeezeFace.showIndex .cardIndex{opacity:1}
 
 /* 絵札イラスト（生成、文字・数字なし） */
-.courtArt{position:absolute;left:14%;right:14%;top:13%;bottom:13%;border-radius:6px;background-size:cover;background-position:center top;border:1px solid #8a6d2d;box-shadow:0 2px 8px rgba(60,40,0,.35),inset 0 0 0 2px rgba(255,247,210,.5)}
+.courtArt{position:absolute;left:16%;right:16%;top:13%;bottom:13%;border-radius:6px;background-size:cover;background-position:center top;border:1px solid #8a6d2d;box-shadow:0 2px 8px rgba(60,40,0,.35),inset 0 0 0 2px rgba(255,247,210,.5)}
 .court-J{background-image:var(--court-j)}
 .court-Q{background-image:var(--court-q)}
 .court-K{background-image:var(--court-k)}

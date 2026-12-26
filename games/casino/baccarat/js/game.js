@@ -92,11 +92,11 @@ function cardFaceHtml(c,large=false){
     <svg class="cardSvg" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">
       <rect x="0" y="0" width="100" height="140" rx="7" fill="#fff"/>
       <g class="cardIndex">
-        <text class="cornerRank" x="10" y="9" fill="${color}">${val}</text>
-        <text class="cornerSuit" x="10" y="25" fill="${color}">${c.suit}</text>
-        <g transform="rotate(180 90 131)">
-          <text class="cornerRank" x="90" y="131" fill="${color}">${val}</text>
-          <text class="cornerSuit" x="90" y="115" fill="${color}">${c.suit}</text>
+        <text class="cornerRank" x="9.5" y="9" fill="${color}">${val}</text>
+        <text class="cornerSuit" x="9.5" y="24" fill="${color}">${c.suit}</text>
+        <g transform="rotate(180 50 70)">
+          <text class="cornerRank" x="9.5" y="9" fill="${color}">${val}</text>
+          <text class="cornerSuit" x="9.5" y="24" fill="${color}">${c.suit}</text>
         </g>
       </g>
       ${center}

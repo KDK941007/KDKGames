@@ -30,8 +30,9 @@
   border-radius:4px;
 }
 .playingCard .b{transform:rotate(180deg);align-self:flex-end}
-.playingCard .corner,.playingCard .b{position:relative;z-index:2}
-.playingCard .courtArt{position:absolute;left:19%;right:19%;top:15%;bottom:15%;border-radius:5px;background-size:cover;background-position:center top;border:1px solid #8a6d2d;box-shadow:0 2px 6px rgba(60,40,0,.3),inset 0 0 0 2px rgba(255,247,210,.45)}
+.playingCard .corner,.playingCard .b{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;line-height:.9}
+.playingCard .idxSuit{font-size:1.45em;line-height:.75}
+.playingCard .courtArt{position:absolute;left:24%;right:24%;top:16%;bottom:16%;border-radius:5px;background-size:cover;background-position:center top;border:1px solid #8a6d2d;box-shadow:0 2px 6px rgba(60,40,0,.3),inset 0 0 0 2px rgba(255,247,210,.45)}
 .playingCard .court-J{background-image:var(--court-j)}
 .playingCard .court-Q{background-image:var(--court-q)}
 .playingCard .court-K{background-image:var(--court-k)}

@@ -21,7 +21,7 @@
     if(options.ariaLabel)attrs.push(`aria-label="${esc(options.ariaLabel)}"`);
     const attrText=attrs.length?' '+attrs.join(' '):'';
     if(back)return `<div class="${classes.join(' ')}"${attrText}></div>`;
-    const face=esc(rank+suit);
+    const face=`<span class="idxRank">${esc(rank)}</span><span class="idxSuit">${esc(suit)}</span>`;
     const courtArt=court?`<div class="courtArt court-${rank}"><span class="courtSuitBadge">${esc(suit)}</span></div>`:'';
     return `<div class="${classes.join(' ')}"${attrText}><span class="corner">${face}</span>${courtArt}<span class="b">${face}</span></div>`;
   }
