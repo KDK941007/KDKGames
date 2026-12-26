@@ -708,3 +708,28 @@ body{background-image:linear-gradient(rgba(3,8,18,.72),rgba(3,8,18,.86)),var(--l
 
 /* カウントダウン/クリア表示中もキャラをホールドできるよう、表示専用オーバーレイはタッチを遮らない */
 .levelOverlay{pointer-events:none}
+
+/* ホールド指示: カウントダウン表示とは別の、シアンの案内パネル */
+.holdPrompt{
+  position:absolute;left:50%;top:32%;z-index:56;pointer-events:none;
+  transform:translate(-50%,-50%);text-align:center;
+  padding:14px 20px;border:2px solid rgba(56,232,255,.85);
+  background:rgba(4,18,32,.85);
+  box-shadow:0 0 18px rgba(56,232,255,.45),4px 4px 0 rgba(2,4,10,.8);
+  opacity:0;visibility:hidden;transition:opacity .18s ease;
+}
+.holdPrompt.show{opacity:1;visibility:visible;animation:holdPromptPulse 1s ease-in-out infinite alternate}
+#holdPromptMain{
+  color:#e8fbff;font-size:22px;font-weight:1000;letter-spacing:.08em;
+  text-shadow:0 0 10px rgba(56,232,255,.9);white-space:nowrap;
+}
+#holdPromptSub{
+  margin-top:6px;color:var(--cyan);font-size:10px;font-weight:1000;letter-spacing:.28em;
+}
+@keyframes holdPromptPulse{
+  from{transform:translate(-50%,-50%) scale(1)}
+  to{transform:translate(-50%,-50%) scale(1.045)}
+}
+.arenaFrame.waitingHold .pilot{
+  filter:drop-shadow(0 0 16px rgba(56,232,255,1)) drop-shadow(3px 3px 0 rgba(2,4,10,.8));
+}

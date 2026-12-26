@@ -43,6 +43,9 @@
   const levelOverlay = $('#levelOverlay');
   const levelBig = $('#levelBig');
   const levelSmall = $('#levelSmall');
+  const holdPrompt = $('#holdPrompt');
+  const holdPromptMain = $('#holdPromptMain');
+  const holdPromptSub = $('#holdPromptSub');
   const pauseOverlay = $('#pauseOverlay');
   const gameOverOverlay = $('#gameOverOverlay');
 
@@ -70,6 +73,8 @@
     spawnAccumulator:0,
     raf:0,
     drag:false,
+    waitingForGrab:false,
+    holdWaitKind:'start',
     dragOffsetX:0,
     dragOffsetY:0,
     lasers:new Set(),
@@ -876,6 +881,9 @@
     // 同じレーザーや重なったレーザーでHPが一瞬で連続減少するのを防ぐ。
     state.invulnerableUntil = performance.now() + 1100;
 
+    // 即再開せず、ホールド指示→カウントダウンを経て再開する。
+    armHoldWait('resume');
+
     // 被弾した攻撃パターンはいったん消し、次の攻撃まで立て直す猶予を作る。
     setTimer(() => {
       clearLasers();
@@ -989,18 +997,18 @@
     levelBig.classList.add('countPulse');
   }
 
-  async function showLevelIntro(level){
+  async function showLevelIntro(level, resume=false){
     levelOverlay.classList.remove('clearMode');
     levelOverlay.classList.add('countdownMode','show');
 
-    levelSmall.textContent = `LEVEL ${level} / READY`;
-    pulseCountdownText(`LEVEL ${level}`,true);
+    levelSmall.textContent = resume ? `LEVEL ${level} / RECOVERY` : `LEVEL ${level} / READY`;
+    pulseCountdownText(resume ? 'READY?' : `LEVEL ${level}`,true);
     playTone(330,.16,.06,'triangle');
     await waitMs(700);
 
     for(const n of [3,2,1]){
       if(!state.running || state.gameOver) return;
-      levelSmall.textContent = `LEVEL ${level} START`;
+      levelSmall.textContent = resume ? `LEVEL ${level} RESUME` : `LEVEL ${level} START`;
       pulseCountdownText(String(n),false);
       countdownSfx(n);
       await waitMs(720);
@@ -1026,6 +1034,56 @@
     levelOverlay.classList.remove('show');
   }
 
+  function hideHoldPrompt(){
+    holdPrompt.classList.remove('show');
+    arenaFrame.classList.remove('waitingHold');
+  }
+
+  // 開始・次レベル・被弾後の再開は、ホールドするまでカウントを始めない。
+  // 待機中はtransitioningでタイマー/スコア/攻撃/判定を止める。
+  function armHoldWait(kind){
+    state.waitingForGrab = true;
+    state.holdWaitKind = kind;
+    state.transitioning = true;
+    holdPromptMain.textContent = kind==='resume' ? 'キャラをホールドして再開' : 'キャラをホールドして';
+    holdPromptSub.textContent = kind==='resume' ? 'HOLD THE PILOT TO RESUME' : 'HOLD THE PILOT TO START';
+    holdPrompt.classList.add('show');
+    arenaFrame.classList.add('waitingHold');
+
+    // 被弾/クリア時に指を置いたままなら、指示を短く見せてからそのままカウント開始。
+    // 途中で離したら、持ち直すまで待機する。
+    if(state.drag){
+      setTimer(() => {
+        if(state.running && !state.gameOver && state.waitingForGrab && state.drag){
+          beginHoldCountdown();
+        }
+      }, 650);
+    }
+  }
+
+  function beginHoldCountdown(){
+    if(!state.waitingForGrab || !state.running || state.gameOver) return;
+    const kind = state.holdWaitKind;
+    state.waitingForGrab = false;
+    hideHoldPrompt();
+    state.transitioning = true;
+
+    showLevelIntro(state.level, kind==='resume')
+      .then(() => {
+        if(!state.running || state.gameOver) return;
+        state.transitioning = false;
+        state.lastTs = performance.now();
+
+        // 開始直後から連続攻撃が体感できるよう少し早めに最初のパターンを出す。
+        state.spawnAccumulator = Math.max(0,spawnInterval()-520);
+
+        // 再開直後に即当たらないよう短い無敵を付ける（最初の攻撃は予告を経て来る）。
+        if(kind==='resume'){
+          state.invulnerableUntil = Math.max(state.invulnerableUntil, performance.now()+600);
+        }
+      });
+  }
+
   function startLevel(level, first=false){
     state.level = level;
     state.levelElapsed = 0;
@@ -1034,22 +1092,8 @@
     clearLasers();
     resetPilot();
     updateHud();
-
-    if(first){
-      state.waitingForGrab=true;
-      state.transitioning=false;
-      levelOverlay.classList.remove('show','countdownMode');
-      return;
-    }
-    showLevelIntro(level)
-      .then(() => {
-        if(!state.running || state.gameOver) return;
-        state.transitioning = false;
-        state.lastTs = performance.now();
-
-        // 開始直後から連続攻撃が体感できるよう少し早めに最初のパターンを出す。
-        state.spawnAccumulator = Math.max(0,spawnInterval()-520);
-      });
+    levelOverlay.classList.remove('show','countdownMode');
+    armHoldWait(first ? 'start' : 'next');
   }
 
   function levelClear(){
@@ -1101,6 +1145,7 @@
       spawnAccumulator:0,
       drag:false,
       waitingForGrab:false,
+      holdWaitKind:'start',
       warningGroup:null,
       shotGroupSeq:0
     });
@@ -1112,6 +1157,7 @@
     hitFlashLayer.classList.remove('show');
     hitText.classList.remove('show');
     levelOverlay.classList.remove('show','clearMode');
+    hideHoldPrompt();
     levelOverlay.querySelectorAll('.clearBurst').forEach(el=>el.remove());
     arena.querySelectorAll('.hitBurst').forEach(el=>el.remove());
 
@@ -1144,6 +1190,8 @@
     state.running = false;
     state.paused = false;
     state.gameOver = false;
+    state.waitingForGrab = false;
+    hideHoldPrompt();
     clearTimers();
     cancelAnimationFrame(state.raf);
     clearLasers();
@@ -1159,6 +1207,8 @@
 
     state.gameOver = true;
     state.paused = false;
+    state.waitingForGrab = false;
+    hideHoldPrompt();
     clearLasers();
     stopBgm();
 
@@ -1191,16 +1241,6 @@
   function startDrag(e){
     if(!state.running || state.paused || state.gameOver) return; // カウントダウン中もホールド可
     e.preventDefault();
-    if(state.waitingForGrab){
-      state.waitingForGrab=false;
-      state.transitioning=true;
-      showLevelIntro(state.level).then(()=>{
-        if(!state.running||state.gameOver)return;
-        state.transitioning=false;
-        state.lastTs=performance.now();
-        state.spawnAccumulator=Math.max(0,spawnInterval()-520);
-      });
-    }
     const p = eventPoint(e);
     const pr = pilot.getBoundingClientRect();
     state.drag = true;
@@ -1209,6 +1249,8 @@
     if(e.pointerId!=null){
       try{arena.setPointerCapture(e.pointerId)}catch(_){}
     }
+    // ホールドしたら指示を消してカウントダウン開始（カウント中も移動可）。
+    beginHoldCountdown();
   }
 
   function moveDrag(e){
