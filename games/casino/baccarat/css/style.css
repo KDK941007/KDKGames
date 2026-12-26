@@ -721,3 +721,33 @@ body{
   background-size:clamp(154px,44vw,178px) calc(clamp(154px,44vw,178px)*1.4);
   box-shadow:inset 0 0 0 2px #e8dcc0,0 -2px 7px rgba(0,0,0,.18);
 }
+
+/* SQUEEZE 角めくり: 折り返し（反転した裏面）と折り目の影 */
+.squeezeOverlay{perspective:900px}
+.squeezeCard{--p:0;will-change:transform}
+.squeezeCard.opened{animation:squeezeOpenBounce .5s cubic-bezier(.2,1.6,.35,1)}
+@keyframes squeezeOpenBounce{
+  0%{transform:scale(1.03) rotateX(4deg)}
+  45%{transform:scale(1.055) rotateX(-2deg)}
+  100%{transform:scale(1) rotateX(0)}
+}
+.squeezeCover{inset:0;width:100%;height:100%;will-change:clip-path}
+.squeezeCurl,.squeezeFoldShade{
+  position:absolute;inset:0;pointer-events:none;opacity:0;
+}
+.squeezeCurl{
+  z-index:6;
+  background:var(--casino-card-back) center no-repeat;
+  background-size:clamp(154px,44vw,178px) calc(clamp(154px,44vw,178px)*1.4);
+  filter:brightness(.84) saturate(.92);
+  transform-origin:0 0;
+  will-change:clip-path,transform;
+}
+.squeezeFoldShade{
+  z-index:4;
+  background:rgba(20,12,4,.34);
+  filter:blur(3px);
+  will-change:clip-path,opacity;
+}
+/* 角から数字が覗くよう、スクイーズ中も角インデックスは隠さない */
+.squeezeFace .cardIndex{opacity:1}

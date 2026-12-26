@@ -468,24 +468,82 @@ function squeezeRights(side,cardIndex){
 }
 function resetCover(){
   const c=$('squeezeCover');
-  c.style.left='-1px';c.style.right='-1px';c.style.top='-1px';c.style.bottom='-1px';
-  c.style.width='calc(100% + 2px)';c.style.height='calc(100% + 2px)';
+  c.style.left='0';c.style.right='0';c.style.top='0';c.style.bottom='0';
+  c.style.width='100%';c.style.height='100%';
+  c.style.clipPath='';
+  const flap=$('squeezeCurl'),shade=$('squeezeFoldShade');
+  if(flap){flap.style.clipPath='polygon(0 0,0 0,0 0)';flap.style.transform='';flap.style.opacity='0';}
+  if(shade){shade.style.clipPath='polygon(0 0,0 0,0 0)';shade.style.opacity='0';}
+}
+/* 角めくり幾何: 角Cを対角方向へ引いた点Tに対し、折り目はCTの垂直二等分線。
+   残り裏面=折り目より角と反対側、折り返し=角側領域を折り目で反転したもの。 */
+function clipHalfPlane(poly,M,n,keepSign){
+  const out=[];
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i],b=poly[(i+1)%poly.length];
+    const da=(a[0]-M[0])*n[0]+(a[1]-M[1])*n[1];
+    const db=(b[0]-M[0])*n[0]+(b[1]-M[1])*n[1];
+    if(da*keepSign>=0)out.push(a);
+    if((da>0)!==(db>0)){
+      const t=da/(da-db);
+      out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
+    }
+  }
+  return out;
+}
+function polyCss(poly,W,H){
+  if(poly.length<3)return 'polygon(0 0,0 0,0 0)';
+  return 'polygon('+poly.map(([x,y])=>`${(x/W*100).toFixed(2)}% ${(y/H*100).toFixed(2)}%`).join(',')+')';
 }
 function paintSqueezeProgress(p){
   squeezeProgress=Math.max(0,Math.min(1,p));
-  const c=$('squeezeCover'),remain=(1-squeezeProgress)*100;
+  const card=$('squeezeCard'),c=$('squeezeCover');
+  const flap=$('squeezeCurl'),shade=$('squeezeFoldShade');
+  const W=card.clientWidth||170,H=card.clientHeight||238;
+  card.dataset.dir=squeezeDirection||'';
+  card.style.setProperty('--p',squeezeProgress.toFixed(3));
   resetCover();
-
-  if(squeezeDirection==='up'){
-    c.style.bottom='auto';c.style.height=`calc(${remain}% + 2px)`;
-  }else if(squeezeDirection==='down'){
-    c.style.top='auto';c.style.height=`calc(${remain}% + 2px)`;
-  }else if(squeezeDirection==='left'){
-    c.style.right='auto';c.style.width=`calc(${remain}% + 2px)`;
-  }else if(squeezeDirection==='right'){
-    c.style.left='auto';c.style.width=`calc(${remain}% + 2px)`;
+  if(squeezeDirection&&squeezeProgress>0&&squeezeProgress<1){
+    // ドラッグ方向→めくる角（角の数字がある左上/右下を優先）
+    const corners={up:[W,H],down:[0,0],left:[W,H],right:[0,0]};
+    const C=corners[squeezeDirection];
+    const opp=[W-C[0],H-C[1]];
+    const diag=Math.hypot(opp[0]-C[0],opp[1]-C[1]);
+    const ux=(opp[0]-C[0])/diag,uy=(opp[1]-C[1])/diag;
+    // 角の引き量。p=1で折り目が対角を越え切る
+    const pull=squeezeProgress*diag*1.18;
+    const T=[C[0]+ux*pull,C[1]+uy*pull];
+    const M=[(C[0]+T[0])/2,(C[1]+T[1])/2];
+    const n=[ux,uy];
+    const rect=[[0,0],[W,0],[W,H],[0,H]];
+    const remain=clipHalfPlane(rect,M,n,1);
+    const corner=clipHalfPlane(rect,M,n,-1);
+    c.style.clipPath=polyCss(remain,W,H);
+    if(flap&&corner.length>=3){
+      flap.style.clipPath=polyCss(corner,W,H);
+      const mn=M[0]*n[0]+M[1]*n[1];
+      const a=1-2*n[0]*n[0],b=-2*n[0]*n[1],d=1-2*n[1]*n[1];
+      flap.style.transform=`matrix(${a.toFixed(4)},${b.toFixed(4)},${b.toFixed(4)},${d.toFixed(4)},${(2*mn*n[0]).toFixed(2)},${(2*mn*n[1]).toFixed(2)})`;
+      flap.style.opacity='1';
+    }
+    if(shade){
+      // 折り目の表面側に細い影帯、折り返し側にハイライト帯
+      const tx=-n[1],ty=n[0],L=diag;
+      const seg=[[M[0]-tx*L,M[1]-ty*L],[M[0]+tx*L,M[1]+ty*L]];
+      const w=9;
+      const quad=[seg[0],seg[1],[seg[1][0]-n[0]*w,seg[1][1]-n[1]*w],[seg[0][0]-n[0]*w,seg[0][1]-n[1]*w]];
+      shade.style.clipPath=polyCss(quad,W,H);
+      shade.style.opacity=String(Math.min(1,squeezeProgress*3,(1-squeezeProgress)*4+.25));
+    }
+  }else if(squeezeProgress>=1){
+    c.style.clipPath='polygon(0 0,0 0,0 0)';
   }
-
+  const tilt=squeezeProgress*(1-squeezeProgress)*4*4, lift=1+squeezeProgress*.015;
+  card.style.transform=
+    squeezeDirection==='up'?`rotateX(${tilt}deg) scale(${lift})`:
+    squeezeDirection==='down'?`rotateX(${-tilt}deg) scale(${lift})`:
+    squeezeDirection==='left'?`rotateY(${-tilt}deg) scale(${lift})`:
+    squeezeDirection==='right'?`rotateY(${tilt}deg) scale(${lift})`:'';
   $('squeezeFace').classList.toggle('revealing',squeezeProgress>0);
   $('squeezeFace').classList.toggle('showIndex',squeezeProgress>=.88);
   $('squeezeProgressBar').style.width=`${squeezeProgress*100}%`;
@@ -493,21 +551,21 @@ function paintSqueezeProgress(p){
 }
 function snapBackSqueeze(){
   const gen=sessionGen;
-  const c=$('squeezeCover');
-  c.classList.add('snapBack');
-  paintSqueezeProgress(0);
-  setTimeout(()=>{
+  animateSqueezeTo(0,320,()=>{
     if(!sessionAlive(gen))return;
-    c.classList.remove('snapBack');
     squeezeDirection=null;
     resetCover();
+    $('squeezeCard').style.transform='';
     $('squeezeDirection').textContent='DIRECTION —';
     $('squeezeFace').classList.remove('revealing','showIndex');
-  },190);
+  });
 }
 function finishSqueeze(){
   squeezeCompleted=true;
   paintSqueezeProgress(1);
+  const card=$('squeezeCard');
+  card.style.transform='';
+  card.classList.remove('opened');void card.offsetWidth;card.classList.add('opened');
   $('squeezeFace').classList.add('revealing','showIndex');
   $('squeezeGuide').innerHTML='カードを確認できます<br>確認できたら「次へ」をタップ';
   $('squeezeDirection').textContent='OPEN';
@@ -560,6 +618,8 @@ function squeezeReveal(c,side,owner){
   $('squeezeOpenBtn').textContent='OPEN';
   $('squeezeGuide').innerHTML='上下左右、好きな方向へスワイプして確認<br>または OPEN をタップ';
   $('squeezeCover').classList.remove('snapBack');
+  $('squeezeCard').classList.remove('opened');
+  $('squeezeCard').style.transform='';
   resetCover();
   paintSqueezeProgress(0);
   $('squeezeFace').classList.remove('revealing','showIndex');
@@ -572,6 +632,7 @@ function squeezeReveal(c,side,owner){
 }
 $('squeezeCard').addEventListener('pointerdown',e=>{
   if(!squeezeResolve||squeezeCompleted)return;
+  squeezeAnimId++;
   squeezeDragging=true;squeezeDragStartX=e.clientX;squeezeDragStartY=e.clientY;squeezeDragBase=0;
   squeezeDirection=null;
   $('squeezeCover').classList.remove('snapBack');
@@ -588,21 +649,38 @@ $('squeezeCard').addEventListener('pointermove',e=>{
   }
   if(!squeezeDirection)return;
   const dist=squeezeDirection==='left'||squeezeDirection==='right'?Math.abs(dx):Math.abs(dy);
-  paintSqueezeProgress(squeezeDragBase+dist/118);
-  if(squeezeProgress>=.98){squeezeDragging=false;finishSqueeze()}
+  const raw=squeezeDragBase+dist/118;
+  // 抵抗感: 終盤は指の動きに対してめくりが重くなる
+  const eased=raw<.75?raw:.75+(raw-.75)*.62;
+  paintSqueezeProgress(Math.min(eased,.985));
+  if(raw>=1.12){squeezeDragging=false;finishSqueeze()}
   e.preventDefault();
 });
 function endSqueezeDrag(){
   if(!squeezeDragging)return;
   squeezeDragging=false;
-  if(squeezeProgress>=.98){
-    finishSqueeze();
+  if(squeezeProgress>=.9){
+    animateSqueezeTo(1,260,finishSqueeze);
   }else{
     snapBackSqueeze();
   }
 }
 $('squeezeCard').addEventListener('pointerup',endSqueezeDrag);
 $('squeezeCard').addEventListener('pointercancel',endSqueezeDrag);
+let squeezeAnimId=0;
+function animateSqueezeTo(target,duration,done,easeInOut){
+  const gen=sessionGen,id=++squeezeAnimId;
+  const from=squeezeProgress,start=performance.now();
+  const step=now=>{
+    if(id!==squeezeAnimId||!sessionAlive(gen))return;
+    const t=Math.min(1,(now-start)/duration);
+    const e=easeInOut?(t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2):1-Math.pow(1-t,3);
+    paintSqueezeProgress(from+(target-from)*e);
+    if(t<1)requestAnimationFrame(step);
+    else if(done)done();
+  };
+  requestAnimationFrame(step);
+}
 $('squeezeOpenBtn').onclick=()=>{
   if(!squeezeResolve)return;
   if(squeezeCompleted){
@@ -610,7 +688,7 @@ $('squeezeOpenBtn').onclick=()=>{
     return;
   }
   if(!squeezeDirection)squeezeDirection='up';
-  finishSqueeze();
+  animateSqueezeTo(1,680,finishSqueeze,true);
 };
 
 $('squeezeTableBtn').onclick=()=>{
