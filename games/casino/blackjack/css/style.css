@@ -6498,3 +6498,47 @@ body.blackjackGameActive .app{
 .table .handBlock .overviewOptionEmpty{
   visibility:hidden!important;
 }
+
+/* === 生成イラスト素材（assets.js）適用: 背景・テーブル・チップ・カード裏面 === */
+body{
+  background:
+    linear-gradient(180deg,rgba(2,12,8,.62),rgba(2,12,8,.78) 55%,rgba(2,10,7,.88)),
+    var(--casino-bg) center top/cover no-repeat fixed,
+    #03110c;
+}
+.panel{background:rgba(3,18,13,.82);backdrop-filter:blur(6px);border-color:rgba(226,192,100,.30)}
+.gameStage{
+  background:var(--casino-table) center/cover no-repeat;
+  border:1px solid rgba(226,192,100,.45);
+  border-radius:20px;
+  box-shadow:inset 0 0 60px rgba(0,0,0,.45),0 14px 34px rgba(0,0,0,.45);
+  padding-left:8px;padding-right:8px;
+}
+.dealer{background:transparent}
+.seat{background:rgba(2,26,18,.55);border-color:rgba(226,192,100,.28);backdrop-filter:blur(2px)}
+.seat.active{background:rgba(2,32,22,.68)}
+.controls{background:rgba(3,16,11,.88);border-color:rgba(226,192,100,.30);backdrop-filter:blur(10px)}
+.playingCard{
+  background:linear-gradient(160deg,#ffffff 0%,#f7f2e4 70%,#ece2cb 100%);
+  box-shadow:0 6px 14px rgba(0,0,0,.45),inset 0 0 0 1px rgba(120,100,60,.25);
+}
+.playingCard.back{
+  background:var(--casino-card-back) center/cover no-repeat;
+  border:2px solid #e8dcc0;
+}
+.playingCard.back::after{display:none}
+.chip,.chipDisc{
+  background-color:transparent;background-position:center;background-repeat:no-repeat;background-size:contain;
+  border:0;box-shadow:none;
+  text-shadow:0 1px 2px rgba(0,0,0,.55);
+}
+.chip{color:#fff}
+.chips .chip:nth-child(6n+1),.chipStack .chipDisc:nth-child(6n+1){background-image:var(--casino-chip1);color:#4a3a14;text-shadow:none}
+.chips .chip:nth-child(6n+2),.chipStack .chipDisc:nth-child(6n+2){background-image:var(--casino-chip2)}
+.chips .chip:nth-child(6n+3),.chipStack .chipDisc:nth-child(6n+3){background-image:var(--casino-chip3)}
+.chips .chip:nth-child(6n+4),.chipStack .chipDisc:nth-child(6n+4){background-image:var(--casino-chip4)}
+.chips .chip:nth-child(6n+5),.chipStack .chipDisc:nth-child(6n+5){background-image:var(--casino-chip5)}
+.chips .chip:nth-child(6n+6),.chipStack .chipDisc:nth-child(6n+6){background-image:var(--casino-chip6);color:#4a3205;text-shadow:none}
+.chips .chip.customChip{background-image:var(--casino-chip6);color:#4a3205;text-shadow:none;font-size:11px}
+.chip:active{transform:scale(.94)}
+.flyingChip{background-position:center;background-repeat:no-repeat;background-size:contain}
