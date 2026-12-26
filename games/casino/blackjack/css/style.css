@@ -6523,7 +6523,7 @@ body{
   box-shadow:0 6px 14px rgba(0,0,0,.45),inset 0 0 0 1px rgba(120,100,60,.25);
 }
 .playingCard.back{
-  background:var(--casino-card-back) center/cover no-repeat;
+  background:var(--card-back-navy) center/cover no-repeat;
   border:2px solid #e8dcc0;
 }
 .playingCard.back::after{display:none}

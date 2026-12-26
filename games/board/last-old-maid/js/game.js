@@ -47,7 +47,7 @@
   function isJoker(card){return card?.joker===true}
   function cardLabel(card){return isJoker(card)?'ジョーカー':`${card.rank}${card.suit}`}
   function jokerArt(){
-    return '<img class="joker-image" src="./assets/joker.jpg" alt="">';
+    return '<span class="joker-image" aria-hidden="true"></span>';
   }
   function cardFace(card){
     if(isJoker(card)){
