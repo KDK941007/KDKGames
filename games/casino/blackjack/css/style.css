@@ -6542,3 +6542,16 @@ body{
 .chips .chip.customChip{background-image:var(--casino-chip6);color:#4a3205;text-shadow:none;font-size:11px}
 .chip:active{transform:scale(.94)}
 .flyingChip{background-position:center;background-repeat:no-repeat;background-size:contain}
+.payoutChipVisual.chipArt1{background-image:var(--casino-chip1)!important;color:#4a3a14!important}
+.payoutChipVisual.chipArt2{background-image:var(--casino-chip2)!important;color:#fff!important}
+.payoutChipVisual.chipArt3{background-image:var(--casino-chip3)!important;color:#fff!important}
+.payoutChipVisual.chipArt4{background-image:var(--casino-chip4)!important;color:#fff!important}
+.payoutChipVisual.chipArt5{background-image:var(--casino-chip5)!important;color:#fff!important}
+.payoutChipVisual.chipArt6{background-image:var(--casino-chip6)!important;color:#4a3205!important}
+.payoutChipVisual[class*="chipArt"]{
+  background-color:transparent!important;background-position:center!important;
+  background-repeat:no-repeat!important;background-size:contain!important;
+  border:0!important;box-shadow:none!important;text-shadow:0 1px 2px rgba(0,0,0,.55);
+}
+.payoutChipVisual[class*="chipArt"]::before{display:none}
+.payoutChipVisual[class*="chipArt"] .payoutChipValue{background:transparent;box-shadow:none;width:auto;height:auto}

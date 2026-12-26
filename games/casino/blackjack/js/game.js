@@ -700,7 +700,7 @@ function renderChips(){
         ?`前回 BB ${chipAmountLabel(side.betBehindAmount)}`
         :'前回BET';
   }
-}async function flyChipToBet(btn,v){let seat=document.querySelectorAll('.seat')[activePlayer];if(!seat)return;let from=btn.getBoundingClientRect(),to=seat.getBoundingClientRect();let clone=btn.cloneNode(true);clone.classList.add('flyingChip');clone.style.left=from.left+'px';clone.style.top=from.top+'px';clone.style.width=from.width+'px';clone.style.height=from.height+'px';clone.style.margin='0';document.body.appendChild(clone);let dx=(to.left+to.width/2)-(from.left+from.width/2),dy=(to.top+44)-(from.top+from.height/2);let a=clone.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:`translate(${dx*.58}px,${dy*.48-34}px) scale(.92) rotate(7deg)`,opacity:1,offset:.55},{transform:`translate(${dx}px,${dy}px) scale(.62) rotate(-4deg)`,opacity:.2}],{duration:360,easing:'cubic-bezier(.2,.75,.2,1)',fill:'forwards'});const gen=sessionGen;await a.finished.catch(()=>{});clone.remove();if(sessionAlive(gen))toast(`${v>=10000?(v/10000)+'万':v}チップ BET`) }function chipStackHTML(amount){if(!amount)return '';let vals=chipValues().slice().reverse(),left=amount,out=[];for(const v of vals){while(left>=v&&out.length<8){out.push(v);left-=v}}if(left>0&&out.length<8)out.push(left);return out.length?`<div class="chipStack">${out.map(v=>`<span class="chipDisc">${v>=10000?(v/10000)+'万':v}</span>`).join('')}</div>`:''}function resultClass(r=''){const main=String(r).split(' / Insurance')[0];if(main.includes('BLACKJACK')||main.includes('EVEN MONEY')||main.includes('WIN'))return'win';if(main.includes('PUSH'))return'push';if(main.includes('SURRENDER'))return'surrender';if(main.includes('LOSE')||main.includes('BUST'))return'lose';return''}
+}async function flyChipToBet(btn,v){let seat=document.querySelectorAll('.seat')[activePlayer];if(!seat)return;let from=btn.getBoundingClientRect(),to=seat.getBoundingClientRect();let clone=btn.cloneNode(true);clone.classList.add('flyingChip');clone.style.backgroundImage=getComputedStyle(btn).backgroundImage;clone.style.color=getComputedStyle(btn).color;clone.style.left=from.left+'px';clone.style.top=from.top+'px';clone.style.width=from.width+'px';clone.style.height=from.height+'px';clone.style.margin='0';document.body.appendChild(clone);let dx=(to.left+to.width/2)-(from.left+from.width/2),dy=(to.top+44)-(from.top+from.height/2);let a=clone.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:`translate(${dx*.58}px,${dy*.48-34}px) scale(.92) rotate(7deg)`,opacity:1,offset:.55},{transform:`translate(${dx}px,${dy}px) scale(.62) rotate(-4deg)`,opacity:.2}],{duration:360,easing:'cubic-bezier(.2,.75,.2,1)',fill:'forwards'});const gen=sessionGen;await a.finished.catch(()=>{});clone.remove();if(sessionAlive(gen))toast(`${v>=10000?(v/10000)+'万':v}チップ BET`) }function chipStackHTML(amount){if(!amount)return '';let vals=chipValues().slice().reverse(),left=amount,out=[];for(const v of vals){while(left>=v&&out.length<8){out.push(v);left-=v}}if(left>0&&out.length<8)out.push(left);return out.length?`<div class="chipStack">${out.map(v=>`<span class="chipDisc">${v>=10000?(v/10000)+'万':v}</span>`).join('')}</div>`:''}function resultClass(r=''){const main=String(r).split(' / Insurance')[0];if(main.includes('BLACKJACK')||main.includes('EVEN MONEY')||main.includes('WIN'))return'win';if(main.includes('PUSH'))return'push';if(main.includes('SURRENDER'))return'surrender';if(main.includes('LOSE')||main.includes('BUST'))return'lose';return''}
 
 
 function emptySideBetDraft(){
@@ -2922,6 +2922,12 @@ function payoutChipBreakdown(amount,maxChips=8){
   return out.length?out:[Math.round(amount)];
 }
 
+function chipArtClass(value){
+  const vals=chipValues();
+  let idx=vals.indexOf(value);
+  if(idx<0){idx=vals.findIndex(v=>v>=value); if(idx<0)idx=vals.length-1;}
+  return 'chipArt'+((Math.max(0,idx)%6)+1);
+}
 function payoutChipLabel(value){
   const n=Math.max(0,Math.round(value));
   if(n>=100000000){
@@ -2974,7 +2980,7 @@ async function flyOptionBetChips(pi,amount,direction='bet'){
   try{
     for(const [index,value] of values.entries()){
       const chip=document.createElement('div');
-      chip.className='flyingChip payoutChipVisual optionPayoutChip';
+      chip.className='flyingChip payoutChipVisual optionPayoutChip '+chipArtClass(value);
       chip.setAttribute('aria-hidden','true');
       chip.innerHTML=`<span class="payoutChipValue">${payoutChipLabel(value)}</span>`;
       chip.style.left=(fromX-19)+'px';
@@ -3035,7 +3041,7 @@ async function flyDealerPayout(pi,amount){
   // チップを1枚ずつ少し時間差を付けてディーラーから配る。
   values.forEach((value,index)=>{
     const chip=document.createElement('div');
-    chip.className='flyingChip payoutChipVisual';
+    chip.className='flyingChip payoutChipVisual '+chipArtClass(value);
     chip.innerHTML=`<span class="payoutChipValue">${payoutChipLabel(value)}</span>`;
 
     const startOffsetX=((index%3)-1)*6;
@@ -3071,7 +3077,7 @@ async function flyDealerPayout(pi,amount){
   await sleep(180);
   chips.forEach(chip=>chip.remove());
 }
-async function flyBetBackToBank(pi,amount,label='BET RETURN'){if(!amount)return;const gen=sessionGen;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(!sessionAlive(gen))return;let seat=document.querySelectorAll('.seat')[pi];if(!seat)return;let bank=seat.querySelector('.seatHead span:last-child');if(!bank)return;sfxCollect();let sr=seat.getBoundingClientRect(),br=bank.getBoundingClientRect();let chip=document.createElement('div');chip.className='flyingChip payoutChipVisual';chip.innerHTML=`<span class="payoutChipValue">${payoutChipLabel(amount)}</span>`;chip.style.left=(sr.left+sr.width/2-19)+'px';chip.style.top=(sr.top+42)+'px';document.body.appendChild(chip);let dx=(br.left+br.width/2)-(sr.left+sr.width/2),dy=(br.top+br.height/2)-(sr.top+61);let a=chip.animate([{transform:'translate(0,0) scale(.9)',opacity:1},{transform:`translate(${dx*.55}px,${dy-26}px) scale(.95)`,opacity:1,offset:.55},{transform:`translate(${dx}px,${dy}px) scale(.55)`,opacity:.15}],{duration:560,easing:'cubic-bezier(.22,.7,.2,1)',fill:'forwards'});await a.finished.catch(()=>{});chip.remove();bank.classList.add('bankFlash');setTimeout(()=>bank.classList.remove('bankFlash'),720)}
+async function flyBetBackToBank(pi,amount,label='BET RETURN'){if(!amount)return;const gen=sessionGen;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(!sessionAlive(gen))return;let seat=document.querySelectorAll('.seat')[pi];if(!seat)return;let bank=seat.querySelector('.seatHead span:last-child');if(!bank)return;sfxCollect();let sr=seat.getBoundingClientRect(),br=bank.getBoundingClientRect();let chip=document.createElement('div');chip.className='flyingChip payoutChipVisual '+chipArtClass(amount);chip.innerHTML=`<span class="payoutChipValue">${payoutChipLabel(amount)}</span>`;chip.style.left=(sr.left+sr.width/2-19)+'px';chip.style.top=(sr.top+42)+'px';document.body.appendChild(chip);let dx=(br.left+br.width/2)-(sr.left+sr.width/2),dy=(br.top+br.height/2)-(sr.top+61);let a=chip.animate([{transform:'translate(0,0) scale(.9)',opacity:1},{transform:`translate(${dx*.55}px,${dy-26}px) scale(.95)`,opacity:1,offset:.55},{transform:`translate(${dx}px,${dy}px) scale(.55)`,opacity:.15}],{duration:560,easing:'cubic-bezier(.22,.7,.2,1)',fill:'forwards'});await a.finished.catch(()=>{});chip.remove();bank.classList.add('bankFlash');setTimeout(()=>bank.classList.remove('bankFlash'),720)}
 async function flyLostBetToDealer(pi,amount){
   if(!amount)return;
   const gen=sessionGen;
@@ -3106,7 +3112,7 @@ async function flyLostBetToDealer(pi,amount){
 
   values.forEach((value,index)=>{
     const chip=document.createElement('div');
-    chip.className='flyingChip payoutChipVisual dealerCollectChip';
+    chip.className='flyingChip payoutChipVisual dealerCollectChip '+chipArtClass(value);
     chip.innerHTML=`<span class="payoutChipValue">${payoutChipLabel(value)}</span>`;
 
     const sx=((index%3)-1)*5;
