@@ -18,3 +18,20 @@
 @media(min-width:520px){.scoreboard{grid-template-columns:repeat(4,minmax(0,1fr))}.table-board{grid-template-rows:102px 312px 102px;grid-template-columns:102px minmax(0,1fr) 102px;height:520px}.station .playingCard{width:38px;height:55px;font-size:9px}.battle-card .playingCard{width:56px;height:80px;font-size:13px}.preview-card .playingCard{width:98px;height:140px;font-size:22px}}
 @media(max-width:400px){.table-board{grid-template-columns:72px minmax(0,1fr) 72px;grid-template-rows:82px 222px 82px;height:390px}.station{padding-left:0;padding-right:0}.station-top{padding-bottom:18px}.station-bottom{padding-top:18px}.station-left{padding-right:18px}.station-right{padding-left:18px}.station .playingCard{width:28px;height:41px;font-size:7px;padding:2px}.station-hand{gap:2px}.station-label{width:82px;max-width:82px;font-size:8px;padding:2px 5px}.station-left .station-label{left:-30px;bottom:34px}.station-right .station-label{right:-30px;top:34px}.battle-card .playingCard{width:42px;height:61px;font-size:10px}.preview-card .playingCard{width:78px;height:112px;font-size:18px}.selection-preview{width:112px}.actions{gap:5px;padding-left:10px;padding-right:10px}.actions button{font-size:10px}}
 .winner-celebration{position:absolute;z-index:11;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88%,260px);display:grid;gap:4px;justify-items:center;padding:12px 16px;border-radius:16px;background:rgba(5,18,13,.9);border:2px solid var(--accent);box-shadow:0 0 28px rgba(251,191,36,.38);pointer-events:none;animation:winnerPop .5s cubic-bezier(.16,.8,.25,1) both}.winner-celebration strong{font-size:28px;line-height:1;color:var(--accent);letter-spacing:.12em;text-shadow:0 0 14px rgba(251,191,36,.65)}.winner-celebration span{font-size:13px;font-weight:1000;color:#fff;text-align:center}.winner-celebration.draw{border-color:#94a3b8;box-shadow:0 0 22px rgba(148,163,184,.22)}.winner-celebration.draw strong{color:#cbd5e1;text-shadow:none}@keyframes winnerPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.65)}65%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+/* イラスト強化（カジノ素材流用＋スートキャラ） */
+body{background:linear-gradient(rgba(5,10,24,.72),rgba(5,10,24,.86)),var(--card-bg) center top/cover no-repeat fixed,var(--bg)}
+.card-shell{background:rgba(13,20,38,.92);border-color:rgba(251,191,36,.22);box-shadow:0 18px 44px rgba(0,0,0,.5)}
+header h1{background:linear-gradient(180deg,#fff7d6,#fbbf24 55%,#b45309);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+.table-board{background:radial-gradient(circle at center,transparent 0,rgba(0,0,0,.34) 100%),var(--card-table) center/cover no-repeat;border-color:#5b3a1a;box-shadow:inset 0 0 0 3px rgba(251,191,36,.35),inset 0 0 42px rgba(0,0,0,.42),0 10px 26px rgba(0,0,0,.4)}
+.playingCard{background:linear-gradient(160deg,#ffffff,#f3ead8);box-shadow:0 5px 14px rgba(0,0,0,.42),inset 0 0 0 1px rgba(120,90,40,.18)}
+.playingCard.back{background:var(--card-back) center/cover no-repeat;border:2px solid #e8dcc0}
+.playingCard.back::after{display:none}
+.score-item{gap:7px}
+.score-item::before{content:"";width:30px;height:30px;flex:0 0 30px;border-radius:50%;background:center/cover no-repeat;border:2px solid rgba(251,191,36,.55);box-shadow:0 2px 7px rgba(0,0,0,.45)}
+.score-item:nth-child(1)::before{background-image:var(--avatar1)}
+.score-item:nth-child(2)::before{background-image:var(--avatar2)}
+.score-item:nth-child(3)::before{background-image:var(--avatar3)}
+.score-item:nth-child(4)::before{background-image:var(--avatar4)}
+.score-item span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ready-suit{color:#f8fafc;text-shadow:0 0 18px rgba(251,191,36,.55)}
+.trophy{text-shadow:0 0 22px rgba(251,191,36,.8)}
