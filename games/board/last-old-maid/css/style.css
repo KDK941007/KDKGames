@@ -101,3 +101,9 @@ header h1{background:linear-gradient(180deg,#fff1f2,#fb7185 55%,#9f1239);-webkit
 .playingCard.back{background:var(--card-back) center/cover no-repeat;border:2px solid #e8dcc0}
 .playingCard.back::after{display:none}
 .playingCard.joker{background:#fff}
+
+/* ジョーカーの白を他カードの紙グラデーションに合わせる */
+.playingCard.joker{background:linear-gradient(160deg,#ffffff,#f3ead8)}
+.playingCard.joker .joker-image{background:transparent;mix-blend-mode:multiply}
+.result-joker{background:linear-gradient(160deg,#ffffff,#f3ead8);border-radius:8px}
+.result-joker .joker-image{background:transparent;mix-blend-mode:multiply}

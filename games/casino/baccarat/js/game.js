@@ -70,65 +70,7 @@ function cardFaceHtml(c,large=false){
     center=pip(50,70,false,'acePip');
 
   }else if(['J','Q','K'].includes(val)){
-    const royalName=val==='K'?'KING':val==='Q'?'QUEEN':'JACK';
-    const bodyClass=val==='Q'?'courtRed':'courtBlue';
-
-    const headgear = val==='K'
-      ? `<path d="M39 35 L42 24 L48 31 L52 20 L58 31 L64 24 L67 35 Z" class="courtGold"/>
-         <circle cx="43" cy="27" r="1.4" class="courtRed"/>
-         <circle cx="52" cy="23" r="1.4" class="courtBlue"/>
-         <circle cx="63" cy="27" r="1.4" class="courtRed"/>`
-      : val==='Q'
-      ? `<path d="M39 35 Q41 25 47 24 Q52 18 57 24 Q64 25 66 35 Z" class="courtGold"/>
-         <circle cx="52" cy="22" r="2" class="courtRed"/>
-         <path d="M43 29 Q52 34 62 29" fill="none" class="courtFine"/>`
-      : `<path d="M38 35 Q44 25 52 28 Q60 24 67 35 Z" class="courtBlue"/>
-         <path d="M40 29 Q52 23 65 30" fill="none" stroke="#d7ae3f" stroke-width="2"/>`;
-
-    const heldItem = val==='K'
-      ? `<path d="M70 49 L80 86" class="courtStroke" fill="none"/>
-         <path d="M76 46 L83 49 L78 56 Z" class="courtGold"/>
-         <path d="M73 63 L81 60" class="courtStroke"/>`
-      : val==='Q'
-      ? `<path d="M72 52 L77 86" class="courtStroke" fill="none"/>
-         <circle cx="72" cy="48" r="4.5" class="courtRed"/>
-         <circle cx="78" cy="44" r="3.8" class="courtBlue"/>
-         <circle cx="82" cy="49" r="3.8" class="courtGold"/>`
-      : `<path d="M71 45 L80 89" class="courtStroke" fill="none"/>
-         <path d="M68 50 L77 46" class="courtStroke"/>
-         <path d="M76 86 L84 90" class="courtStroke"/>`;
-
-    const royalHalf = `
-      ${headgear}
-      <ellipse cx="52" cy="43" rx="12" ry="10.5" class="courtSkin"/>
-      <path d="M40 40 Q52 30 64 40 Q62 33 52 32 Q43 33 40 40" class="courtHair"/>
-      <circle cx="47" cy="42" r="1.15" class="courtInk"/>
-      <circle cx="57" cy="42" r="1.15" class="courtInk"/>
-      <path d="M48 48 Q52 50 56 48" fill="none" class="courtFine"/>
-      <path d="M34 51 Q52 45 70 51 L67 69 Q52 73 37 69 Z" class="${bodyClass}" stroke="#242424" stroke-width="1"/>
-      <path d="M43 53 L52 66 L61 53" class="courtWhite" stroke="#242424" stroke-width=".8"/>
-      <path d="M40 57 Q52 61 65 57" fill="none" stroke="#d7ae3f" stroke-width="2"/>
-      ${heldItem}
-      <text class="courtLetter" x="27" y="34" fill="${color}">${val}</text>
-      <text class="courtSuit" x="28" y="49" fill="${color}">${c.suit}</text>`;
-
-    center=`
-      <g class="courtFace">
-        <rect x="13" y="18" width="74" height="104" rx="5" class="courtWhite" stroke="#8a6d2d" stroke-width="1.4"/>
-        <rect x="16" y="21" width="68" height="98" rx="4" fill="#efe2af" stroke="#aa8b3b" stroke-width=".8"/>
-
-        <path d="M18 52 L82 88 M82 52 L18 88" class="courtLine" opacity=".85"/>
-        <path d="M18 61 L82 79 M18 79 L82 61" stroke="#b52a39" stroke-width="3" opacity=".80"/>
-        <rect x="18" y="63" width="64" height="14" rx="3" class="courtGold" opacity=".95"/>
-
-        <g>${royalHalf}</g>
-        <g transform="rotate(180 50 70)">${royalHalf}</g>
-
-        <circle cx="50" cy="70" r="8.5" fill="#fff7d2" stroke="#8a6d2d" stroke-width="1"/>
-        <text class="courtSuit" x="50" y="70" fill="${color}">${c.suit}</text>
-        <text x="50" y="116" font-size="5.2" fill="#735f33" font-family="system-ui,sans-serif">${royalName}</text>
-      </g>`;
-
+    center=''; // 絵札は生成イラスト（.courtArt）で表示。絵柄内に文字・数字なし
   }else{
     const n=Number(val);
     const positions={
@@ -145,6 +87,7 @@ function cardFaceHtml(c,large=false){
     center=positions.map(([x,y,flip])=>pip(x,y,flip)).join('');
   }
 
+  const courtArt=['J','Q','K'].includes(val)?`<div class="courtArt court-${val}"><span class="courtSuitBadge" style="color:${color}">${c.suit}</span></div>`:'';
   return `<div class="realCardFace${red?' red':''}">
     <svg class="cardSvg" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">
       <rect x="0" y="0" width="100" height="140" rx="7" fill="#fff"/>
@@ -157,7 +100,7 @@ function cardFaceHtml(c,large=false){
         </g>
       </g>
       ${center}
-    </svg>
+    </svg>${courtArt}
   </div>`;
 }
 function currentUser(){return users[activeUser]||null}
