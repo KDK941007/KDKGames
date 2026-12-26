@@ -699,3 +699,9 @@ body{background-image:linear-gradient(rgba(3,8,18,.72),rgba(3,8,18,.86)),var(--l
 .laser{background:linear-gradient(90deg,rgba(255,63,106,.55),#ff3f6a 30%,#fff3f7 50%,#ff3f6a 70%,rgba(255,63,106,.55));box-shadow:0 0 18px 7px rgba(255,63,106,.75),0 0 42px 14px rgba(255,63,106,.35)}
 .laser.h{background:linear-gradient(180deg,rgba(255,63,106,.55),#ff3f6a 30%,#fff3f7 50%,#ff3f6a 70%,rgba(255,63,106,.55))}
 .titleMark .core{background:var(--laser-pilot) center/contain no-repeat;clip-path:none;width:52px;height:52px;left:22px;top:6px}
+/* レーザー・予告線は砲台中央の銃口コア（上辺/左辺から15px）から射出 */
+.laser.v,.warning.v{top:15px}
+.laser.h,.warning.h{left:15px}
+.cannon::before{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#fff 0 18%,#ffb3c6 34%,rgba(255,63,106,.85) 55%,transparent 72%);z-index:1;pointer-events:none;animation:muzzleCharge .3s ease-in-out infinite alternate}
+@keyframes muzzleCharge{from{opacity:.55;scale:.82}to{opacity:1;scale:1.08}}
+.cannon{z-index:21}
