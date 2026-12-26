@@ -691,14 +691,14 @@ h1{
 body{background-image:linear-gradient(rgba(3,8,18,.72),rgba(3,8,18,.86)),var(--laser-bg);background-size:cover;background-position:center;background-attachment:fixed}
 .arenaFrame{background-image:var(--laser-bg);background-size:cover;background-position:center}
 .arenaFrame::before{background:linear-gradient(rgba(56,232,255,.04) 2px,transparent 2px),linear-gradient(90deg,rgba(56,232,255,.04) 2px,transparent 2px);background-size:32px 32px}
-.pilot{width:44px;height:44px;filter:drop-shadow(0 0 7px rgba(56,232,255,.65)) drop-shadow(3px 3px 0 rgba(2,4,10,.8))}
+.pilot{width:60px;height:60px;filter:drop-shadow(0 0 9px rgba(56,232,255,.75)) drop-shadow(3px 3px 0 rgba(2,4,10,.8))}
 .pilotBody{inset:0;background:var(--laser-pilot) center/contain no-repeat;clip-path:none}
 .pilotCore{display:none}
 .cannon{background:transparent;border:0;clip-path:none;overflow:visible}
 .cannon::after{content:"";position:absolute;inset:-2px;background:var(--laser-cannon) center/contain no-repeat;filter:drop-shadow(0 0 6px rgba(255,63,106,.55))}
 .laser{background:linear-gradient(90deg,rgba(255,63,106,.55),#ff3f6a 30%,#fff3f7 50%,#ff3f6a 70%,rgba(255,63,106,.55));box-shadow:0 0 18px 7px rgba(255,63,106,.75),0 0 42px 14px rgba(255,63,106,.35)}
 .laser.h{background:linear-gradient(180deg,rgba(255,63,106,.55),#ff3f6a 30%,#fff3f7 50%,#ff3f6a 70%,rgba(255,63,106,.55))}
-.titleMark .core{background:var(--laser-pilot) center/contain no-repeat;clip-path:none;width:52px;height:52px;left:22px;top:6px}
+.titleMark .core{background:var(--laser-pilot) center/contain no-repeat;clip-path:none;width:64px;height:64px;left:16px;top:4px}
 /* レーザー・予告線は砲台中央の銃口コア（上辺/左辺から15px）から射出 */
 .laser.v,.warning.v{top:15px}
 .laser.h,.warning.h{left:15px}

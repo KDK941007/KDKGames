@@ -783,8 +783,8 @@
       if(!obj.active || !obj.beam) continue;
       const br = obj.beam.getBoundingClientRect();
 
-      // Slight forgiveness on player collision box.
-      const inset = 5;
+      // Collision box stays 34px regardless of the sprite display size.
+      const inset = Math.max(0, (pr.width - 34) / 2);
       const p = {
         left:pr.left+inset,right:pr.right-inset,
         top:pr.top+inset,bottom:pr.bottom-inset
@@ -1216,7 +1216,7 @@
 
     const p = eventPoint(e);
     const ar = arena.getBoundingClientRect();
-    const half = 17;
+    const half = 22; // keep the 60px sprite inside the arena
     const x = Math.max(half+8, Math.min(ar.width-half-8, p.x-ar.left-state.dragOffsetX));
     const y = Math.max(half+8, Math.min(ar.height-half-8, p.y-ar.top-state.dragOffsetY));
 
