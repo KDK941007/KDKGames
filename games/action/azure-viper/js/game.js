@@ -171,7 +171,7 @@
     maxCombo: 0, kills: 0, noMiss: true, midbossSpawned: false, bombFx: 0,
     practice: false, practiceStage: 0, runNoMiss: true, bombsUsed: 0,
     stageMaxCombo: 0, oneUpSpawned: false, bonusTimer: 0, warp: 0,
-    historySaved: false, charge: 0, charging: false, slowmo: 0,
+    historySaved: false, portalRecorded: false, charge: 0, charging: false, slowmo: 0,
     endless: false, endlessLv: 1, runKills: 0, capsulesGot: 0,
     runAchievements: [], guide: false, gateTimer: 9,
     briefing: false, ending: false, daily: false, dailySeed: 0,
@@ -332,6 +332,30 @@
         }));
       }
     } catch (e) { /* ignore */ }
+  }
+  // マイページ（ポータル共通記録）へ1ランにつき1回だけ記録する
+  function recordPortal() {
+    if (state.practice || state.portalRecorded) return; // 練習は記録対象外
+    const store = globalThis.MiniGamePortalPlayerStore;
+    if (!store || !store.recordPlay) return;
+    state.portalRecorded = true;
+    try {
+      const r = loadRecords();
+      store.recordPlay('azure-viper', 'アズールバイパー', game => {
+        store.setRecord(game, 'bestScore', 'HI-SCORE',
+          Math.max(store.recordValue(game, 'bestScore'), bestScore(), state.score), 'score');
+        store.setRecord(game, 'bestStage', '最高到達ステージ',
+          Math.max(store.recordValue(game, 'bestStage'), r.furthestStage, state.furthestStage), 'number');
+        store.setRecord(game, 'maxCombo', '最大コンボ',
+          Math.max(store.recordValue(game, 'maxCombo'), r.maxCombo, state.maxCombo), 'number');
+        store.setRecord(game, 'totalKills', '総撃破数',
+          Math.max(store.recordValue(game, 'totalKills'), r.totalKills), 'number');
+        const endlessBest = Math.max(store.recordValue(game, 'endlessBest'), r.endlessBest || 0);
+        if (endlessBest > 0) {
+          store.setRecord(game, 'endlessBest', 'エンドレス最高Lv', endlessBest, 'number');
+        }
+      });
+    } catch (e) { /* 続行 */ }
   }
   function refreshBest() {
     const rec = bestRecord();
@@ -640,6 +664,7 @@
     state.bombs = ship().bombs; state.combo = 0; state.comboTimer = 0;
     state.maxCombo = 0; state.kills = 0; player.r = ship().r;
     state.runNoMiss = true; state.bombsUsed = 0; state.historySaved = false;
+    state.portalRecorded = false;
     state.runKills = 0; state.capsulesGot = 0; state.runAchievements = [];
     resetPod();
     // 格納庫の永続強化を適用
@@ -696,6 +721,7 @@
     stopBgm();
     if (wasPlaying) { saveHistory('帰還'); finalizeRunRecords(false); }
     saveBest();
+    if (wasPlaying) recordPortal();
     $('#pauseOverlay').classList.add('hidden');
     $('#pauseBtn').textContent = '⏸';
     $('#gameScreen').classList.add('hidden');
@@ -707,6 +733,7 @@
   function continueGame() {
     if (state.continues <= 0) return;
     state.continues--;
+    state.portalRecorded = false; // コンティニュー後の終了で記録を更新する
     keyCapture = null;
     state.lives = diff().lives; state.playing = true; state.paused = false;
     state.bombs = Math.max(state.bombs, ship().bombs); player.r = ship().r;
@@ -728,6 +755,7 @@
     saveHistory(cleared ? 'クリア' : '撃墜');
     const metaPts = finalizeRunRecords(cleared);
     saveBest();
+    recordPortal();
     document.body.classList.remove('playing');
     $('#gameScreen').classList.add('hidden');
     $('#overScreen').classList.remove('hidden');

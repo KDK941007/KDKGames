@@ -720,25 +720,35 @@ renderTown();
 
 /* --- 記録 --- */
 function bestRecords() {
-if (!store) return { floor: 0, score: 0};
-const records = store.getRecords? store.getRecords('knight-dungeon'): null;
-return {
-floor: records && records.bestFloor? records.bestFloor: 0,
-score: records && records.bestScore? records.bestScore: 0,
-};
+const local = loadRecords();
+let floor = local.deepest || 0;
+let score = (local.history || []).reduce(
+(m, h) => Math.max(m, Number(h.score) || 0), 0);
+if (store && store.load) {
+try {
+const game = store.load().games['knight-dungeon'];
+if (game) {
+floor = Math.max(floor, store.recordValue(game, 'bestFloor'));
+score = Math.max(score, store.recordValue(game, 'bestScore'));
+}
+} catch (_) { /* 続行 */}
+}
+return { floor, score };
 }
 function recordResult(cleared) {
 if (state.recorded ||!store) return;
 state.recorded = true;
 try {
-if (store.recordPlay) store.recordPlay('knight-dungeon');
-if (store.setRecord) {
-store.setRecord('knight-dungeon', 'bestFloor', state.floor);
-store.setRecord('knight-dungeon', 'bestScore', state.score);
-}
-if (cleared && store.recordValue) {
-store.recordValue('knight-dungeon', 'clears', 1);
-}
+store.recordPlay('knight-dungeon', '騎士と地下迷宮', game => {
+store.setRecord(game, 'bestFloor', '最高到達階',
+Math.max(store.recordValue(game, 'bestFloor'),
+loadRecords().deepest || 0, state.floor), 'number');
+store.setRecord(game, 'bestScore', 'ベストスコア',
+Math.max(store.recordValue(game, 'bestScore'), state.score), 'score');
+store.setRecord(game, 'clears', 'クリア回数',
+Math.max(store.recordValue(game, 'clears') + (cleared ? 1 : 0),
+loadRecords().clears || 0), 'number');
+});
 } catch (_) { /* 続行 */}
 }
 
