@@ -110,6 +110,7 @@
       "./games/action/laser-escape/css/style.css",
       "./games/action/laser-escape/icon.png",
       "./games/action/laser-escape/index.html",
+      "./games/action/laser-escape/js/assets.js",
       "./games/action/laser-escape/js/game.js"
     ]
   },
@@ -190,6 +191,7 @@
       "./games/board/othello/css/style.css",
       "./games/board/othello/icon.png",
       "./games/board/othello/index.html",
+      "./games/board/othello/js/assets.js",
       "./games/board/othello/js/game.js"
     ]
   },
@@ -280,6 +282,7 @@
       "./games/board/gomoku/css/style.css",
       "./games/board/gomoku/icon.png",
       "./games/board/gomoku/index.html",
+      "./games/board/gomoku/js/assets.js",
       "./games/board/gomoku/js/game.js"
     ]
   },
@@ -309,6 +312,7 @@
       "./games/board/marubatsu/css/style.css",
       "./games/board/marubatsu/icon.png",
       "./games/board/marubatsu/index.html",
+      "./games/board/marubatsu/js/assets.js",
       "./games/board/marubatsu/js/game.js"
     ]
   },
