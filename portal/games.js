@@ -23,6 +23,7 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
       "./games/casino/baccarat/css/style.css",
       "./games/casino/baccarat/icon.png",
       "./games/casino/baccarat/index.html",
+      "./games/casino/baccarat/js/assets.js",
       "./games/casino/baccarat/js/game.js"
     ]
   },
@@ -50,6 +51,7 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
       "./games/casino/blackjack/css/style.css",
       "./games/casino/blackjack/icon.png",
       "./games/casino/blackjack/index.html",
+      "./games/casino/blackjack/js/assets.js",
       "./games/casino/blackjack/js/game.js"
     ]
   },
