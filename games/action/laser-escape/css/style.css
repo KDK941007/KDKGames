@@ -687,3 +687,15 @@ h1{
   #startScreen .rankCard{margin-top:10px}
   #startScreen .ruleMini{margin-top:10px;padding-top:9px;padding-bottom:9px}
 }
+/* 生成イラスト強化: アリーナ背景・機体・砲台・レーザー発光 */
+body{background-image:linear-gradient(rgba(3,8,18,.72),rgba(3,8,18,.86)),var(--laser-bg);background-size:cover;background-position:center;background-attachment:fixed}
+.arenaFrame{background-image:var(--laser-bg);background-size:cover;background-position:center}
+.arenaFrame::before{background:linear-gradient(rgba(56,232,255,.04) 2px,transparent 2px),linear-gradient(90deg,rgba(56,232,255,.04) 2px,transparent 2px);background-size:32px 32px}
+.pilot{width:44px;height:44px;filter:drop-shadow(0 0 7px rgba(56,232,255,.65)) drop-shadow(3px 3px 0 rgba(2,4,10,.8))}
+.pilotBody{inset:0;background:var(--laser-pilot) center/contain no-repeat;clip-path:none}
+.pilotCore{display:none}
+.cannon{background:transparent;border:0;clip-path:none;overflow:visible}
+.cannon::after{content:"";position:absolute;inset:-2px;background:var(--laser-cannon) center/contain no-repeat;filter:drop-shadow(0 0 6px rgba(255,63,106,.55))}
+.laser{background:linear-gradient(90deg,rgba(255,63,106,.55),#ff3f6a 30%,#fff3f7 50%,#ff3f6a 70%,rgba(255,63,106,.55));box-shadow:0 0 18px 7px rgba(255,63,106,.75),0 0 42px 14px rgba(255,63,106,.35)}
+.laser.h{background:linear-gradient(180deg,rgba(255,63,106,.55),#ff3f6a 30%,#fff3f7 50%,#ff3f6a 70%,rgba(255,63,106,.55))}
+.titleMark .core{background:var(--laser-pilot) center/contain no-repeat;clip-path:none;width:52px;height:52px;left:22px;top:6px}
