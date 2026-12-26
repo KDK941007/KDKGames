@@ -6555,3 +6555,9 @@ body{
 }
 .payoutChipVisual[class*="chipArt"]::before{display:none}
 .payoutChipVisual[class*="chipArt"] .payoutChipValue{background:transparent;box-shadow:none;width:auto;height:auto}
+.chipStack .chipDisc.chipArt1{background-image:var(--casino-chip1);color:#4a3a14;text-shadow:none}
+.chipStack .chipDisc.chipArt2{background-image:var(--casino-chip2);color:#fff}
+.chipStack .chipDisc.chipArt3{background-image:var(--casino-chip3);color:#fff}
+.chipStack .chipDisc.chipArt4{background-image:var(--casino-chip4);color:#fff}
+.chipStack .chipDisc.chipArt5{background-image:var(--casino-chip5);color:#fff}
+.chipStack .chipDisc.chipArt6{background-image:var(--casino-chip6);color:#4a3205;text-shadow:none}
