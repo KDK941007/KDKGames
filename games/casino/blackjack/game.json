@@ -13,7 +13,7 @@
     "実戦",
     "練習"
   ],
-  "icon": "./icon.svg",
+  "icon": "./icon.png",
   "entry": "./index.html",
   "available": true
 }

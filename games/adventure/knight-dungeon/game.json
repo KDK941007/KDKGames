@@ -4,7 +4,7 @@
   "categoryLabel": "ADVENTURE",
   "description": "〜宝玉の守護者〜 スーファミ風ドット絵の不思議のダンジョン系ローグライク。地下30階の宝玉を持ち帰れ。倒れたら持ち物は全ロスト、倉庫の物だけが残る。",
   "entry": "./index.html",
-  "icon": "./icon.svg",
+  "icon": "./icon.png",
   "id": "knight-dungeon",
   "name": "騎士と地下迷宮",
   "schemaVersion": 1,

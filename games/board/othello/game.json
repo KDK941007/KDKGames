@@ -6,7 +6,7 @@
   "categoryLabel": "ボードゲーム",
   "description": "盤面サイズと持ち時間を設定できる2人対戦オセロ。",
   "searchTerms": ["オセロ", "リバーシ", "othello", "reversi", "対戦", "board", "ボードゲーム"],
-  "icon": "./icon.svg",
+  "icon": "./icon.png",
   "entry": "./index.html",
   "available": true
 }
