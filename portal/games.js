@@ -222,6 +222,7 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
       "./games/board/high-card/css/style.css",
       "./games/board/high-card/icon.png",
       "./games/board/high-card/index.html",
+      "./games/board/high-card/js/assets.js",
       "./games/board/high-card/js/game.js"
     ]
   },
@@ -254,6 +255,7 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
       "./games/board/last-old-maid/css/style.css",
       "./games/board/last-old-maid/icon.png",
       "./games/board/last-old-maid/index.html",
+      "./games/board/last-old-maid/js/assets.js",
       "./games/board/last-old-maid/js/game.js"
     ]
   },
