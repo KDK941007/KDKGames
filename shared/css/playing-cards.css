@@ -10,6 +10,8 @@
   display:flex;
   flex-direction:column;
   justify-content:space-between;
+  align-items:flex-start;
+  text-align:left;
   transform-origin:center;
   position:relative;
   overflow:hidden;
