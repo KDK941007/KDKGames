@@ -831,7 +831,7 @@
     if(performance.now() < state.invulnerableUntil) return;
 
     state.hp = Math.max(0,state.hp-1);
-    state.drag = false;
+    // HPが残る場合はホールドを維持し、無敵中にそのまま逃げられるようにする
     updateHud();
 
     ensureAudio();
@@ -855,6 +855,7 @@
 
     if(state.hp<=0){
       // 3回目の被弾で従来どおりGAME OVER。
+      state.drag = false;
       state.gameOver = true;
       stopBgm();
 
@@ -1188,7 +1189,7 @@
   }
 
   function startDrag(e){
-    if(!state.running || state.paused || (state.transitioning&&!state.waitingForGrab) || state.gameOver) return;
+    if(!state.running || state.paused || state.gameOver) return; // カウントダウン中もホールド可
     e.preventDefault();
     if(state.waitingForGrab){
       state.waitingForGrab=false;
@@ -1211,7 +1212,7 @@
   }
 
   function moveDrag(e){
-    if(!state.drag || state.paused || state.transitioning || state.gameOver) return;
+    if(!state.drag || state.paused || state.gameOver) return; // カウントダウン中も移動可（判定はtransitioning中無効のまま）
     e.preventDefault();
 
     const p = eventPoint(e);
