@@ -495,6 +495,11 @@ function polyCss(poly,W,H){
   if(poly.length<3)return 'polygon(0 0,0 0,0 0)';
   return 'polygon('+poly.map(([x,y])=>`${(x/W*100).toFixed(2)}% ${(y/H*100).toFixed(2)}%`).join(',')+')';
 }
+const SQUEEZE_DIRS={
+  up:[0,-1],upRight:[Math.SQRT1_2,-Math.SQRT1_2],right:[1,0],downRight:[Math.SQRT1_2,Math.SQRT1_2],
+  down:[0,1],downLeft:[-Math.SQRT1_2,Math.SQRT1_2],left:[-1,0],upLeft:[-Math.SQRT1_2,-Math.SQRT1_2]
+};
+const SQUEEZE_DIR_LABELS={up:'UP',upRight:'UP-RIGHT',right:'RIGHT',downRight:'DOWN-RIGHT',down:'DOWN',downLeft:'DOWN-LEFT',left:'LEFT',upLeft:'UP-LEFT'};
 function paintSqueezeProgress(p){
   squeezeProgress=Math.max(0,Math.min(1,p));
   const card=$('squeezeCard'),c=$('squeezeCover');
@@ -504,14 +509,15 @@ function paintSqueezeProgress(p){
   card.style.setProperty('--p',squeezeProgress.toFixed(3));
   resetCover();
   if(squeezeDirection&&squeezeProgress>0&&squeezeProgress<1){
-    // ドラッグ方向→めくる角（角の数字がある左上/右下を優先）
-    const corners={up:[W,H],down:[0,0],left:[W,H],right:[0,0]};
-    const C=corners[squeezeDirection];
-    const opp=[W-C[0],H-C[1]];
-    const diag=Math.hypot(opp[0]-C[0],opp[1]-C[1]);
-    const ux=(opp[0]-C[0])/diag,uy=(opp[1]-C[1])/diag;
-    // 角の引き量。p=1で折り目が対角を越え切る
-    const pull=squeezeProgress*diag*1.18;
+    // 8方向: ドラッグ方向の反対側の角をつかんで引く。
+    // 上下左右は辺めくり、斜めは対角の角めくりになる。
+    const vec=SQUEEZE_DIRS[squeezeDirection];
+    const C=[vec[0]>0?0:W,vec[1]>0?0:H];
+    const diag=Math.hypot(W,H);
+    const ux=vec[0],uy=vec[1];
+    // p=1で折り目がカード全域を越え切る引き量
+    const maxProj=Math.max(...[[0,0],[W,0],[W,H],[0,H]].map(([x,y])=>(x-C[0])*ux+(y-C[1])*uy));
+    const pull=squeezeProgress*maxProj*2.04;
     const T=[C[0]+ux*pull,C[1]+uy*pull];
     const M=[(C[0]+T[0])/2,(C[1]+T[1])/2];
     const n=[ux,uy];
@@ -539,15 +545,13 @@ function paintSqueezeProgress(p){
     c.style.clipPath='polygon(0 0,0 0,0 0)';
   }
   const tilt=squeezeProgress*(1-squeezeProgress)*4*4, lift=1+squeezeProgress*.015;
-  card.style.transform=
-    squeezeDirection==='up'?`rotateX(${tilt}deg) scale(${lift})`:
-    squeezeDirection==='down'?`rotateX(${-tilt}deg) scale(${lift})`:
-    squeezeDirection==='left'?`rotateY(${-tilt}deg) scale(${lift})`:
-    squeezeDirection==='right'?`rotateY(${tilt}deg) scale(${lift})`:'';
+  const vec=squeezeDirection?SQUEEZE_DIRS[squeezeDirection]:null;
+  card.style.transform=vec?
+    `rotateX(${(-vec[1]*tilt).toFixed(2)}deg) rotateY(${(vec[0]*tilt).toFixed(2)}deg) scale(${lift})`:'';
   $('squeezeFace').classList.toggle('revealing',squeezeProgress>0);
-  $('squeezeFace').classList.toggle('showIndex',squeezeProgress>=.88);
+  $('squeezeFace').classList.toggle('showIndex',squeezeProgress>=1);
   $('squeezeProgressBar').style.width=`${squeezeProgress*100}%`;
-  $('squeezeDirection').textContent=squeezeDirection?`DIRECTION ${squeezeDirection.toUpperCase()}`:'DIRECTION —';
+  $('squeezeDirection').textContent=squeezeDirection?`DIRECTION ${SQUEEZE_DIR_LABELS[squeezeDirection]||squeezeDirection.toUpperCase()}`:'DIRECTION —';
 }
 function snapBackSqueeze(){
   const gen=sessionGen;
@@ -582,7 +586,7 @@ function closeSqueezeAfterReview(){
   squeezeDirection=null;
   squeezeDragging=false;
   $('squeezeOpenBtn').textContent='OPEN';
-  $('squeezeGuide').innerHTML='上下左右、好きな方向へスワイプして確認<br>または OPEN をタップ';
+  $('squeezeGuide').innerHTML='上下左右・斜め、好きな方向へスワイプして確認<br>または OPEN をタップ';
   done();
 }
 function updateSqueezeOverlayBounds(){
@@ -616,7 +620,7 @@ function squeezeReveal(c,side,owner){
   squeezeDirection=null;
   squeezeCompleted=false;
   $('squeezeOpenBtn').textContent='OPEN';
-  $('squeezeGuide').innerHTML='上下左右、好きな方向へスワイプして確認<br>または OPEN をタップ';
+  $('squeezeGuide').innerHTML='上下左右・斜め、好きな方向へスワイプして確認<br>または OPEN をタップ';
   $('squeezeCover').classList.remove('snapBack');
   $('squeezeCard').classList.remove('opened');
   $('squeezeCard').style.transform='';
@@ -644,11 +648,14 @@ $('squeezeCard').addEventListener('pointermove',e=>{
   if(!squeezeDragging||!squeezeResolve)return;
   const dx=e.clientX-squeezeDragStartX,dy=e.clientY-squeezeDragStartY;
   if(!squeezeDirection&&Math.hypot(dx,dy)>8){
-    if(Math.abs(dx)>=Math.abs(dy))squeezeDirection=dx>0?'right':'left';
-    else squeezeDirection=dy>0?'down':'up';
+    // 角度を45度刻みで8方向に判定。一度決めたらドラッグ中は固定（絵が跳ねない）
+    const names=['right','downRight','down','downLeft','left','upLeft','up','upRight'];
+    const sector=Math.round(Math.atan2(dy,dx)/(Math.PI/4));
+    squeezeDirection=names[((sector%8)+8)%8];
   }
   if(!squeezeDirection)return;
-  const dist=squeezeDirection==='left'||squeezeDirection==='right'?Math.abs(dx):Math.abs(dy);
+  const vec=SQUEEZE_DIRS[squeezeDirection];
+  const dist=Math.max(0,dx*vec[0]+dy*vec[1]);
   const raw=squeezeDragBase+dist/118;
   // 抵抗感: 終盤は指の動きに対してめくりが重くなる
   const eased=raw<.75?raw:.75+(raw-.75)*.62;

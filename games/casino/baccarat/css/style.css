@@ -749,5 +749,6 @@ body{
   filter:blur(3px);
   will-change:clip-path,opacity;
 }
-/* 角から数字が覗くよう、スクイーズ中も角インデックスは隠さない */
-.squeezeFace .cardIndex{opacity:1}
+/* 角の数字・マークは全部めくれてから表示（完了時にフェードイン） */
+.squeezeFace .cardIndex{opacity:0;transition:opacity .28s ease}
+.squeezeFace.showIndex .cardIndex{opacity:1}
