@@ -22,8 +22,12 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "assets": [
       "./games/casino/baccarat/css/style.css",
       "./games/casino/baccarat/icon.svg",
+      "./games/casino/baccarat/icons/apple-touch-icon.png",
+      "./games/casino/baccarat/icons/icon-192.png",
+      "./games/casino/baccarat/icons/icon-512.png",
       "./games/casino/baccarat/index.html",
-      "./games/casino/baccarat/js/game.js"
+      "./games/casino/baccarat/js/game.js",
+      "./games/casino/baccarat/manifest.webmanifest"
     ]
   },
   {
@@ -49,8 +53,12 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "assets": [
       "./games/casino/blackjack/css/style.css",
       "./games/casino/blackjack/icon.svg",
+      "./games/casino/blackjack/icons/apple-touch-icon.png",
+      "./games/casino/blackjack/icons/icon-192.png",
+      "./games/casino/blackjack/icons/icon-512.png",
       "./games/casino/blackjack/index.html",
-      "./games/casino/blackjack/js/game.js"
+      "./games/casino/blackjack/js/game.js",
+      "./games/casino/blackjack/manifest.webmanifest"
     ]
   },
   {
@@ -77,8 +85,12 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "assets": [
       "./games/action/flash-rush/css/style.css",
       "./games/action/flash-rush/icon.svg",
+      "./games/action/flash-rush/icons/apple-touch-icon.png",
+      "./games/action/flash-rush/icons/icon-192.png",
+      "./games/action/flash-rush/icons/icon-512.png",
       "./games/action/flash-rush/index.html",
-      "./games/action/flash-rush/js/game.js"
+      "./games/action/flash-rush/js/game.js",
+      "./games/action/flash-rush/manifest.webmanifest"
     ]
   },
   {
@@ -107,8 +119,12 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "assets": [
       "./games/action/laser-escape/css/style.css",
       "./games/action/laser-escape/icon.svg",
+      "./games/action/laser-escape/icons/apple-touch-icon.png",
+      "./games/action/laser-escape/icons/icon-192.png",
+      "./games/action/laser-escape/icons/icon-512.png",
       "./games/action/laser-escape/index.html",
-      "./games/action/laser-escape/js/game.js"
+      "./games/action/laser-escape/js/game.js",
+      "./games/action/laser-escape/manifest.webmanifest"
     ]
   },
   {
@@ -158,9 +174,13 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "assets": [
       "./games/action/azure-viper/css/style.css",
       "./games/action/azure-viper/icon.svg",
+      "./games/action/azure-viper/icons/apple-touch-icon.png",
+      "./games/action/azure-viper/icons/icon-192.png",
+      "./games/action/azure-viper/icons/icon-512.png",
       "./games/action/azure-viper/index.html",
       "./games/action/azure-viper/js/assets.js",
-      "./games/action/azure-viper/js/game.js"
+      "./games/action/azure-viper/js/game.js",
+      "./games/action/azure-viper/manifest.webmanifest"
     ]
   },
   {
@@ -187,8 +207,12 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "assets": [
       "./games/board/othello/css/style.css",
       "./games/board/othello/icon.svg",
+      "./games/board/othello/icons/apple-touch-icon.png",
+      "./games/board/othello/icons/icon-192.png",
+      "./games/board/othello/icons/icon-512.png",
       "./games/board/othello/index.html",
-      "./games/board/othello/js/game.js"
+      "./games/board/othello/js/game.js",
+      "./games/board/othello/manifest.webmanifest"
     ]
   },
   {
@@ -217,8 +241,12 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "assets": [
       "./games/board/high-card/css/style.css",
       "./games/board/high-card/icon.svg",
+      "./games/board/high-card/icons/apple-touch-icon.png",
+      "./games/board/high-card/icons/icon-192.png",
+      "./games/board/high-card/icons/icon-512.png",
       "./games/board/high-card/index.html",
-      "./games/board/high-card/js/game.js"
+      "./games/board/high-card/js/game.js",
+      "./games/board/high-card/manifest.webmanifest"
     ]
   },
   {
@@ -249,8 +277,12 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
       "./games/board/last-old-maid/assets/joker.jpg",
       "./games/board/last-old-maid/css/style.css",
       "./games/board/last-old-maid/icon.svg",
+      "./games/board/last-old-maid/icons/apple-touch-icon.png",
+      "./games/board/last-old-maid/icons/icon-192.png",
+      "./games/board/last-old-maid/icons/icon-512.png",
       "./games/board/last-old-maid/index.html",
-      "./games/board/last-old-maid/js/game.js"
+      "./games/board/last-old-maid/js/game.js",
+      "./games/board/last-old-maid/manifest.webmanifest"
     ]
   },
   {
@@ -277,8 +309,12 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "assets": [
       "./games/board/gomoku/css/style.css",
       "./games/board/gomoku/icon.svg",
+      "./games/board/gomoku/icons/apple-touch-icon.png",
+      "./games/board/gomoku/icons/icon-192.png",
+      "./games/board/gomoku/icons/icon-512.png",
       "./games/board/gomoku/index.html",
-      "./games/board/gomoku/js/game.js"
+      "./games/board/gomoku/js/game.js",
+      "./games/board/gomoku/manifest.webmanifest"
     ]
   },
   {
@@ -306,8 +342,12 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "assets": [
       "./games/board/marubatsu/css/style.css",
       "./games/board/marubatsu/icon.svg",
+      "./games/board/marubatsu/icons/apple-touch-icon.png",
+      "./games/board/marubatsu/icons/icon-192.png",
+      "./games/board/marubatsu/icons/icon-512.png",
       "./games/board/marubatsu/index.html",
-      "./games/board/marubatsu/js/game.js"
+      "./games/board/marubatsu/js/game.js",
+      "./games/board/marubatsu/manifest.webmanifest"
     ]
   },
   {
@@ -338,9 +378,13 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "assets": [
       "./games/adventure/knight-dungeon/css/style.css",
       "./games/adventure/knight-dungeon/icon.svg",
+      "./games/adventure/knight-dungeon/icons/apple-touch-icon.png",
+      "./games/adventure/knight-dungeon/icons/icon-192.png",
+      "./games/adventure/knight-dungeon/icons/icon-512.png",
       "./games/adventure/knight-dungeon/index.html",
       "./games/adventure/knight-dungeon/js/assets.js",
-      "./games/adventure/knight-dungeon/js/game.js"
+      "./games/adventure/knight-dungeon/js/game.js",
+      "./games/adventure/knight-dungeon/manifest.webmanifest"
     ]
   }
 ];

@@ -1,8 +1,12 @@
-const CACHE_NAME = 'mini-game-portal-v88';
+const CACHE_NAME = 'mini-game-portal-v89';
 
 const CORE_PATHS = [
   './',
   './index.html',
+  './manifest.webmanifest',
+  './portal/icons/apple-touch-icon.png',
+  './portal/icons/icon-192.png',
+  './portal/icons/icon-512.png',
   './portal/css/portal.css',
   './portal/js/portal.js',
   './portal/js/player-summary.js',
