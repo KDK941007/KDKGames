@@ -61,6 +61,11 @@ let inputCurrency='JPY', targetCurrency='JPY', exchangeRates={
   KRW_SGD:'0.000920168'
 }, cfg={}, players=[], deck=[], dealer=[], activePlayer=0, activeHand=0, phase='setup', currentBet=0, reveal=false, insuranceIndex=0, insuranceMode='insurance', evenMoneyContext=null, evenMoneyResolve=null, animating=false, roundNo=0, settlingPlayer=-1, blackjackAnnouncePlayer=-1, lastActionPlayer=0, testDeal={dealer:[null,null],players:[]};let cardSeq=0,seenCards=new Set(),audioCtx=null,bgmOn=false,bgmTimer=null,bgmMode='lounge',bgmSession=0,bgmMaster=null,sfxMaster=null,bgmVolume=loadAudioVolume(AUDIO_BGM_KEY),sfxVolume=loadAudioVolume(AUDIO_SFX_KEY),bgmWasPlayingBeforeHide=false,bgmResumeMode=null,audioRestoreBusy=false,cutCardRemaining=0,cutCardSeen=false,shuffleAfterRound=false,shoeNo=0,hintMode='basic',hiLoRunning=0,hiLoCountedIds=new Set(),dealtCardMap=new Map(),cpuSerial=0,cpuTurnPending=false,roundHistory=[],lastRecordedRound=0,statsMode='players';
 let dealingDealerActive=false;
+// セッション世代トークン：トップへ戻る／新規開始で世代を進め、
+// 旧セッションのasync連鎖は各await後の照合で打ち切る。
+let sessionGen=0;
+function sessionAlive(gen){return gen===sessionGen}
+function invalidateSession(){sessionGen++}
 const INITIAL_BANK_DEFAULT=Math.max(0,(Number($('tableMin').value)||0)*10);
 function buildBankInputs(){
   const n=+$('playerCount').value,root=$('playerBanks');
@@ -335,7 +340,8 @@ function draw(){
   if(!cutCardSeen && deck.length<=cutCardRemaining){
     cutCardSeen=true;
     shuffleAfterRound=true;
-    setTimeout(()=>toast('INDICATOR CARD — このゲームがシューの最終ゲーム'),80);
+    const gen=sessionGen;
+    setTimeout(()=>{if(sessionAlive(gen))toast('INDICATOR CARD — このゲームがシューの最終ゲーム')},80);
   }
   return c
 }
@@ -351,7 +357,8 @@ function drawSpecified(rank){
   if(!cutCardSeen && deck.length<=cutCardRemaining){
     cutCardSeen=true;
     shuffleAfterRound=true;
-    setTimeout(()=>toast('INDICATOR CARD — このゲームがシューの最終ゲーム'),80);
+    const gen=sessionGen;
+    setTimeout(()=>{if(sessionAlive(gen))toast('INDICATOR CARD — このゲームがシューの最終ゲーム')},80);
   }
   return c;
 }
@@ -592,6 +599,8 @@ $('startBtn').onclick=()=>{
     betBehind:$('optionBetBehind').checked
   };
   const randomizePlayerOrder=$('randomizePlayerOrder').checked;
+  invalidateSession();
+  const startGen=sessionGen;
   cfg={min,max,rate,inputCurrency,targetCurrency,startRateSnapshot,banks:[...banks],count:banks.length,cpuBustMode:$('cpuBustMode').value,optionBets,randomizePlayerOrder};
   $('table').classList.toggle('option21Plus3Enabled',optionBets.twentyOnePlusThree);
   $('table').classList.toggle('optionPerfectPairsEnabled',optionBets.perfectPairs);
@@ -619,6 +628,7 @@ $('startBtn').onclick=()=>{
   setGamePageScrollLocked(true);
 
   requestAnimationFrame(()=>{
+    if(!sessionAlive(startGen))return;
     window.scrollTo({top:0,left:0,behavior:'auto'});
     beginBet();
   });
@@ -660,12 +670,14 @@ function renderChips(){
     values.map(v=>`<button class="chip" data-v="${v}">${v>=10000?(v/10000)+'万':v}</button>`).join('')+
     `<button id="customBetBtn" class="chip customChip">指定BET</button>`;
   [...$('chips').querySelectorAll('.chip[data-v]')].forEach(b=>b.addEventListener('click',async()=>{
+    const gen=sessionGen;
     let p=players[activePlayer],v=+b.dataset.v;
     if(animating)return;
     let room=Math.min(p.bank,cfg.max-currentBet);
     if(room<=0){toast(`MAX ${fmt(cfg.max)} です`);sfxClear();return}
     let add=Math.min(v,room);
     animating=true;sfxBet();await flyChipToBet(b,add);
+    if(!sessionAlive(gen))return;
     p.bank-=add;currentBet+=add;$('betAmount').textContent=fmt(currentBet);render();animating=false;
     if(add<v||currentBet>=cfg.max)toast(`テーブルMAX ${fmt(cfg.max)} に達しました`)
   }));
@@ -688,7 +700,7 @@ function renderChips(){
         ?`前回 BB ${chipAmountLabel(side.betBehindAmount)}`
         :'前回BET';
   }
-}async function flyChipToBet(btn,v){let seat=document.querySelectorAll('.seat')[activePlayer];if(!seat)return;let from=btn.getBoundingClientRect(),to=seat.getBoundingClientRect();let clone=btn.cloneNode(true);clone.classList.add('flyingChip');clone.style.left=from.left+'px';clone.style.top=from.top+'px';clone.style.width=from.width+'px';clone.style.height=from.height+'px';clone.style.margin='0';document.body.appendChild(clone);let dx=(to.left+to.width/2)-(from.left+from.width/2),dy=(to.top+44)-(from.top+from.height/2);let a=clone.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:`translate(${dx*.58}px,${dy*.48-34}px) scale(.92) rotate(7deg)`,opacity:1,offset:.55},{transform:`translate(${dx}px,${dy}px) scale(.62) rotate(-4deg)`,opacity:.2}],{duration:360,easing:'cubic-bezier(.2,.75,.2,1)',fill:'forwards'});await a.finished.catch(()=>{});clone.remove();toast(`${v>=10000?(v/10000)+'万':v}チップ BET`) }function chipStackHTML(amount){if(!amount)return '';let vals=chipValues().slice().reverse(),left=amount,out=[];for(const v of vals){while(left>=v&&out.length<8){out.push(v);left-=v}}if(left>0&&out.length<8)out.push(left);return out.length?`<div class="chipStack">${out.map(v=>`<span class="chipDisc">${v>=10000?(v/10000)+'万':v}</span>`).join('')}</div>`:''}function resultClass(r=''){if(r.includes('BLACKJACK')||r.includes('EVEN MONEY')||r.includes('WIN'))return'win';if(r.includes('PUSH'))return'push';if(r.includes('SURRENDER'))return'surrender';if(r.includes('LOSE')||r.includes('BUST'))return'lose';return''}
+}async function flyChipToBet(btn,v){let seat=document.querySelectorAll('.seat')[activePlayer];if(!seat)return;let from=btn.getBoundingClientRect(),to=seat.getBoundingClientRect();let clone=btn.cloneNode(true);clone.classList.add('flyingChip');clone.style.left=from.left+'px';clone.style.top=from.top+'px';clone.style.width=from.width+'px';clone.style.height=from.height+'px';clone.style.margin='0';document.body.appendChild(clone);let dx=(to.left+to.width/2)-(from.left+from.width/2),dy=(to.top+44)-(from.top+from.height/2);let a=clone.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:`translate(${dx*.58}px,${dy*.48-34}px) scale(.92) rotate(7deg)`,opacity:1,offset:.55},{transform:`translate(${dx}px,${dy}px) scale(.62) rotate(-4deg)`,opacity:.2}],{duration:360,easing:'cubic-bezier(.2,.75,.2,1)',fill:'forwards'});const gen=sessionGen;await a.finished.catch(()=>{});clone.remove();if(sessionAlive(gen))toast(`${v>=10000?(v/10000)+'万':v}チップ BET`) }function chipStackHTML(amount){if(!amount)return '';let vals=chipValues().slice().reverse(),left=amount,out=[];for(const v of vals){while(left>=v&&out.length<8){out.push(v);left-=v}}if(left>0&&out.length<8)out.push(left);return out.length?`<div class="chipStack">${out.map(v=>`<span class="chipDisc">${v>=10000?(v/10000)+'万':v}</span>`).join('')}</div>`:''}function resultClass(r=''){const main=String(r).split(' / Insurance')[0];if(main.includes('BLACKJACK')||main.includes('EVEN MONEY')||main.includes('WIN'))return'win';if(main.includes('PUSH'))return'push';if(main.includes('SURRENDER'))return'surrender';if(main.includes('LOSE')||main.includes('BUST'))return'lose';return''}
 
 
 function emptySideBetDraft(){
@@ -991,10 +1003,20 @@ function refreshOptionBetButton(){
   }
 }
 
+function hasMainBetCapableSeat(excludePlayer=null){
+  // 次ラウンドでMAIN BETできる席が存在するか。
+  // CPU入替モードでは、残高不足CPUが初期資金の新CPUに替わる分も数える。
+  return players.some(q=>q!==excludePlayer&&(
+    q.bank>=(cfg.min||0)||
+    (q.type==='cpu'&&cfg.cpuBustMode==='replace'&&(q.initial||0)>=(cfg.min||0))
+  ));
+}
 function canHumanContinueAtTable(p){
   if(!p||p.type==='cpu')return false;
   if(p.bank>=(cfg.min||0))return true;
-  return !!cfg.optionBets?.betBehind&&p.bank>=optionBetMinimum();
+  // BET BEHINDのみで続行できるのは、対象になるMAIN BET可能な席が
+  // 他に存在する場合だけ（単独・全員BET BEHINDのみでは詰むため不可）。
+  return !!cfg.optionBets?.betBehind&&p.bank>=optionBetMinimum()&&hasMainBetCapableSeat(p);
 }
 function allUsersBankrupt(){
   const humans=players.filter(p=>p.type!=='cpu');
@@ -1035,9 +1057,13 @@ function nextBetPlayerIndex(from){
   let i=from;
   while(i<players.length){
     const p=players[i];
+    // BET BEHINDのみの席は、MAIN BET済み／MAIN BET可能な他席がある場合だけ
+    // BETターンを持つ（対象席がなければBET画面で詰む）。
+    const betBehindOnlyEligible=!!cfg.optionBets?.betBehind&&p.bank>=optionBetMinimum()&&
+      players.some((q,qi)=>qi!==i&&(q.bet>0||q.bank>=(cfg.min||0)));
     const eligible=p.type==='cpu'
       ?p.bank>=(cfg.min||0)
-      :(p.bank>=(cfg.min||0)||(cfg.optionBets?.betBehind&&p.bank>=optionBetMinimum()));
+      :(p.bank>=(cfg.min||0)||betBehindOnlyEligible);
     if(eligible)return i;
     i++;
   }
@@ -1075,7 +1101,8 @@ function showBetTurn(){
     setBetControlsDisabled(true);
     $('message').textContent=`${p.name}（CPU ${String(p.cpuLevel).toUpperCase()}）：BETを判断中…`;
     render();ensurePlayerVisible(activePlayer,'smooth');
-    setTimeout(cpuPlaceBet,650);
+    const gen=sessionGen;
+    setTimeout(()=>{if(sessionAlive(gen))cpuPlaceBet()},650);
   }else{
     controls?.classList.remove('cpuBetTurn');
     renderChips();
@@ -1085,6 +1112,7 @@ function showBetTurn(){
   }
 }
 async function cpuPlaceBet(){
+  const gen=sessionGen;
   if(phase!=='bet'||animating)return;
   const pi=activePlayer;
   const p=players[pi];
@@ -1101,12 +1129,14 @@ async function cpuPlaceBet(){
 
     // USERと同じチップボタンから、USERと同じ flyChipToBet() で席へ飛ばす。
     await sleep(280);
+    if(!sessionAlive(gen))return;
     const source=
       $('chips').querySelector(`.chip[data-v="${amount}"]`) ||
       $('customBetBtn');
 
     sfxBet();
     if(source)await flyChipToBet(source,amount);
+    if(!sessionAlive(gen))return;
 
     // USERと同様、飛行後にcurrentBetへ反映して席にチップを表示する。
     p.bank-=amount;
@@ -1116,6 +1146,7 @@ async function cpuPlaceBet(){
 
     // 置かれたチップを認識できる間を残す。
     await sleep(650);
+    if(!sessionAlive(gen))return;
 
     // USERのBET確定と同じ形で正式BETへ移す。
     p.bet=currentBet;
@@ -1160,7 +1191,9 @@ function cpuChosenAction(p,h){
 function scheduleCpuAction(){
   if(cpuTurnPending)return;
   cpuTurnPending=true;
+  const gen=sessionGen;
   setTimeout(()=>{
+    if(!sessionAlive(gen))return;
     cpuTurnPending=false;
     if(phase!=='play')return;
     const p=players[activePlayer],h=currentHand();
@@ -1169,6 +1202,7 @@ function scheduleCpuAction(){
     $('message').textContent=`${p.name}：CPU → ${labels[a]||a}`;
     render();ensurePlayerVisible(activePlayer,'smooth');
     setTimeout(()=>{
+      if(!sessionAlive(gen))return;
       if(phase!=='play'||players[activePlayer]!==p)return;
       const btn={H:'hitBtn',S:'standBtn',D:'doubleBtn',P:'splitBtn',R:'surrenderBtn'}[a];
       const target=btn?$(btn):null;
@@ -1223,6 +1257,7 @@ function beginBet(){
 }
 
 $('repeatBetBtn').onclick=async()=>{
+  const gen=sessionGen;
   if(animating)return;
   const p=players[activePlayer];
   const v=p.lastBet||0;
@@ -1247,6 +1282,7 @@ $('repeatBetBtn').onclick=async()=>{
 
   const source=$('repeatBetBtn');
   if(source&&v>0)await flyChipToBet(source,v);
+  if(!sessionAlive(gen))return;
 
   p.bank-=v;
   currentBet=v;
@@ -1258,9 +1294,11 @@ $('repeatBetBtn').onclick=async()=>{
 
   // A short pause so the player can recognize what was placed before advancing.
   await sleep(650);
+  if(!sessionAlive(gen))return;
 
   p.sideBetDraft={...normalizedRepeat.draft};
   if(normalizedRepeat.total>0)await flyOptionBetChips(activePlayer,normalizedRepeat.total,'bet');
+  if(!sessionAlive(gen))return;
   if(!commitOptionBetsForPlayer(p,activePlayer,p.sideBetDraft)){
     animating=false;
     return;
@@ -1306,6 +1344,7 @@ $('dealBtn').onclick=async()=>{
   else await dealInitial();
 }
 async function dealInitial(){
+  const gen=sessionGen;
   if(!players.some(p=>p.bet>0)){
     let refunded=0;
     players.forEach(p=>{
@@ -1327,6 +1366,7 @@ async function dealInitial(){
     if(refunded>0)toast(`BET BEHINDを返却 ${fmt(refunded)}`);
     render();
     if(activePlayer>=0)showBetTurn();
+    else showGameOver();
     return;
   }
   animating=true;
@@ -1349,6 +1389,7 @@ async function dealInitial(){
 
   if(useOverviewMode()){
     await transitionBetOverviewToDealing();
+    if(!sessionAlive(gen))return;
   }else{
     $('table').classList.remove('betPhase','betOverview','dealingOverview');
     render();
@@ -1364,6 +1405,7 @@ async function dealInitial(){
 
   // transitionBetOverviewToDealing / 上記elseですでに描画済み。
   await sleep(180);
+  if(!sessionAlive(gen))return;
 
   for(let round=0;round<2;round++){
     for(let i=0;i<players.length;i++){
@@ -1372,11 +1414,13 @@ async function dealInitial(){
       activePlayer=i;
       render();
       await sleep(160);
+      if(!sessionAlive(gen))return;
       const testPlayerIndex=Number.isInteger(players[i].setupIndex)?players[i].setupIndex:i;
       const forced=testDeal.players?.[testPlayerIndex]?.[round]||null;
       players[i].hands[0].cards.push(drawSpecified(forced));
       render();
       await sleep(330);
+      if(!sessionAlive(gen))return;
     }
 
     // Paradise City公式：No Hole Card。
@@ -1385,10 +1429,12 @@ async function dealInitial(){
       dealingDealerActive=true;
       render();
       await sleep(160);
+      if(!sessionAlive(gen))return;
       const dealerForced=testDeal.dealer?.[0]||null;
       dealer.push(drawSpecified(dealerForced));
       render();
       await sleep(360);
+      if(!sessionAlive(gen))return;
     }
   }
 
@@ -1399,6 +1445,7 @@ async function dealInitial(){
   // 複数PLAYERではACTION画面へフェード切替。
   if(useOverviewMode()){
     await transitionOverviewToAction();
+    if(!sessionAlive(gen))return;
   }else{
     $('table').classList.remove('dealingOverview','dealerDealActive','betOverview','payoutOverview');
     render();
@@ -1416,6 +1463,7 @@ async function dealInitial(){
 }
 
 async function announceActiveBlackjack(pi){
+  const gen=sessionGen;
   const notice=$('blackjackNotice');
   const box=notice?.querySelector('.blackjackNoticeBox');
   if(!notice||!box)return;
@@ -1428,6 +1476,7 @@ async function announceActiveBlackjack(pi){
 
   // active表示を一瞬見せてからBJ演出を出す。
   await sleep(260);
+  if(!sessionAlive(gen))return;
 
   $('blackjackNoticePlayer').textContent=players[pi].name;
 
@@ -1438,6 +1487,7 @@ async function announceActiveBlackjack(pi){
 
   sfxWin();
   await sleep(1350);
+  if(!sessionAlive(gen))return;
 
   box.classList.remove('play');
   notice.classList.add('hidden');
@@ -1446,6 +1496,7 @@ async function announceActiveBlackjack(pi){
 
   // BJ確認後、すぐ次PLAYERへ飛ばず一呼吸置く。
   await sleep(360);
+  if(!sessionAlive(gen))return;
 }
 function setInsurancePrompt(mode='insurance'){
   insuranceMode=mode;
@@ -1473,6 +1524,19 @@ function startInsurance(){
   askInsurance();
 }
 
+let insuranceAnswerLockUntil=0;
+function lockInsuranceAnswers(){
+  // YES/NO連打で次のPLAYER分まで回答してしまわないよう短時間ロックする。
+  insuranceAnswerLockUntil=performance.now()+400;
+  $('insuranceYes').disabled=true;
+  $('insuranceNo').disabled=true;
+}
+function refreshInsuranceButtons(){
+  const remain=insuranceAnswerLockUntil-performance.now();
+  $('insuranceYes').disabled=remain>0;
+  $('insuranceNo').disabled=remain>0;
+  if(remain>0)setTimeout(refreshInsuranceButtons,remain+10);
+}
 function askInsurance(){
   // CPUのInsuranceは完全非活性。
   // Natural BJは通常Insuranceではなく、ACTION順でEven Moneyを提示する。
@@ -1482,6 +1546,7 @@ function askInsurance(){
     const isBlackjack=!!h && natural(h.cards,h.splitOrigin);
     const canUserInsure=
       p.type!=='cpu' &&
+      p.bet>0 &&
       !isBlackjack &&
       p.bank>=p.bet/2;
 
@@ -1502,8 +1567,7 @@ function askInsurance(){
   lastActionPlayer=insuranceIndex;
   setInsurancePrompt('insurance');
   $('insuranceBox').style.display='block';
-  $('insuranceYes').disabled=false;
-  $('insuranceNo').disabled=false;
+  refreshInsuranceButtons();
   $('message').textContent=`${p.name}：Insuranceを選択（${fmt(p.bet/2)}）`;
   render();
   ensurePlayerVisible(insuranceIndex);
@@ -1523,8 +1587,7 @@ function askEvenMoneyForActiveBlackjack(pi,hi){
   setInsurancePrompt('evenMoney');
   $('playActions').classList.add('hidden');
   $('insuranceBox').style.display='block';
-  $('insuranceYes').disabled=false;
-  $('insuranceNo').disabled=false;
+  refreshInsuranceButtons();
   $('message').textContent=`${p.name}：EVEN MONEY？　勝ち +${fmt(h.bet)} を確定`;
   render();
   ensurePlayerVisible(pi,'smooth');
@@ -1549,13 +1612,16 @@ function finishEvenMoneyChoice(take){
 }
 
 $('insuranceYes').onclick=()=>{
+  if(performance.now()<insuranceAnswerLockUntil)return;
   if(insuranceMode==='evenMoney'){
+    lockInsuranceAnswers();
     finishEvenMoneyChoice(true);
     return;
   }
 
   const p=players[insuranceIndex];
-  if(!p||p.type==='cpu')return;
+  if(!p||p.type==='cpu'||p.bet<=0)return;
+  lockInsuranceAnswers();
   const amt=p.bet/2;
   if(p.bank>=amt){
     p.bank-=amt;
@@ -1566,19 +1632,23 @@ $('insuranceYes').onclick=()=>{
 };
 
 $('insuranceNo').onclick=()=>{
+  if(performance.now()<insuranceAnswerLockUntil)return;
   if(insuranceMode==='evenMoney'){
+    lockInsuranceAnswers();
     finishEvenMoneyChoice(false);
     return;
   }
 
   const p=players[insuranceIndex];
-  if(!p||p.type==='cpu')return;
+  if(!p||p.type==='cpu'||p.bet<=0)return;
+  lockInsuranceAnswers();
   p.insurance=0;
   insuranceIndex++;
   askInsurance();
 };
 
 async function showDealerBlackjackCheckCue(isBlackjack){
+  const gen=sessionGen;
   const notice=$('dealerCheckNotice');
   const title=$('dealerCheckTitle');
   const sub=$('dealerCheckSub');
@@ -1593,6 +1663,7 @@ async function showDealerBlackjackCheckCue(isBlackjack){
   $('message').textContent='Dealer：BLACKJACKを確認中...';
   sfxTone(420,.11,.025,'triangle',520);
   await sleep(720);
+  if(!sessionAlive(gen))return;
 
   if(isBlackjack){
     notice.classList.add('blackjack');
@@ -1600,10 +1671,12 @@ async function showDealerBlackjackCheckCue(isBlackjack){
     sub.textContent='BLACKJACK';
     sfxTone(250,.12,.035,'triangle',190);
     await sleep(520);
+    if(!sessionAlive(gen))return;
   }
 
   notice.classList.remove('show');
   await sleep(120);
+  if(!sessionAlive(gen))return;
   notice.classList.add('hidden');
 }
 
@@ -2208,13 +2281,16 @@ function hasNextPlayableHandSamePlayer(p,fromHandIndex){
   return false;
 }
 async function finishHandAndAdvance(signalDone,extraWait=null){
+  const gen=sessionGen;
   const p=players[activePlayer];
   const waitNextPlayer=!hasNextPlayableHandSamePlayer(p,activeHand+1);
 
   if(extraWait)await extraWait;
+  if(!sessionAlive(gen))return;
   // 次HANDが同じプレイヤーなら、ハンドサイン消滅を待たず即移動。
   // 次プレイヤー（またはDealer）へ移る時だけサイン終了を待つ。
   if(waitNextPlayer&&signalDone)await signalDone;
+  if(!sessionAlive(gen))return;
 
   activeHand++;
   animating=false;
@@ -2222,6 +2298,7 @@ async function finishHandAndAdvance(signalDone,extraWait=null){
 }
 
 async function settleEvenMoneyNow(pi,hi){
+  const gen=sessionGen;
   const p=players[pi];
   const h=p?.hands?.[hi];
   if(!p||!h)return;
@@ -2236,14 +2313,18 @@ async function settleEvenMoneyNow(pi,hi){
   render();
   ensurePlayerVisible(pi,'smooth');
   await sleep(180);
+  if(!sessionAlive(gen))return;
 
   // 利益1倍をDealerから配り、元BETをBANKへ返す。
   await flyDealerPayout(pi,profit);
+  if(!sessionAlive(gen))return;
   await flyBetBackToBank(pi,h.bet,'BET RETURN');
+  if(!sessionAlive(gen))return;
 
   p.bank+=h.bet+profit;
   render();
   await sleep(320);
+  if(!sessionAlive(gen))return;
 }
 
 function advancePlayer(){
@@ -2263,13 +2344,17 @@ function advancePlayer(){
       updateButtons();
       render();
       ensurePlayerVisible(pi,'smooth');
+      const gen=sessionGen;
       (async()=>{
         try{
           await animateOptionBetOutcomes(events);
+          if(!sessionAlive(gen))return;
           await sleep(250);
         }finally{
-          animating=false;
-          advancePlayer();
+          if(sessionAlive(gen)){
+            animating=false;
+            advancePlayer();
+          }
         }
       })();
       return;
@@ -2292,7 +2377,9 @@ function advancePlayer(){
         const bjPlayer=activePlayer;
         const bjHand=activeHand;
 
+        const gen=sessionGen;
         announceActiveBlackjack(bjPlayer).then(async()=>{
+          if(!sessionAlive(gen))return;
           const target=players[bjPlayer]?.hands?.[bjHand];
           if(!target){
             animating=false;
@@ -2302,13 +2389,16 @@ function advancePlayer(){
 
           // Dealerの1枚目がAなら、BJプレイヤーには通常InsuranceではなくEven Money。
           const takeEvenMoney=await askEvenMoneyForActiveBlackjack(bjPlayer,bjHand);
+          if(!sessionAlive(gen))return;
 
           if(takeEvenMoney){
             await settleEvenMoneyNow(bjPlayer,bjHand);
+            if(!sessionAlive(gen))return;
           }else if(dealer[0]?.r==='A' && players[bjPlayer]?.type!=='cpu'){
             $('message').textContent=`${players[bjPlayer].name}：EVEN MONEYを選択しない`;
             render();
             await sleep(300);
+            if(!sessionAlive(gen))return;
           }
 
           target.done=true;
@@ -2372,6 +2462,7 @@ document.querySelectorAll('.hintModeBtn').forEach(btn=>btn.addEventListener('cli
   renderStrategyHint();
 }));
 $('hitBtn').onclick=async()=>{
+  const gen=sessionGen;
   if(animating)return;
   let h=currentHand();
   if(!h||value(h.cards)>=21)return;
@@ -2383,6 +2474,7 @@ $('hitBtn').onclick=async()=>{
   h.cards.push(draw());
   render();
   await sleep(680);
+  if(!sessionAlive(gen))return;
 
   const total=value(h.cards);
 
@@ -2398,6 +2490,7 @@ $('hitBtn').onclick=async()=>{
 
     // 赤いBUST表示とTOTALを認識できる短い間を残す。
     await sleep(700);
+    if(!sessionAlive(gen))return;
 
     // 同一プレイヤーの次HANDならハンドサイン終了を待たず移動。
     // 次プレイヤーへ移る場合だけ、従来どおりサイン終了を待つ。
@@ -2471,6 +2564,7 @@ $('surrenderBtn').onclick=async()=>{
   await finishHandAndAdvance(signalDone);
 };
 $('splitBtn').onclick=async()=>{
+  const gen=sessionGen;
   if(animating)return;
   let p=players[activePlayer],h=currentHand();
   if(!canSplitHand(p,h))return;
@@ -2492,22 +2586,26 @@ $('splitBtn').onclick=async()=>{
   h.cards.push(draw());
   render();
   await sleep(350);
+  if(!sessionAlive(gen))return;
 
   h2.cards.push(draw());
   render();
   await sleep(350);
+  if(!sessionAlive(gen))return;
 
   if(splitRank==='A'){
     // Split Aces: one additional card to each hand, then both hands end.
     $('message').textContent=`${p.name}：Split A — 追加カードを確認`;
     ensurePlayerVisible(activePlayer,'auto');
     await sleep(1400);
+    if(!sessionAlive(gen))return;
     h.done=true;
     h2.done=true;
 
     // activeHand+2 以降に操作対象HANDがなければ次プレイヤーへ移るため待つ。
     const waitNextPlayer=!hasNextPlayableHandSamePlayer(p,activeHand+2);
     if(waitNextPlayer)await signalDone;
+    if(!sessionAlive(gen))return;
 
     activeHand+=2;
     animating=false;
@@ -2585,6 +2683,7 @@ function firstActionFocusPlayer(){
 }
 
 async function morphTableView(direction,mutate,focusPi=null){
+  const gen=sessionGen;
   const table=$('table');
   const stage=table?.querySelector('.gameStage');
   const controls=table?.querySelector('.controls');
@@ -2595,55 +2694,70 @@ async function morphTableView(direction,mutate,focusPi=null){
     return;
   }
 
-  while(tableViewMorphing)await sleep(20);
-  tableViewMorphing=true;
-  table.classList.add('viewMorphBusy');
-
-  // ズーム/移動は完全廃止。
-  // 現在レイアウトを短くフェードアウトし、
-  // 低いopacityの間にレイアウトを切り替えてフェードインする。
-  const fadeTargets=[stage];
-  if(controls)fadeTargets.push(controls);
-
-  const outAnimations=fadeTargets.map(el=>el.animate(
-    [{opacity:1},{opacity:.10}],
-    {
-      duration:180,
-      easing:'ease-out',
-      fill:'forwards'
+  let acquired=false;
+  let outAnimations=[];
+  let inAnimations=[];
+  try{
+    while(tableViewMorphing){
+      await sleep(20);
+      if(!sessionAlive(gen))return;
     }
-  ));
-  await Promise.all(outAnimations.map(a=>a.finished.catch(()=>{})));
+    tableViewMorphing=true;
+    acquired=true;
+    table.classList.add('viewMorphBusy');
 
-  mutate?.();
-  render();
+    // ズーム/移動は完全廃止。
+    // 現在レイアウトを短くフェードアウトし、
+    // 低いopacityの間にレイアウトを切り替えてフェードインする。
+    const fadeTargets=[stage];
+    if(controls)fadeTargets.push(controls);
 
-  const scroller=$('players');
-  if(scroller)scroller.scrollTop=0;
+    outAnimations=fadeTargets.map(el=>el.animate(
+      [{opacity:1},{opacity:.10}],
+      {
+        duration:180,
+        easing:'ease-out',
+        fill:'forwards'
+      }
+    ));
+    await Promise.all(outAnimations.map(a=>a.finished.catch(()=>{})));
+    if(!sessionAlive(gen))return;
 
-  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    mutate?.();
+    render();
 
-  outAnimations.forEach(a=>a.cancel());
+    const scroller=$('players');
+    if(scroller)scroller.scrollTop=0;
 
-  const inAnimations=fadeTargets.map(el=>el.animate(
-    [{opacity:.10},{opacity:1}],
-    {
-      duration:240,
-      easing:'ease-in-out',
-      fill:'forwards'
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    if(!sessionAlive(gen))return;
+
+    outAnimations.forEach(a=>a.cancel());
+
+    inAnimations=fadeTargets.map(el=>el.animate(
+      [{opacity:.10},{opacity:1}],
+      {
+        duration:240,
+        easing:'ease-in-out',
+        fill:'forwards'
+      }
+    ));
+    await Promise.all(inAnimations.map(a=>a.finished.catch(()=>{})));
+    if(!sessionAlive(gen))return;
+  }finally{
+    if(acquired){
+      outAnimations.forEach(a=>a.cancel());
+      inAnimations.forEach(a=>a.cancel());
+      table.classList.remove(
+        'viewMorphBusy',
+        'viewMorphOutToAction','viewMorphInToAction',
+        'viewMorphOutToOverview','viewMorphInToOverview'
+      );
+      table.style.removeProperty('--morph-x');
+      table.style.removeProperty('--morph-y');
+      tableViewMorphing=false;
     }
-  ));
-  await Promise.all(inAnimations.map(a=>a.finished.catch(()=>{})));
-  inAnimations.forEach(a=>a.cancel());
-
-  table.classList.remove(
-    'viewMorphBusy',
-    'viewMorphOutToAction','viewMorphInToAction',
-    'viewMorphOutToOverview','viewMorphInToOverview'
-  );
-  table.style.removeProperty('--morph-x');
-  table.style.removeProperty('--morph-y');
-  tableViewMorphing=false;
+  }
 }
 
 async function transitionBetOverviewToDealing(){
@@ -2721,6 +2835,7 @@ function leavePayoutOverview(){
 }
 
 async function dealerTurn(){
+  const gen=sessionGen;
   document.querySelector('.controls').classList.remove('betCompact','playCompact');
   phase='dealer';
   $('playActions').classList.add('hidden');
@@ -2728,11 +2843,13 @@ async function dealerTurn(){
 
   // PLAYER ACTION終了後、まず俯瞰へフェード切替。
   await enterPayoutOverview();
+  if(!sessionAlive(gen))return;
 
   // Paradise City No Hole Card:
   // ここで初めてDealerの2枚目を表向きで引く。
   $('message').textContent='Dealer：SECOND CARD';
   await sleep(260);
+  if(!sessionAlive(gen))return;
 
   if(dealer.length<2){
     const forced=testDeal.dealer?.[1]||null;
@@ -2741,11 +2858,13 @@ async function dealerTurn(){
   reveal=true;
   render();
   await sleep(620);
+  if(!sessionAlive(gen))return;
 
   // 2枚目を引いた時点で初めてBLACKJACK判定。
   if(natural(dealer)){
     $('message').textContent='Dealer BLACKJACK';
     await showDealerBlackjackCheckCue(true);
+    if(!sessionAlive(gen))return;
     await settleDealerBlackjack();
     return;
   }
@@ -2761,18 +2880,22 @@ async function dealerTurn(){
     $('message').textContent='Insurance LOSE';
     render();
     await sleep(430);
+    if(!sessionAlive(gen))return;
   }
 
   while(value(dealer)<17){
     $('message').textContent=`Dealer ${value(dealer)} — HIT`;
     await sleep(430);
+    if(!sessionAlive(gen))return;
     dealer.push(draw());
     render();
     await sleep(540);
+    if(!sessionAlive(gen))return;
   }
 
   $('message').textContent=`Dealer ${value(dealer)} — STAND`;
   await sleep(650);
+  if(!sessionAlive(gen))return;
   await settle();
 }
 function payoutChipBreakdown(amount,maxChips=8){
@@ -2819,7 +2942,9 @@ function payoutChipLabel(value){
 // OPTION BET chips are a visual-only effect; settlement remains the single source of truth.
 async function flyOptionBetChips(pi,amount,direction='bet'){
   if(!(amount>0))return;
+  const gen=sessionGen;
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  if(!sessionAlive(gen))return;
   const seat=document.querySelectorAll('.seat')[pi];
   if(!seat)return;
   const dealerEl=document.querySelector('.dealer');
@@ -2874,14 +2999,18 @@ async function flyOptionBetChips(pi,amount,direction='bet'){
 }
 async function animateOptionBetOutcomes(events){
   if(!events?.length)return;
+  const gen=sessionGen;
   for(const event of events){
     await flyOptionBetChips(event.pi,event.amount,event.kind);
+    if(!sessionAlive(gen))return;
   }
 }
 
 async function flyDealerPayout(pi,amount){
   if(!amount)return;
+  const gen=sessionGen;
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  if(!sessionAlive(gen))return;
 
   const dealerEl=document.querySelector('.dealer');
   const seat=document.querySelectorAll('.seat')[pi];
@@ -2942,11 +3071,13 @@ async function flyDealerPayout(pi,amount){
   await sleep(180);
   chips.forEach(chip=>chip.remove());
 }
-async function flyBetBackToBank(pi,amount,label='BET RETURN'){if(!amount)return;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));let seat=document.querySelectorAll('.seat')[pi];if(!seat)return;let bank=seat.querySelector('.seatHead span:last-child');if(!bank)return;sfxCollect();let sr=seat.getBoundingClientRect(),br=bank.getBoundingClientRect();let chip=document.createElement('div');chip.className='flyingChip payoutChipVisual';chip.innerHTML=`<span class="payoutChipValue">${payoutChipLabel(amount)}</span>`;chip.style.left=(sr.left+sr.width/2-19)+'px';chip.style.top=(sr.top+42)+'px';document.body.appendChild(chip);let dx=(br.left+br.width/2)-(sr.left+sr.width/2),dy=(br.top+br.height/2)-(sr.top+61);let a=chip.animate([{transform:'translate(0,0) scale(.9)',opacity:1},{transform:`translate(${dx*.55}px,${dy-26}px) scale(.95)`,opacity:1,offset:.55},{transform:`translate(${dx}px,${dy}px) scale(.55)`,opacity:.15}],{duration:560,easing:'cubic-bezier(.22,.7,.2,1)',fill:'forwards'});await a.finished.catch(()=>{});chip.remove();bank.classList.add('bankFlash');setTimeout(()=>bank.classList.remove('bankFlash'),720)}
+async function flyBetBackToBank(pi,amount,label='BET RETURN'){if(!amount)return;const gen=sessionGen;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(!sessionAlive(gen))return;let seat=document.querySelectorAll('.seat')[pi];if(!seat)return;let bank=seat.querySelector('.seatHead span:last-child');if(!bank)return;sfxCollect();let sr=seat.getBoundingClientRect(),br=bank.getBoundingClientRect();let chip=document.createElement('div');chip.className='flyingChip payoutChipVisual';chip.innerHTML=`<span class="payoutChipValue">${payoutChipLabel(amount)}</span>`;chip.style.left=(sr.left+sr.width/2-19)+'px';chip.style.top=(sr.top+42)+'px';document.body.appendChild(chip);let dx=(br.left+br.width/2)-(sr.left+sr.width/2),dy=(br.top+br.height/2)-(sr.top+61);let a=chip.animate([{transform:'translate(0,0) scale(.9)',opacity:1},{transform:`translate(${dx*.55}px,${dy-26}px) scale(.95)`,opacity:1,offset:.55},{transform:`translate(${dx}px,${dy}px) scale(.55)`,opacity:.15}],{duration:560,easing:'cubic-bezier(.22,.7,.2,1)',fill:'forwards'});await a.finished.catch(()=>{});chip.remove();bank.classList.add('bankFlash');setTimeout(()=>bank.classList.remove('bankFlash'),720)}
 async function flyLostBetToDealer(pi,amount){
   if(!amount)return;
+  const gen=sessionGen;
 
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  if(!sessionAlive(gen))return;
 
   const seat=document.querySelectorAll('.seat')[pi];
   const dealerEl=document.querySelector('.dealer');
@@ -3022,6 +3153,7 @@ async function flyLostBetToDealer(pi,amount){
 
   await Promise.all(animations);
   chips.forEach(chip=>chip.remove());
+  if(!sessionAlive(gen))return;
 
   dealerEl.classList.remove('dealerCollectFlash');
   void dealerEl.offsetWidth;
@@ -3032,8 +3164,10 @@ async function flyLostBetToDealer(pi,amount){
 }
 
 async function settleDealerBlackjack(){
+  const gen=sessionGen;
   phase='settling';
   await enterPayoutOverview();
+  if(!sessionAlive(gen))return;
 
   $('playActions').classList.add('hidden');
   $('insuranceBox').style.display='none';
@@ -3044,13 +3178,21 @@ async function settleDealerBlackjack(){
     render();
     ensurePlayerVisible(pi,'smooth');
     await sleep(280);
+    if(!sessionAlive(gen))return;
 
     let returned=0;
     let lost=0;
+    let surrenderLost=0;
 
     for(const h of p.hands){
       if(h.evenMoney){
         // ACTION時点ですでにBET返却 + 利益1倍まで精算済み。
+        continue;
+      }
+      if(h.surrendered){
+        // SURRENDERは半額返却済み。表示は上書きせず、
+        // 回収アニメーションも放棄した半額分だけにする。
+        surrenderLost+=h.bet/2;
         continue;
       }
       if(natural(h.cards,h.splitOrigin)){
@@ -3064,14 +3206,18 @@ async function settleDealerBlackjack(){
 
     render();
 
-    if(lost){
-      $('message').textContent=`${p.name}：LOSE — BETをDealerが回収`;
-      await flyLostBetToDealer(pi,lost);
+    if(lost||surrenderLost){
+      $('message').textContent=lost
+        ?`${p.name}：LOSE — BETをDealerが回収`
+        :`${p.name}：SURRENDER — 半額をDealerが回収`;
+      await flyLostBetToDealer(pi,lost+surrenderLost);
+      if(!sessionAlive(gen))return;
     }
 
     if(returned){
       $('message').textContent=`${p.name}：PUSH — BET返却`;
       await flyBetBackToBank(pi,returned);
+      if(!sessionAlive(gen))return;
       p.bank+=returned;
       render();
     }
@@ -3079,7 +3225,9 @@ async function settleDealerBlackjack(){
     if(p.insurance){
       $('message').textContent=`${p.name}：Insurance WIN`;
       await flyDealerPayout(pi,p.insurance*2);
+      if(!sessionAlive(gen))return;
       await flyBetBackToBank(pi,p.insurance,'INS BET');
+      if(!sessionAlive(gen))return;
       p.bank+=p.insurance*3;
       p.optionNet+=p.insurance*2;
 
@@ -3094,9 +3242,12 @@ async function settleDealerBlackjack(){
     if(behindOptionEvents.length){
       render();
       await animateOptionBetOutcomes(behindOptionEvents);
+      if(!sessionAlive(gen))return;
     }
     await settlePlayerCue(pi);
+    if(!sessionAlive(gen))return;
     await sleep(120);
+    if(!sessionAlive(gen))return;
   }
 
   // Safety fallback for invalid/unsettled targets; normally every target was handled above.
@@ -3104,6 +3255,7 @@ async function settleDealerBlackjack(){
   if(behindOptionEvents.length){
     render();
     await animateOptionBetOutcomes(behindOptionEvents);
+    if(!sessionAlive(gen))return;
   }
   recordRoundHistory();
   phase='result';
@@ -3111,14 +3263,17 @@ async function settleDealerBlackjack(){
   showRoundBanner();
   render();
   await showResultPanel();
+  if(!sessionAlive(gen))return;
 
   if(allPlayersBankrupt())showGameOver();
 }
 
 async function settle(){
+  const gen=sessionGen;
   const dv=value(dealer);
   phase='settling';
   await enterPayoutOverview();
+  if(!sessionAlive(gen))return;
 
   for(let pi=0;pi<players.length;pi++){
     const p=players[pi];
@@ -3126,6 +3281,7 @@ async function settle(){
     render();
     ensurePlayerVisible(pi,'smooth');
     await sleep(280);
+    if(!sessionAlive(gen))return;
 
     for(let hi=0;hi<p.hands.length;hi++){
       const h=p.hands[hi];
@@ -3163,21 +3319,25 @@ async function settle(){
         $('message').textContent=
           `${p.name}${p.hands.length>1?` HAND ${hi+1}`:''}：${pv>21?'BUST / ':''}LOSE — BET回収`;
         await flyLostBetToDealer(pi,lostBet);
+        if(!sessionAlive(gen))return;
       }
 
       if(profit){
         $('message').textContent=
           `${p.name}${p.hands.length>1?` HAND ${hi+1}`:''}：${h.result.startsWith('BLACKJACK')?'BLACKJACK':'WIN'} — 利益 ${fmt(profit)}${returnBet?` / 元BET返却 ${fmt(returnBet)} / 受取総額 ${fmt(returnBet+profit)}`:''}`;
         await flyDealerPayout(pi,profit);
+        if(!sessionAlive(gen))return;
       }
 
       if(returnBet){
         await flyBetBackToBank(pi,returnBet);
+        if(!sessionAlive(gen))return;
         p.bank+=returnBet+profit;
         render();
       }
 
       await sleep(260);
+      if(!sessionAlive(gen))return;
     }
 
     // Pay any BET BEHIND targeting this player while their settlement is active.
@@ -3185,8 +3345,10 @@ async function settle(){
     if(behindOptionEvents.length){
       render();
       await animateOptionBetOutcomes(behindOptionEvents);
+      if(!sessionAlive(gen))return;
     }
     await settlePlayerCue(pi);
+    if(!sessionAlive(gen))return;
   }
 
   // Safety fallback for invalid/unsettled targets.
@@ -3194,6 +3356,7 @@ async function settle(){
   if(behindOptionEvents.length){
     render();
     await animateOptionBetOutcomes(behindOptionEvents);
+    if(!sessionAlive(gen))return;
   }
   recordRoundHistory();
   phase='result';
@@ -3201,6 +3364,7 @@ async function settle(){
   showRoundBanner();
   render();
   await showResultPanel();
+  if(!sessionAlive(gen))return;
 
   if(allPlayersBankrupt())showGameOver();
 }
@@ -3283,13 +3447,14 @@ function showGameOver(){
   const result=$('gameOverResultText');if(result)result.textContent='USER / GUESTの残高がテーブルMIN未満になりました';
   $('gameOverModal').classList.remove('hidden');
 }
-function showRoundBanner(){if(players.length>1){let el=$('roundBanner');el.className='roundBanner';el.textContent='';return}let rs=players.flatMap(p=>p.hands.map(h=>h.result));let w=rs.filter(r=>r.includes('WIN')||r.includes('BLACKJACK')||r.includes('EVEN MONEY')).length,l=rs.filter(r=>r.includes('LOSE')||r.includes('BUST')).length;let el=$('roundBanner');el.className='roundBanner show '+(w>l?'win':l>w?'lose':'push');el.textContent=w>l?`PLAYER WIN × ${w}`:l>w?`PLAYER LOSE × ${l}`:`PUSH / MIXED RESULT`}
+function showRoundBanner(){if(players.length>1){let el=$('roundBanner');el.className='roundBanner';el.textContent='';return}let types=players.flatMap(p=>p.hands.map(h=>handOutcomeType(h)));let w=types.filter(t=>t==='win').length,l=types.filter(t=>t==='lose').length;let el=$('roundBanner');el.className='roundBanner show '+(w>l?'win':l>w?'lose':'push');el.textContent=w>l?`PLAYER WIN × ${w}`:l>w?`PLAYER LOSE × ${l}`:`PUSH / MIXED RESULT`}
 
 function handOutcomeType(h){
-  const r=h.result||'';
-  if(r.includes('BLACKJACK')||r.includes('WIN'))return'win';
-  if(r.includes('PUSH'))return'push';
-  if(r.includes('LOSE')||r.includes('BUST')||r.includes('SURRENDER'))return'lose';
+  // Insurance結果（" / Insurance WIN ..."）はMAIN結果の分類に含めない。
+  const main=String(h.result||'').split(' / Insurance')[0];
+  if(main.includes('BLACKJACK')||main.includes('EVEN MONEY')||main.includes('WIN'))return'win';
+  if(main.includes('PUSH'))return'push';
+  if(main.includes('LOSE')||main.includes('BUST')||main.includes('SURRENDER'))return'lose';
   return'';
 }
 function playerOutcomeType(p){
@@ -3344,6 +3509,7 @@ function closeRoundResult(){
   $('roundResultModal').classList.add('hidden');
 }
 async function showResultPanel(){
+  const gen=sessionGen;
   settlingPlayer=-1;
   // 配当後の最終状態を一呼吸見せてから結果一覧を開く。
   const controls=document.querySelector('.controls');
@@ -3354,14 +3520,17 @@ async function showResultPanel(){
 
   await sleep(950);
 
+  if(!sessionAlive(gen))return;
   if(phase!=='result'&&phase!=='gameover')return;
   openRoundResult();
 }
 async function settlePlayerCue(pi){
+  const gen=sessionGen;
   settlingPlayer=pi;
   render();
   ensurePlayerVisible(pi);
   await sleep(180);
+  if(!sessionAlive(gen))return;
   const p=players[pi];
   const type=playerOutcomeType(p);
   const badge=document.querySelectorAll('.seat')[pi]?.querySelector('.playerResultBadge');
@@ -3370,6 +3539,7 @@ async function settlePlayerCue(pi){
   else if(type==='push'||type==='mixed')sfxPush();
   else if(type==='lose')sfxLose();
   await sleep(520);
+  if(!sessionAlive(gen))return;
 }
 
 function escStats(s){
@@ -4022,6 +4192,7 @@ document.querySelectorAll('.optionBetTab').forEach(btn=>btn.addEventListener('cl
   $(id)?.addEventListener('input',updateOptionBetModalSummary);
 });
 $('applyOptionBet').addEventListener('click',async()=>{
+  const gen=sessionGen;
   if(animating||phase!=='bet')return;
   const ownerIndex=optionBetOwnerIndex;
   const p=players[ownerIndex];
@@ -4055,7 +4226,7 @@ $('applyOptionBet').addEventListener('click',async()=>{
     try{
       await flyOptionBetChips(ownerIndex,added,'bet');
     }finally{
-      animating=false;
+      if(sessionAlive(gen))animating=false;
     }
   }
 });
@@ -4072,6 +4243,7 @@ function closeCustomBet(){$('customBetModal').classList.add('hidden')}
 $('closeCustomBet').addEventListener('click',closeCustomBet);
 $('customBetModal').addEventListener('click',e=>{if(e.target===$('customBetModal'))closeCustomBet()});
 $('applyCustomBet').addEventListener('click',async()=>{
+  const gen=sessionGen;
   if(animating)return;
   const p=players[activePlayer];
   let v=Math.floor((+$('customBetInput').value||0)/1000)*1000;
@@ -4084,6 +4256,7 @@ $('applyCustomBet').addEventListener('click',async()=>{
   sfxBet();
   const source=$('customBetBtn');
   if(source)await flyChipToBet(source,add);
+  if(!sessionAlive(gen))return;
   p.bank-=add;
   currentBet+=add;
   $('betAmount').textContent=fmt(currentBet);
@@ -4181,6 +4354,14 @@ function closeBackTopConfirm(){
   $('backTopModal').classList.add('hidden');
 }
 function returnToTop(){
+  invalidateSession();
+  if(evenMoneyResolve){
+    const resolve=evenMoneyResolve;
+    evenMoneyResolve=null;
+    evenMoneyContext=null;
+    resolve(false);
+  }
+  cpuTurnPending=false;
   stopBgm();
   dealingDealerActive=false;
   $('table').classList.remove('dealingOverview','dealerDealActive','betPhase','betOverview','payoutOverview','viewMorphOutToAction','viewMorphInToAction','viewMorphOutToOverview','viewMorphInToOverview','viewMorphBusy','overviewPhaseOut','overviewPhaseIn','overviewPhaseBusy','option21Plus3Enabled','optionPerfectPairsEnabled','optionBetBehindEnabled');
@@ -4204,6 +4385,11 @@ function returnToTop(){
   if($('betStrategyHintModal'))$('betStrategyHintModal').classList.add('hidden');
   if($('customBetModal'))$('customBetModal').classList.add('hidden');
   if($('gameOverModal'))$('gameOverModal').classList.add('hidden');
+  if($('blackjackNotice'))$('blackjackNotice').classList.add('hidden');
+  if($('dealerCheckNotice'))$('dealerCheckNotice').classList.add('hidden');
+  if($('insuranceBox'))$('insuranceBox').style.display='none';
+  blackjackAnnouncePlayer=-1;
+  settlingPlayer=-1;
 
   $('table').style.display='none';
   $('setup').style.display='block';
@@ -4221,6 +4407,14 @@ $('backTopModal').addEventListener('click',e=>{
 });
 
 $('gameOverTopBtn').addEventListener('click',()=>{
+  invalidateSession();
+  if(evenMoneyResolve){
+    const resolve=evenMoneyResolve;
+    evenMoneyResolve=null;
+    evenMoneyContext=null;
+    resolve(false);
+  }
+  cpuTurnPending=false;
   stopBgm();
   dealingDealerActive=false;
   $('table').classList.remove('dealingOverview','dealerDealActive','betPhase','betOverview','payoutOverview','viewMorphOutToAction','viewMorphInToAction','viewMorphOutToOverview','viewMorphInToOverview','viewMorphBusy','overviewPhaseOut','overviewPhaseIn','overviewPhaseBusy','option21Plus3Enabled','optionPerfectPairsEnabled','optionBetBehindEnabled');
@@ -4239,6 +4433,11 @@ $('gameOverTopBtn').addEventListener('click',()=>{
   $('settingsModal').classList.add('hidden');
   $('statsModal').classList.add('hidden');
   if($('customBetModal'))$('customBetModal').classList.add('hidden');
+  if($('blackjackNotice'))$('blackjackNotice').classList.add('hidden');
+  if($('dealerCheckNotice'))$('dealerCheckNotice').classList.add('hidden');
+  if($('insuranceBox'))$('insuranceBox').style.display='none';
+  blackjackAnnouncePlayer=-1;
+  settlingPlayer=-1;
   $('table').style.display='none';
   $('setup').style.display='block';
   $('betAmount').textContent=fmt(0);

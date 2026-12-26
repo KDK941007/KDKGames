@@ -33,7 +33,14 @@ let history=[];
 let roundHistory=[];
 let resultActionReadyAt=0;
 let stats={rounds:0,p:0,b:0,t:0};
+// セッション世代トークン：トップへ戻る／新規開始で世代を進め、
+// 旧セッションのasync連鎖は各await後の照合で打ち切る。
+let sessionGen=0;
+function sessionAlive(gen){return gen===sessionGen}
+function invalidateSession(){sessionGen++}
 let testDeal={p1:'',p2:'',p3:'',b1:'',b2:'',b3:''};
+// DEAL開始時点のテスト配札スナップショット。配札途中の設定変更は次回DEAL用に残し、現ラウンドには効かせない。
+let activeTestDeal=null;
 
 function blankBets(){return {player:0,tie:0,banker:0,playerPair:0,bankerPair:0}}
 function totalBets(obj){return BET_KEYS.reduce((s,k)=>s+(obj?.[k]||0),0)}
@@ -363,6 +370,7 @@ function startGame(){
     toast('全PLAYERの開始資金をテーブルMIN以上にしてください');
     return;
   }
+  invalidateSession();
   roundNo=1;shoeNo=1;history=[];roundHistory=[];stats={rounds:0,p:0,b:0,t:0};
   selectedBet='player';playerHand=[];bankerHand=[];deck=[];buildDeck();
   activeUser=0;
@@ -484,10 +492,12 @@ function paintSqueezeProgress(p){
   $('squeezeDirection').textContent=squeezeDirection?`DIRECTION ${squeezeDirection.toUpperCase()}`:'DIRECTION —';
 }
 function snapBackSqueeze(){
+  const gen=sessionGen;
   const c=$('squeezeCover');
   c.classList.add('snapBack');
   paintSqueezeProgress(0);
   setTimeout(()=>{
+    if(!sessionAlive(gen))return;
     c.classList.remove('snapBack');
     squeezeDirection=null;
     resetCover();
@@ -622,13 +632,15 @@ $('squeezeReturnBtn').onclick=()=>{
 };
 
 async function dealCard(side,specKey){
-  const c=draw(testDeal[specKey]);
+  const gen=sessionGen;
+  const c=draw(activeTestDeal?.[specKey]||'');
   const hand=side==='player'?playerHand:bankerHand;
   const cardIndex=hand.length;
   hand.push(c);
   const el=appendBackCard(side);
   updateShoe();
   await sleep(780);
+  if(!sessionAlive(gen))return null;
 
   const owner=squeezeRights(side,cardIndex);
   if(owner){
@@ -636,9 +648,11 @@ async function dealCard(side,specKey){
   }else{
     await sleep(cardIndex===0?650:780);
   }
+  if(!sessionAlive(gen))return null;
 
   revealTableCard(el,c,side);
   await sleep(800);
+  if(!sessionAlive(gen))return null;
   return c;
 }
 function renderRoad(){
@@ -740,6 +754,11 @@ $('repeatBtn').onclick=()=>{
     remaining-=amt;
   });
 
+  if(activeKeys.some(k=>scaled[k]<=0)||!hasValidBet(scaled,{bank:0})){
+    toast('残高不足のため前回BETを再現できません');
+    return;
+  }
+
   u.bets=scaled;
   u.bank=0;
   sfxBet();updateAll();
@@ -822,30 +841,41 @@ function prepareBetRound(checkShuffle=true){
   showBetTurn();
 }
 async function dealRound(){
+  const gen=sessionGen;
+  activeTestDeal={...testDeal};
+  if(Object.values(activeTestDeal).some(Boolean))clearTestDeal(false);
   busy=true;phase='deal';phaseLabel('NO MORE BETS');$('message').textContent='NO MORE BETS';
   setBetControlsEnabled(false);
   playerHand=[];bankerHand=[];$('playerCards').innerHTML='';$('bankerCards').innerHTML='';
   $('resultBanner').className='resultBanner';setState('player','');setState('banker','');
   renderUserStrip();
   await sleep(280);
+  if(!sessionAlive(gen))return;
 
   const seq=[['player','p1'],['banker','b1'],['player','p2'],['banker','b2']];
-  for(const [side,key] of seq)await dealCard(side,key);
+  for(const [side,key] of seq){
+    await dealCard(side,key);
+    if(!sessionAlive(gen))return;
+  }
 
   const p0=handPoint(playerHand),b0=handPoint(bankerHand);
   if(p0>=8||b0>=8){
     setState('player',p0>=8?`NATURAL ${p0}`:'','natural');
     setState('banker',b0>=8?`NATURAL ${b0}`:'','natural');
     phaseLabel('NATURAL');await sleep(700);
+    if(!sessionAlive(gen))return;
     await settleRound();return;
   }
 
   let playerThird=null;
   if(p0<=5){
     setState('player',`PLAYER ${p0} → DRAW`);await sleep(620);
+    if(!sessionAlive(gen))return;
     playerThird=await dealCard('player','p3');
+    if(!sessionAlive(gen))return;
   }else{
     setState('player',`PLAYER ${p0} → STAND`);await sleep(720);
+    if(!sessionAlive(gen))return;
   }
 
   const bInitial=b0;let bankerDraw=false;
@@ -862,9 +892,12 @@ async function dealRound(){
 
   if(bankerDraw){
     setState('banker',`BANKER ${bInitial} → DRAW`);await sleep(620);
+    if(!sessionAlive(gen))return;
     await dealCard('banker','b3');
+    if(!sessionAlive(gen))return;
   }else{
     setState('banker',`BANKER ${bInitial} → STAND`);await sleep(720);
+    if(!sessionAlive(gen))return;
   }
   await settleRound();
 }
@@ -928,12 +961,13 @@ function settleUser(u,outcome,pp,bp,pPoint,bPoint){
   };
 }
 async function settleRound(){
-  const usedTestDeal=Object.values(testDeal).some(Boolean);
+  const gen=sessionGen;
   const p=handPoint(playerHand),b=handPoint(bankerHand);
   const outcome=p>b?'P':b>p?'B':'T',pp=isPair(playerHand),bp=isPair(bankerHand);
 
   // PLAYER / BANKER / TIE を先に明確に見せてから精算へ。
   await announceOutcome(outcome,p,b);
+  if(!sessionAlive(gen))return;
 
   const userResults=users.filter(u=>u.confirmed).map(u=>settleUser(u,outcome,pp,bp,p,b));
 
@@ -969,7 +1003,7 @@ async function settleRound(){
   $('message').textContent=`${name} / PLAYER合計 ${signedFmt(totalNet)}`;
   if(userResults.some(r=>r.roundNet>0)){
     sfxPayout();
-    setTimeout(sfxWin,110);
+    setTimeout(()=>{if(sessionAlive(gen))sfxWin()},110);
     $('tableStage').classList.add('winFlash');
     setTimeout(()=>$('tableStage').classList.remove('winFlash'),800);
   }else{
@@ -986,9 +1020,8 @@ async function settleRound(){
   $('modalNextRound').textContent=allUsersUnableToBet()?'GAME OVER｜トップへ戻る':'次のラウンド';
   resultActionReadyAt=performance.now()+700;
 
-  if(usedTestDeal)clearTestDeal(false);
-
   await sleep(360);
+  if(!sessionAlive(gen))return;
   showResult();
 }
 function buildResultHtml(){
@@ -1016,7 +1049,7 @@ function buildResultHtml(){
     }).join('');
 }
 function showResult(){
-  if(!lastResult)return;
+  if(!lastResult||phase!=='result')return;
   $('resultSub').textContent=`ROUND ${roundNo}`;
   $('resultContent').innerHTML=buildResultHtml();
   $('resultModal').classList.remove('hidden');
@@ -1024,6 +1057,17 @@ function showResult(){
 $('nextRoundBtn').onclick=showResult;
 $('resultBanner').onclick=showResult;
 function returnToTopScreen(){
+  invalidateSession();
+  if(squeezeResolve){
+    const done=squeezeResolve;
+    squeezeResolve=null;
+    squeezeCompleted=false;
+    squeezeDirection=null;
+    squeezeDragging=false;
+    squeezeTableViewing=false;
+    done();
+  }
+  busy=false;
   stopBgm(true);
   $('resultModal').classList.add('hidden');
   $('statsModal').classList.add('hidden');
@@ -1340,6 +1384,7 @@ function sfxOutcome(outcome){
   else sfxOutcomeTie();
 }
 async function announceOutcome(outcome,p,b){
+  const gen=sessionGen;
   const overlay=$('outcomeOverlay');
   const main=$('outcomeMain');
   const score=$('outcomeScore');
@@ -1349,6 +1394,7 @@ async function announceOutcome(outcome,p,b){
   phaseLabel('RESULT');
   $('message').textContent='勝敗判定…';
   await sleep(680);
+  if(!sessionAlive(gen))return;
 
   main.textContent=name;
   score.textContent=`PLAYER ${p}  —  BANKER ${b}`;
@@ -1361,6 +1407,7 @@ async function announceOutcome(outcome,p,b){
   await sleep(1260);
   overlay.classList.remove('play');
   overlay.classList.add('hidden');
+  if(!sessionAlive(gen))return;
 }
 function startLoungeBgm(){
   if(bgmOn)return;
