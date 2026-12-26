@@ -753,9 +753,11 @@ body{
 .squeezeFace .cardIndex{opacity:0;transition:opacity .28s ease}
 .squeezeFace.showIndex .cardIndex{opacity:1}
 
-/* 絵札イラスト（生成、文字・数字なし） */
-.courtArt{position:absolute;left:16%;right:16%;top:13%;bottom:13%;border-radius:6px;background-size:cover;background-position:center top;border:1px solid #8a6d2d;box-shadow:0 2px 8px rgba(60,40,0,.35),inset 0 0 0 2px rgba(255,247,210,.5)}
+/* 絵札イラスト（生成、文字・数字なし）。角インデックス列と重ならないよう枠を内側に寄せる */
+.realCardFace{container-type:inline-size}
+.courtArt{position:absolute;left:19%;right:19%;top:13%;bottom:13%;border-radius:6px;background-size:cover;background-position:center top;border:1px solid #8a6d2d;box-shadow:0 2px 8px rgba(60,40,0,.35),inset 0 0 0 2px rgba(255,247,210,.5)}
+.squeezeFace .courtArt{left:17%;right:17%}
 .court-J{background-image:var(--court-j)}
 .court-Q{background-image:var(--court-q)}
 .court-K{background-image:var(--court-k)}
-.courtSuitBadge{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);width:20px;height:20px;border-radius:50%;background:rgba(255,247,210,.94);border:1px solid #8a6d2d;display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1}
+.courtSuitBadge{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);width:min(20px,42%);height:20px;height:auto;aspect-ratio:1;border-radius:50%;background:rgba(255,247,210,.94);border:1px solid #8a6d2d;display:flex;align-items:center;justify-content:center;font-size:12px;font-size:min(12px,14cqw);line-height:1}
