@@ -16,7 +16,7 @@
     "action",
     "survival"
   ],
-  "icon": "./icon.svg",
+  "icon": "./icon.png",
   "entry": "./index.html",
   "available": true
 }
