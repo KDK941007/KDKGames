@@ -19,7 +19,7 @@
     <div id="kills">撃破 0</div>
     <button id="pauseBtn" type="button" aria-label="ポーズ">⏸</button>
   </div>
-  <div id="weaponIcons"></div>
+  <div id="weaponIcons"></div><div id="combo" class="hidden"></div>
   <div id="bossWrap" class="hidden"><div id="bossName"></div><div id="bossBarOuter"><div id="bossBar"></div></div></div>
 </div>
 <div id="stick" class="hidden"><div id="stickKnob"></div></div>
@@ -32,15 +32,18 @@
     <p class="sub">移動だけで攻撃は自動。<br>経験値を集めてスキルを選び、<br>魔物の群れから<b>10分</b>生き残れ。</p>
     <div id="bestRecord" class="best"></div>
     <button id="startBtn" class="bigBtn" type="button">▶ 出撃する</button>
+    <div id="metaBox"></div>
+    <button id="portalBtn" class="subBtn portalBack" type="button">🏰 ポータルへ戻る</button>
     <p class="howto">スマホ：ドラッグで移動 ／ PC：WASD・矢印キー</p>
   </div>
 </section>
 
 <section id="levelScreen" class="overlay hidden">
   <div class="panel">
-    <h2>LEVEL UP!</h2>
+    <h2 id="levelTitle">LEVEL UP!</h2>
     <p class="sub">スキルを1つ選んでね</p>
     <div id="choices"></div>
+    <button id="rerollBtn" class="subBtn" type="button">🎲 リロール</button>
   </div>
 </section>
 

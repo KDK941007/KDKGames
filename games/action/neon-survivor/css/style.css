@@ -44,3 +44,15 @@ h2{margin:4px 0 8px;font-size:30px;color:#ffe082}
 #buildList{text-align:left;color:#d7ccff;line-height:1.9;margin:10px 4px;font-size:15px}
 #resultStats{font-size:18px;line-height:2;color:#fff;margin:12px 0}
 #resultStats b{color:#ffe082}
+
+#combo{position:absolute;right:12px;top:150px;font-size:24px;font-weight:900;color:#ffe082;text-shadow:0 0 12px #ff9100,0 2px 4px #000;text-align:right}
+#metaBox{margin:10px 0;color:#d7ccff;font-size:13px}
+#metaBox .souls{color:#69f0ff;font-weight:900;font-size:15px;margin-bottom:6px}
+.metaRow{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.metaBtn{flex:1 1 30%;padding:8px 4px;border:1px solid #5e35b1;border-radius:10px;background:rgba(40,16,96,.75);color:#fff;font-size:12px;font-weight:800}
+.metaBtn:disabled{opacity:.45}
+#banner.warn{color:#ff8a80;text-shadow:0 0 18px #ff1744,0 3px 6px #000}
+.choice.evo{border-color:#ffd740;background:linear-gradient(90deg,rgba(255,145,0,.30),rgba(255,215,64,.18))}
+#weaponIcons{flex-wrap:wrap;max-width:100%}
+.wicon{width:30px;height:30px;font-size:16px}
+#banner{font-size:clamp(22px,7vw,34px);padding:0 14px;line-height:1.35}
