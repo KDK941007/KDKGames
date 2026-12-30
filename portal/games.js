@@ -196,6 +196,35 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     ]
   },
   {
+    "available": true,
+    "category": "action",
+    "categoryLabel": "ACTION",
+    "description": "〜群れを薙ぎ払え〜 見下ろしサバイバー。移動だけで攻撃は自動、経験値を集めてスキルを選び、押し寄せる魔物の群れから10分生き残れ。",
+    "entry": "./index.html",
+    "icon": "./games/action/neon-survivor/icon.svg",
+    "id": "neon-survivor",
+    "name": "ネオンサバイバー",
+    "schemaVersion": 1,
+    "searchTerms": [
+      "ネオンサバイバー",
+      "サバイバー",
+      "ヴァンサバ",
+      "survivor",
+      "action",
+      "アクション",
+      "ローグライト"
+    ],
+    "path": "./games/action/neon-survivor/",
+    "localEntry": "./games/action/neon-survivor/index.html",
+    "assets": [
+      "./games/action/neon-survivor/css/style.css",
+      "./games/action/neon-survivor/icon.svg",
+      "./games/action/neon-survivor/index.html",
+      "./games/action/neon-survivor/js/assets.js",
+      "./games/action/neon-survivor/js/game.js"
+    ]
+  },
+  {
     "schemaVersion": 1,
     "id": "high-card",
     "name": "ハイカードバトル",

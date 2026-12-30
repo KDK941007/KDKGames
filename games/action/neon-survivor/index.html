@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no,maximum-scale=1">
+<meta name="theme-color" content="#12082b">
+<title>ネオンサバイバー</title>
+<link rel="stylesheet" href="../../../shared/css/no-double-tap-zoom.css">
+<link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="xpWrap"><div id="xpBar"></div><span id="lvLabel">Lv 1</span></div>
+  <div id="hudRow">
+    <div id="hpWrap"><div id="hpBar"></div><span id="hpLabel"></span></div>
+    <div id="timer">0:00</div>
+    <div id="kills">撃破 0</div>
+    <button id="pauseBtn" type="button" aria-label="ポーズ">⏸</button>
+  </div>
+  <div id="weaponIcons"></div>
+  <div id="bossWrap" class="hidden"><div id="bossName"></div><div id="bossBarOuter"><div id="bossBar"></div></div></div>
+</div>
+<div id="stick" class="hidden"><div id="stickKnob"></div></div>
+<div id="banner" class="hidden"></div>
+
+<section id="startScreen" class="overlay">
+  <div class="panel startPanel">
+    <div class="kicker">NEON SURVIVOR</div>
+    <h1>ネオン<br>サバイバー</h1>
+    <p class="sub">移動だけで攻撃は自動。<br>経験値を集めてスキルを選び、<br>魔物の群れから<b>10分</b>生き残れ。</p>
+    <div id="bestRecord" class="best"></div>
+    <button id="startBtn" class="bigBtn" type="button">▶ 出撃する</button>
+    <p class="howto">スマホ：ドラッグで移動 ／ PC：WASD・矢印キー</p>
+  </div>
+</section>
+
+<section id="levelScreen" class="overlay hidden">
+  <div class="panel">
+    <h2>LEVEL UP!</h2>
+    <p class="sub">スキルを1つ選んでね</p>
+    <div id="choices"></div>
+  </div>
+</section>
+
+<section id="pauseScreen" class="overlay hidden">
+  <div class="panel">
+    <h2>ポーズ</h2>
+    <div id="buildList"></div>
+    <button id="resumeBtn" class="bigBtn" type="button">▶ 再開</button>
+    <button id="soundBtn" class="subBtn" type="button">🔊 サウンド ON</button>
+    <button id="quitBtn" class="subBtn" type="button">🏰 スタート画面に戻る</button>
+  </div>
+</section>
+
+<section id="resultScreen" class="overlay hidden">
+  <div class="panel">
+    <h2 id="resultTitle">GAME OVER</h2>
+    <div id="resultStats"></div>
+    <button id="retryBtn" class="bigBtn" type="button">↻ もう一度</button>
+    <button id="endlessBtn" class="subBtn hidden" type="button">∞ エンドレスで続ける</button>
+    <button id="backBtn" class="subBtn" type="button">🏰 スタート画面に戻る</button>
+  </div>
+</section>
+
+<script src="./js/assets.js"></script>
+<script src="../../../shared/js/player-store.js"></script>
+<script src="./js/game.js"></script>
+<script src="../../../shared/js/portal-navigation.js" data-portal-root="../../../index.html"></script>
+</body>
+</html>
