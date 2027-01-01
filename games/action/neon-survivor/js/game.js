@@ -5,7 +5,7 @@ const cv = document.getElementById('game'), ctx = cv.getContext('2d');
 const $ = id => document.getElementById(id);
 const ARTKEYS = ['hero','slime','imp','skeleton','bat','ogre','ground',
   'elite_tanker','elite_wolf','elite_necro','elite_slimeking','elite_boar','elite_eye','elite_golem','elite_vampire',
-  ...Object.keys(A).filter(k => k.startsWith('fx_'))];
+  ...Object.keys(A).filter(k => k.startsWith('fx_')||k.startsWith('an_'))];
 const imgs = {};
 for (const k of ARTKEYS) { const im = new Image(); im.src = A[k] || ''; imgs[k] = im; }
 $('startScreen').style.backgroundImage = `url(${A.keyart || ''})`;
@@ -26,6 +26,21 @@ function drawFx(name, size, rot=0, alpha=1, sx=1, sy=1){ const im = imgs[name];
   ctx.drawImage(im, -size/2, -size/2, size, size); ctx.restore(); return true; }
 function fxAt(name, x, y, size, rot=0, alpha=1, sx=1, sy=1){ ctx.save(); ctx.translate(x,y);
   const ok = drawFx(name, size, rot, alpha, sx, sy); ctx.restore(); return ok; }
+/* フレームアニメーション素材（横4フレームのストリップ、魔法陣リングのみ1枚） */
+const AN_FRAMES = {an_aura_out:1, an_aura_in:1};
+function drawAnim(name, frame, size, rot=0, alpha=1, sx=1, sy=1){ const im = imgs[name];
+  if(!im || !im.complete || !im.naturalWidth) return false;
+  const n = AN_FRAMES[name]||4, fw = im.naturalWidth/n, fh = im.naturalHeight;
+  const fi = Math.max(0, Math.min(n-1, Math.floor(frame)));
+  ctx.save(); if(rot) ctx.rotate(rot); if(alpha<1) ctx.globalAlpha = alpha;
+  if(sx!==1||sy!==1) ctx.scale(sx,sy);
+  ctx.drawImage(im, fi*fw, 0, fw, fh, -size/2, -size/2, size, size); ctx.restore(); return true; }
+function animAt(name, frame, x, y, size, rot=0, alpha=1, sx=1, sy=1){ ctx.save(); ctx.translate(x,y);
+  const ok = drawAnim(name, frame, size, rot, alpha, sx, sy); ctx.restore(); return ok; }
+/* 時間で回すフレーム番号（pingpong=trueで往復） */
+function cycFrame(t, fps, frames=4, pingpong=false){
+  if(pingpong){ const seq=[0,1,2,3,2,1].slice(0,frames*2-2); return seq[Math.floor(t*fps)%seq.length]; }
+  return Math.floor(t*fps)%frames; }
 let W = 0, H = 0, DPR = 1;
 function resize(){ DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; }
 addEventListener('resize', resize); resize();
@@ -848,13 +863,15 @@ function draw(){
     ctx.beginPath(); ctx.arc(0,0,z.rad,0,TAU);
     ctx.fillStyle=(cols[z.kind]||'rgba(255,255,255,')+'0.08)'; ctx.fill();
     const zp=1+Math.sin(AT*3.4+z.x*0.021+z.y*0.013)*0.05;
-    if(z.kind==='poison') drawFx('fx_poison',z.rad*2.35*zp,z.x*0.013+Math.sin(AT*0.7+z.x)*0.05,0.92*fade);
+    if(z.kind==='poison') drawAnim('an_poison',cycFrame(AT+z.x*0.01,5,4,true),z.rad*2.5*zp,Math.sin(AT*0.7+z.x)*0.05,0.95*fade);
     else if(z.kind==='epoison') drawFx('fx_poisoncloud',z.rad*2.2*zp,AT*0.6,0.85*fade);
     else if(z.kind==='flame'){ const fl=1+Math.sin(AT*11+z.x*0.09)*0.09;
-      drawFx(z.ev?'fx_evo_flame':'fx_flame',z.rad*2.5,z.x*0.017,(0.82+0.16*Math.sin(AT*13+z.y*0.07))*fade,1,fl); }
-    else if(z.kind==='blackhole') drawFx(z.ev?'fx_evo_blackhole':'fx_blackhole',z.rad*2.25*(1+Math.sin(AT*2.6)*0.06),AT*1.9,0.97*fade);
+      drawAnim('an_flame',cycFrame(AT+z.y*0.013,9),z.rad*(z.ev?3.1:2.6),0,(0.88+0.12*Math.sin(AT*13+z.y*0.07))*fade,1,fl);
+      if(z.ev) drawFx('fx_evo_flame',z.rad*2.2,AT*0.8,0.35*fade); }
+    else if(z.kind==='blackhole'){ drawAnim('an_blackhole',cycFrame(AT,7),z.rad*2.4*(1+Math.sin(AT*2.6)*0.06),AT*1.4,0.97*fade);
+      if(z.ev) drawFx('fx_evo_blackhole',z.rad*2.7,-AT*0.9,0.4*fade); }
     else if(z.kind==='tornado'){ ctx.translate(Math.sin(AT*5.2+z.x)*7,0);
-      drawFx('fx_tornado',z.rad*2.5,Math.sin(AT*7+z.x)*0.17,0.95*fade,1,1+Math.sin(AT*9+z.y)*0.06); }
+      drawAnim('an_tornado',cycFrame(AT+z.x*0.01,10),z.rad*2.6,Math.sin(AT*7+z.x)*0.14,0.95*fade,1,1+Math.sin(AT*9+z.y)*0.06); }
     else if(z.kind==='mine'){ const pulse=1+Math.sin(S.t*8+z.x)*0.08;
       ctx.beginPath(); ctx.arc(0,0,z.rad*(0.85+Math.sin(S.t*8+z.x)*0.1),0,TAU);
       ctx.strokeStyle='rgba(255,82,82,0.5)'; ctx.lineWidth=2; ctx.stroke();
@@ -888,12 +905,42 @@ function draw(){
     ctx.fillStyle='rgba(0,0,0,0.38)'; ctx.fill(); ctx.restore();
     fxAt('fx_star',c.x,c.y+bob,(c.boss?116:97)*(1+Math.sin(AT*5+c.x)*0.1),AT*2,0.62);
     fxAt('fx_chest',c.x,c.y+bob,c.boss?80:64,Math.sin(c.t*4.2)*0.07,1,csx,csy); }
-  /* 聖域オーラ */
+  /* 聖域オーラ（魔法陣2層逆回転＋光の柱＋羽根バースト＋波紋＋周回粒子） */
   const auraLv=S.weapons.aura;
-  if(auraLv){ const rad=(66+auraLv*13)*S.stats.area*(S.evos.evo_aura?1.35:1);
-    ctx.beginPath(); ctx.arc(S.px,S.py,rad,0,TAU);
-    ctx.fillStyle='rgba(255,224,130,0.07)'; ctx.fill();
-    fxAt(S.evos.evo_aura?'fx_evo_aura':'fx_aura',S.px,S.py,rad*2.15*(1+Math.sin(AT*4.2)*0.055),AT*0.85,0.68+0.16*Math.sin(AT*4.2)); }
+  if(auraLv){ const evo=!!S.evos.evo_aura;
+    const rad=(66+auraLv*13)*S.stats.area*(evo?1.35:1);
+    ctx.save(); ctx.globalCompositeOperation='lighter';
+    /* 地面の光 */
+    const grd=ctx.createRadialGradient(S.px,S.py,rad*0.1,S.px,S.py,rad);
+    grd.addColorStop(0,evo?'rgba(255,240,180,0.20)':'rgba(255,224,130,0.15)');
+    grd.addColorStop(0.75,'rgba(255,200,90,0.07)'); grd.addColorStop(1,'rgba(255,200,90,0)');
+    ctx.beginPath(); ctx.arc(S.px,S.py,rad,0,TAU); ctx.fillStyle=grd; ctx.fill();
+    /* 広がる波紋 */
+    for(let i=0;i<2;i++){ const ph=(AT*0.55+i*0.5)%1;
+      ctx.beginPath(); ctx.ellipse(S.px,S.py+8,rad*(0.25+ph*0.78),rad*(0.25+ph*0.78)*0.42,0,0,TAU);
+      ctx.strokeStyle=`rgba(255,224,130,${(1-ph)*0.5})`; ctx.lineWidth=3*(1-ph)+1; ctx.stroke(); }
+    /* 魔法陣：外輪と内輪が逆回転（楕円で地面に寝かせる） */
+    ctx.save(); ctx.translate(S.px,S.py+10); ctx.scale(1,0.46);
+    drawAnim('an_aura_out',0,rad*2.12,AT*0.55,0.78);
+    drawAnim('an_aura_in',0,rad*1.52,-AT*0.9,0.72);
+    if(evo) drawAnim('an_aura_out',0,rad*1.05,AT*1.5,0.75);
+    ctx.restore();
+    /* 立ち上る光の柱（フレームアニメーション、往復再生） */
+    const pillarH=rad*(evo?2.5:1.95);
+    animAt('an_aura_pillar',cycFrame(AT,7,4,true),S.px,S.py+14-pillarH*0.32,pillarH,0,evo?0.45:0.36,0.62,1);
+    /* 羽根バーストが周期的に広がる */
+    const fph=(AT*0.8)%1;
+    animAt('an_aura_feather',Math.min(3,Math.floor(fph*4)),S.px,S.py,rad*(1.1+fph*1.15),AT*0.7,(1-fph)*0.5);
+    if(evo){ const fph2=(AT*0.8+0.5)%1;
+      animAt('an_aura_feather',Math.min(3,Math.floor(fph2*4)),S.px,S.py,rad*(1.1+fph2*1.15),-AT*0.6,(1-fph2)*0.42); }
+    /* 周囲を回る光の粒子＋立ち上る火の粉 */
+    const np=evo?22:15;
+    for(let i=0;i<np;i++){ const a=AT*(evo?2.1:1.7)+i/np*TAU, rr=rad*(0.82+0.14*Math.sin(AT*3+i*2.3));
+      const px2=S.px+Math.cos(a)*rr, py2=S.py+Math.sin(a)*rr*0.46-6-Math.abs(Math.sin(AT*2.4+i*1.9))*16;
+      ctx.globalAlpha=0.45+0.5*(0.5+0.5*Math.sin(AT*5+i*2.7));
+      ctx.fillStyle=i%3?'#ffe082':'#fff8e1';
+      ctx.beginPath(); ctx.arc(px2,py2,i%4?2.2:3.4,0,TAU); ctx.fill(); }
+    ctx.globalAlpha=1; ctx.restore(); }
   /* タレット */
   for(const t of S.turrets){ if(!inView(t.x,t.y,90)) continue;
     ctx.beginPath(); ctx.ellipse(t.x,t.y+20,24,8,0,0,TAU); ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.fill();
@@ -993,15 +1040,19 @@ function draw(){
   /* ストライク（斬撃・雷・連鎖・隕石） */
   for(const s of S.strikes){
     if(s.kind==='slash'){ const al=Math.max(0,s.t/0.18), prog=1-al, grow=0.68+prog*0.55;
-      if(s.full){ for(let i=0;i<4;i++) fxAt('fx_evo_slash',s.x,s.y,s.rad*1.9*grow,s.a+i*Math.PI/2+prog*0.85,al*0.85); }
-      else { fxAt('fx_slash',s.x,s.y,s.rad*2.05*grow,s.a-0.55+prog*1.05,al);
-        fxAt('fx_slash',s.x,s.y,s.rad*1.8*grow,s.a-0.85+prog*1.05,al*0.35); } }
+      const fr=Math.min(3,Math.floor(prog*4));
+      if(s.full){ for(let i=0;i<4;i++) animAt('an_evoslash',fr,s.x,s.y,s.rad*2.0*grow,s.a+i*Math.PI/2+prog*0.85,Math.min(1,al*1.6)*0.92); }
+      else { animAt('an_slash',fr,s.x,s.y,s.rad*2.15*grow,s.a-0.55+prog*1.05,Math.min(1,al*1.7));
+        animAt('an_slash',Math.max(0,fr-1),s.x,s.y,s.rad*1.85*grow,s.a-0.9+prog*1.05,al*0.4); } }
     else if(s.kind==='chain'){ const dx=s.x2-s.x, dy=s.y2-s.y, len=Math.hypot(dx,dy), im=imgs.fx_chain;
       ctx.save(); ctx.translate((s.x+s.x2)/2,(s.y+s.y2)/2); ctx.rotate(Math.atan2(dy,dx));
       const flick=0.55+0.45*Math.abs(Math.sin(AT*46+s.x));
       ctx.globalAlpha=Math.max(0,s.t/0.18)*flick;
-      const cw=60*(0.75+flick*0.45);
-      if(im&&im.complete&&im.naturalWidth) ctx.drawImage(im,-len/2,-cw/2,len,cw);
+      const cw=64*(0.75+flick*0.45);
+      const cim=imgs.an_chain;
+      if(cim&&cim.complete&&cim.naturalWidth){ const fw=cim.naturalWidth/4, fi=cycFrame(AT+s.x*0.01,16);
+        ctx.drawImage(cim,fi*fw,0,fw,cim.naturalHeight,-len/2,-cw/2,len,cw); }
+      else if(im&&im.complete&&im.naturalWidth) ctx.drawImage(im,-len/2,-cw/2,len,cw);
       ctx.restore(); }
     else if(s.kind==='meteorWarn'){ const k=Math.max(0,1-s.t/0.65);
       ctx.save(); ctx.translate(s.x,s.y);
@@ -1009,17 +1060,31 @@ function draw(){
       ctx.beginPath(); ctx.arc(0,0,s.rad*k,0,TAU); ctx.fillStyle='rgba(255,145,0,0.22)'; ctx.fill();
       ctx.restore();
       for(let tr=2;tr>=0;tr--){ const kk=Math.max(0,k-tr*0.09);
-        fxAt('fx_meteor',s.x+(1-kk)*-130,s.y+(1-kk)*-170,64+kk*56,-0.7,(0.35+kk*0.65)*(tr?0.3:1)); } }
-    else { const al=Math.max(0,s.t/0.22)*(0.6+0.4*Math.abs(Math.sin(AT*52+s.x))), im=imgs[s.ev?'fx_evo_thunder':'fx_thunder'];
-      if(im&&im.complete&&im.naturalWidth){ ctx.save(); ctx.globalAlpha=al;
-        const wdt=(s.ev?150:112)*(0.9+0.18*Math.sin(AT*44+s.y)), hgt=s.ev?300:244;
-        ctx.drawImage(im,s.x-wdt/2,s.y+12-hgt,wdt,hgt); ctx.restore(); }
+        animAt('an_meteor',Math.min(3,Math.floor(kk*4)),s.x+(1-kk)*-130,s.y+(1-kk)*-170,86+kk*76,-0.55,(0.35+kk*0.65)*(tr?0.28:1)); } }
+    else { const prog=1-Math.max(0,s.t/0.22);
+      const al=Math.max(0,s.t/0.22)*(0.65+0.35*Math.abs(Math.sin(AT*52+s.x)));
+      const fr=Math.min(3,Math.floor(prog*4));
+      const wdt=(s.ev?190:150)*(0.9+0.18*Math.sin(AT*44+s.y)), hgt=s.ev?330:270;
+      const tim=imgs.an_thunder;
+      if(tim&&tim.complete&&tim.naturalWidth){ ctx.save(); ctx.globalAlpha=Math.min(1,al*1.5);
+        ctx.globalCompositeOperation='lighter';
+        const fw=tim.naturalWidth/4;
+        ctx.drawImage(tim,fr*fw,0,fw,tim.naturalHeight,s.x-wdt/2,s.y+14-hgt,wdt,hgt);
+        if(s.ev) ctx.drawImage(tim,fr*fw,0,fw,tim.naturalHeight,s.x-wdt*0.32,s.y+14-hgt*0.8,wdt*0.64,hgt*0.8);
+        ctx.restore(); }
+      animAt('an_boom',Math.min(3,Math.floor(prog*4)),s.x,s.y,s.ev?120:88,0,al*0.55);
       fxAt('fx_impact',s.x,s.y,s.ev?110:82,S.t*9,al*0.9); } }
   /* 爆発・ノヴァ */
   for(const b of S.booms){ const al=Math.min(1,b.t/0.32*1.7), grow=1.25-b.t/0.32*0.45;
-    const name=b.kind==='frost'?'fx_frost':b.kind==='evo_frost'?'fx_evo_frost':
-      b.kind==='meteor'?'fx_fireburst':b.kind==='evo_boom'?'fx_evo_boom':'fx_boom';
-    fxAt(name,b.x,b.y,b.rad*2.0*grow,(b.x*0.37+b.y*0.11)%TAU,Math.min(al,0.92));
+    const bk0=1-b.t/0.32, fr=Math.min(3,Math.floor(bk0*4));
+    if(b.kind==='frost'||b.kind==='evo_frost'){
+      animAt('an_frost',fr,b.x,b.y,b.rad*2.15*grow,(b.x*0.37+b.y*0.11)%TAU,Math.min(al,0.95));
+      if(b.kind==='evo_frost') fxAt('fx_evo_frost',b.x,b.y,b.rad*1.7*grow,-AT*1.2,al*0.4);
+    } else {
+      animAt('an_boom',fr,b.x,b.y,b.rad*2.1*grow,(b.x*0.37+b.y*0.11)%TAU,Math.min(al,0.95));
+      if(b.kind==='evo_boom') fxAt('fx_evo_boom',b.x,b.y,b.rad*1.8*grow,AT*0.9,al*0.45);
+      if(b.kind==='meteor') fxAt('fx_fireburst',b.x,b.y,b.rad*1.6*grow,0,al*0.4);
+    }
     const bk=1-b.t/0.32;
     ctx.save(); ctx.translate(b.x,b.y);
     ctx.beginPath(); ctx.arc(0,0,b.rad*(0.35+bk*0.85),0,TAU);
@@ -1032,10 +1097,11 @@ function draw(){
     const spawnPop=0.55+0.45*easeOutBack(clamp01((p.age||0.1)/0.12));
     const pulse=(1+Math.sin(AT*19+p.x*0.05+p.y*0.03)*0.08)*spawnPop;
     if(p.kind==='bolt'){ ctx.rotate(va);
-      if(p.ev) drawFx('fx_evo_bolt',62,0,1,1.3*pulse,0.88);
+      if(p.ev){ drawAnim('an_bolt',cycFrame(AT+(p.age||0),12,4,true),78,0,1,1.25*pulse,0.95);
+        drawFx('fx_evo_bolt',52,0,0.55,1.3*pulse,0.88); }
       else if(p.src==='drone') drawFx('fx_nature',44,0,1,1.25*pulse,0.9);
       else if(p.src==='turret') drawFx('fx_goldbolt',46,0,1,1.3*pulse,0.88);
-      else drawFx('fx_bolt',50,0,1,1.32*pulse,0.86); }
+      else drawAnim('an_bolt',cycFrame(AT+(p.age||0),12,4,true),58,0,1,1.3*pulse,0.92); }
     else if(p.kind==='bomb'){
       ctx.beginPath(); ctx.ellipse(0,(p.h||0)+14,16,6,0,0,TAU); ctx.fillStyle='rgba(0,0,0,0.4)'; ctx.fill();
       const bsy=1+Math.sin((p.t/(p.fly||0.75))*Math.PI)*0.12;
@@ -1045,7 +1111,7 @@ function draw(){
     else if(p.kind==='cross') drawFx('fx_cross',52*pulse,p.rot||0);
     else if(p.kind==='axe') drawFx('fx_axe',60*pulse,p.rot||0);
     else if(p.kind==='shuriken') drawFx('fx_shuriken',46*pulse,(p.rot||0)*1.6);
-    else if(p.kind==='wave'){ ctx.rotate(va); drawFx('fx_wave',82,0,1,1.22*pulse,0.94); }
+    else if(p.kind==='wave'){ ctx.rotate(va); drawAnim('an_slash',cycFrame(AT+(p.age||0),10,4,true),88,0,1,1.22*pulse,0.94); }
     else if(p.kind==='spear'){ ctx.rotate(va); drawFx('fx_spear',68,0,1,1.3*pulse,0.88); }
     else { ctx.rotate(va); drawFx('fx_bolt',46,0,1,1.25*pulse,0.9); }
     ctx.restore(); }
