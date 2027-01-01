@@ -60,3 +60,38 @@ h2{margin:4px 0 8px;font-size:30px;color:#ffe082}
 .wicon .skIcon{width:27px;height:27px}
 #buildList .skIcon{width:23px;height:23px;vertical-align:-7px}
 .choice .ic{display:flex;align-items:center;justify-content:center}
+
+/* ===== アニメーション感（UI） ===== */
+#hpGhost{position:absolute;inset:0;width:100%;background:rgba(255,213,79,.75);transition:width .75s ease .28s}
+#hpBar{position:relative;z-index:1;transition:width .16s ease-out}
+#hpLabel{z-index:2}
+#xpBar{background-size:200% 100%;animation:xpShine 1.6s linear infinite;transition:width .28s cubic-bezier(.2,1.3,.4,1)}
+@keyframes xpShine{from{background-position:0 0}to{background-position:-200% 0}}
+#bossBar{transition:width .22s ease-out}
+#lvLabel{animation:lvPulse 2.2s ease-in-out infinite}
+@keyframes lvPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+.wicon{animation:wiconPop .38s cubic-bezier(.2,1.7,.4,1) backwards}
+@keyframes wiconPop{from{transform:scale(.3) rotate(-14deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+.overlay{animation:overlayFade .26s ease-out}
+@keyframes overlayFade{from{opacity:0}to{opacity:1}}
+.panel{animation:panelIn .42s cubic-bezier(.2,1.45,.4,1)}
+@keyframes panelIn{from{transform:translateY(34px) scale(.92);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+.choice{animation:choiceIn .44s cubic-bezier(.2,1.55,.4,1) backwards;transition:transform .12s ease,border-color .12s ease}
+.choice:active{transform:scale(.965)}
+@keyframes choiceIn{from{transform:translateX(-46px) scale(.9);opacity:0}to{transform:translateX(0) scale(1);opacity:1}}
+.choice .ic{animation:icFloat 1.8s ease-in-out infinite}
+@keyframes icFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.07)}}
+#levelTitle{animation:titleGlow 1.15s ease-in-out infinite}
+@keyframes titleGlow{0%,100%{transform:scale(1);text-shadow:0 0 8px rgba(255,183,77,.35)}50%{transform:scale(1.06);text-shadow:0 0 22px rgba(255,183,77,.85)}}
+h1{animation:titleFloat 3.4s ease-in-out infinite}
+@keyframes titleFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.bigBtn{animation:btnPulse 1.9s ease-in-out infinite;transition:transform .12s ease}
+.bigBtn:active{transform:scale(.96)}
+@keyframes btnPulse{0%,100%{box-shadow:0 4px 18px rgba(55,224,255,.45);transform:scale(1)}50%{box-shadow:0 4px 30px rgba(55,224,255,.85);transform:scale(1.025)}}
+.subBtn,.metaBtn{transition:transform .12s ease}
+.subBtn:active,.metaBtn:active{transform:scale(.96)}
+#resultStats b{display:inline-block;animation:statPop .5s cubic-bezier(.2,1.6,.4,1) backwards}
+#combo{transform-origin:right center}
+#timer{animation:timerBreath 2.6s ease-in-out infinite}
+@keyframes timerBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
