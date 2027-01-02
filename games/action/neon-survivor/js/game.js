@@ -47,10 +47,17 @@ const WICON = {blade:'fx_slash',bolt:'fx_bolt',orbit:'fx_orbit',thunder:'fx_thun
 const EICON = {evo_blade:'fx_evo_slash',evo_bolt:'fx_evo_bolt',evo_orbit:'fx_evo_orbit',evo_thunder:'fx_evo_thunder',
   evo_bomb:'fx_evo_boom',evo_missile:'fx_evo_missile',evo_aura:'fx_evo_aura',evo_boomer:'fx_evo_boomer',
   evo_frost:'fx_evo_frost',evo_flame:'fx_evo_flame',evo_blackhole:'fx_evo_blackhole',evo_wolf:'fx_evo_wolf',
-  /* 追加13進化は既存fx素材を流用（新規素材なし） */
-  evo_chain:'fx_chain',evo_poison:'fx_poison',evo_meteor:'fx_meteor',evo_laser:'fx_laser',evo_drone:'fx_drone',
-  evo_wave:'fx_wave',evo_axe:'fx_axe',evo_shuriken:'fx_shuriken',evo_spear:'fx_spear',evo_cross:'fx_cross',
-  evo_turret:'fx_turret',evo_mine:'fx_mine',evo_tornado:'fx_tornado'};
+  /* 追加13進化も専用イラスト（通常版と同一絵にしない） */
+  evo_chain:'fx_evo_chain',evo_poison:'fx_evo_poison',evo_meteor:'fx_evo_meteor',evo_laser:'fx_evo_laser',
+  evo_drone:'fx_evo_drone',evo_wave:'fx_evo_wave',evo_axe:'fx_evo_axe',evo_shuriken:'fx_evo_shuriken',
+  evo_spear:'fx_evo_spear',evo_cross:'fx_evo_cross',evo_turret:'fx_evo_turret',evo_mine:'fx_evo_mine',
+  evo_tornado:'fx_evo_tornado'};
+/* 契約・ルーン・ペットの専用イラスト（絵文字表示にしない） */
+const CICON = {swift:'fx_ic_contract_swift',noheal:'fx_ic_contract_noheal',slot:'fx_ic_contract_slot',
+  elite2:'fx_ic_contract_elite2',frail:'fx_ic_contract_frail'};
+const RICON = {reroll:'fx_ic_rune_reroll',gem:'fx_ic_rune_gem',swift:'fx_ic_rune_swift',crit:'fx_ic_rune_crit',
+  heal:'fx_ic_rune_heal',chest:'fx_ic_rune_chest',soul:'fx_ic_rune_soul',shield:'fx_ic_rune_shield'};
+const PETICON = {pup:'fx_ic_pet_pup',drone:'fx_ic_pet_drone'};
 function iconHtml(key, emoji){ return A[key] ? `<img class="skIcon" src="${A[key]}" alt="">` : emoji; }
 /* 現在の変換原点にスプライトを描く（size=表示幅px、rot=回転rad） */
 function drawFx(name, size, rot=0, alpha=1, sx=1, sy=1){ const im = imgs[name];
@@ -226,11 +233,12 @@ const STATS = {
   growth:{icon:'🌱', name:'成長アップ', desc:'レベルアップ毎に攻撃+1.5%×Lv（複利）'},
   revive:{icon:'🕊️', name:'復活の羽', desc:'一度だけHP半分で復活', max:1},
 };
-const PASSIVE_ICON = {shield:'fx_shield', healup:'fx_healburst', revive:'fx_healburst', crit:'fx_spark',
-  growth:'fx_nature', greed:'fx_gem3', thorns:'fx_poison', dodge:'fx_wave', luck:'fx_star', power:'fx_axe',
-  magnet:'fx_pick_magnet', haste:'fx_pick_haste', vital:'fx_pick_heal', regen:'fx_aura', armor:'fx_cross',
-  area:'fx_circle', duration:'fx_tornado', multi:'fx_shuriken', knock:'fx_mine', proj:'fx_spear',
-  speed:'fx_boomer', xpgain:'fx_gem2', critdmg:'fx_bomb', lifesteal:'fx_evo_wolf'};
+/* パッシブは効果を表す専用イラスト。武器素材の流用はスキルと絵が合わないため禁止 */
+const PASSIVE_ICON = {power:'fx_ic_power', speed:'fx_ic_speed', magnet:'fx_pick_magnet', haste:'fx_pick_haste',
+  area:'fx_ic_area', vital:'fx_pick_heal', regen:'fx_ic_regen', armor:'fx_ic_armor', crit:'fx_ic_crit',
+  critdmg:'fx_ic_critdmg', lifesteal:'fx_ic_lifesteal', dodge:'fx_ic_dodge', xpgain:'fx_gem2', luck:'fx_ic_luck',
+  duration:'fx_ic_duration', multi:'fx_ic_multi', knock:'fx_ic_knock', thorns:'fx_ic_thorns', shield:'fx_ic_barrier',
+  healup:'fx_healburst', greed:'fx_gem3', proj:'fx_ic_proj', growth:'fx_ic_growth', revive:'fx_ic_revive'};
 /* 進化: 武器Lv5 + 対応パッシブLv3以上で宝箱/レベルアップに出現 */
 const EVOS = {
   evo_blade:  {icon:'🌙', name:'進化：月影断空刃', desc:'蒼刃が全周斬撃に進化', base:'blade', need:'crit'},
@@ -746,12 +754,12 @@ function applySnapshot(snap){
 /* 育成タブ: ルーン／ペット／マスタリー */
 function renderRunes(){
   const box=$('runeBox'); if(!box) return;
-  box.innerHTML=`<div class="souls">装着中：${meta.selRune?RUNES[meta.selRune].icon+RUNES[meta.selRune].name:'なし'}（1枠）</div><div class="metaRow">`+
+  box.innerHTML=`<div class="souls">装着中：${meta.selRune?iconHtml(RICON[meta.selRune],RUNES[meta.selRune].icon)+RUNES[meta.selRune].name:'なし'}（1枠）</div><div class="metaRow">`+
     Object.entries(RUNES).map(([id,r])=>{ const owned=runeOwned(id), sel=meta.selRune===id;
       const lock=r.cond?(condMet(r.cond)?'🎁 条件達成！タップで解放':'🔒 '+r.condText)
         :'💎'+r.cost+'で解放';
       return `<button class="metaBtn${sel?' selEquip':''}" data-rune="${id}" type="button">
-        ${r.icon}${r.name}${owned?(sel?' 装着中':''):' 🔒'}<small>${r.desc}</small>
+        ${iconHtml(RICON[id],r.icon)}${r.name}${owned?(sel?' 装着中':''):' 🔒'}<small>${r.desc}</small>
         <small>${owned?(sel?'タップで外す':'タップで装着'):lock}</small></button>`; }).join('')+'</div>';
   box.querySelectorAll('[data-rune]').forEach(b=>b.onclick=()=>{ const id=b.dataset.rune,r=RUNES[id];
     if(runeOwned(id)){ meta.selRune=meta.selRune===id?null:id; saveMeta(); renderMeta();
@@ -768,12 +776,12 @@ function renderPets(){
   const box=$('petBox'); if(!box) return;
   const nameEsc=String(meta.petName||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;')
     .replace(/</g,'&lt;');
-  box.innerHTML=`<div class="souls">同行中：${meta.selPet?PETS[meta.selPet].icon+petDisplayName(meta.selPet)+'（'+PETS[meta.selPet].name+'）':'なし'}</div><div class="metaRow">`+
+  box.innerHTML=`<div class="souls">同行中：${meta.selPet?iconHtml(PETICON[meta.selPet],PETS[meta.selPet].icon)+petDisplayName(meta.selPet)+'（'+PETS[meta.selPet].name+'）':'なし'}</div><div class="metaRow">`+
     Object.entries(PETS).map(([id,p])=>{ const owned=petOwned(id), sel=meta.selPet===id;
       const lock=p.cond?(condMet(p.cond)?'🎁 条件達成！タップで解放':'🔒 '+p.condText)
         :'💎'+p.cost+'で解放';
       return `<button class="metaBtn${sel?' selEquip':''}" data-pet="${id}" type="button">
-        ${p.icon}${p.name}${owned?(sel?' 同行中':''):' 🔒'}<small>${p.desc}</small>
+        ${iconHtml(PETICON[id],p.icon)}${p.name}${owned?(sel?' 同行中':''):' 🔒'}<small>${p.desc}</small>
         <small>${owned?(sel?'タップで休ませる':'タップで連れて行く'):lock}</small></button>`; }).join('')+
     `</div><div class="petNameRow"><label for="petNameInput">ペットの名前</label>
      <input id="petNameInput" type="text" maxlength="8" placeholder="例：ポチ" value="${nameEsc}">
@@ -1093,7 +1101,7 @@ function renderSelect(){
   const ctr=$('contractRow');
   if(ctr){ const mul=contractMulOf(meta.contracts);
     ctr.innerHTML=Object.entries(CONTRACTS).map(([id,c])=>
-      `<button class="contractBtn${meta.contracts[id]?' sel':''}" data-contract="${id}" type="button">${c.icon} ${c.name}<small>${c.desc}・+${Math.round(c.reward*100)}%</small></button>`).join('')+
+      `<button class="contractBtn${meta.contracts[id]?' sel':''}" data-contract="${id}" type="button">${iconHtml(CICON[id],c.icon)} ${c.name}<small>${c.desc}・+${Math.round(c.reward*100)}%</small></button>`).join('')+
       `<div class="contractMul">契約報酬 💎×${mul.toFixed(2)}（上限×2.00）</div>`;
     ctr.querySelectorAll('[data-contract]').forEach(b=>b.onclick=()=>{ const id=b.dataset.contract;
       if(meta.contracts[id]) delete meta.contracts[id]; else meta.contracts[id]=1;
@@ -1358,7 +1366,7 @@ function buildHtml(compact=false){
     const e=ELEMENTS[k]; return `${e.icon}${e.name} ${n}/5${n>=5?'（大 与ダメ+25%）':n>=3?'（小 与ダメ+10%）':''}`; }).join(' ／ ');
   const cks=Object.keys(S.contracts||{});
   if(cks.length) h+=`<div class="slotHead">契約（報酬💎×${S.contractMul.toFixed(2)}）</div>`+
-    cks.map(k=>`${CONTRACTS[k].icon}${CONTRACTS[k].name}`).join(' ／ ');
+    cks.map(k=>`${iconHtml(CICON[k],CONTRACTS[k].icon)}${CONTRACTS[k].name}`).join(' ／ ');
   h+=`<div class="slotHead">パッシブ ${sEntries.length}/${PASSIVE_SLOTS}</div>`;
   h+=sEntries.length?sEntries.map(([k,v])=>`${iconHtml(PASSIVE_ICON[k],STATS[k].icon)} ${STATS[k].name} Lv${v}`).join(compact?' ／ ':'<br>'):'（なし）';
   if(compact) return h;
