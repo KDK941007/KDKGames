@@ -155,3 +155,108 @@ h1{animation:titleFloat 3.4s ease-in-out infinite}
 #resultStats .slotHead{color:#8be9ff;font-weight:900;font-size:13px}
 #resultStats .skIcon{width:22px;height:22px;vertical-align:-6px}
 #buildList{font-size:13.5px;line-height:1.6}
+
+/* ===== 改善点一括修正（2027-01-02） ===== */
+#banner{z-index:30}
+#hint{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  z-index:8;background:rgba(10,4,32,.88);border:1px solid #37e0ff;border-radius:999px;
+  padding:10px 18px;font-size:15px;font-weight:900;color:#e8fbff;pointer-events:none;white-space:nowrap;
+  box-shadow:0 0 18px rgba(55,224,255,.45);animation:hintBob 1.1s ease-in-out infinite}
+@keyframes hintBob{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-5px)}}
+.overlay{padding:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+  calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+#hud{padding-left:calc(10px + env(safe-area-inset-left));padding-right:calc(10px + env(safe-area-inset-right))}
+#pauseBtn{width:44px;height:44px;flex:0 0 44px}
+.diffRow{display:flex;gap:6px}
+.diffBtn{flex:1;padding:7px 2px 6px;border:1px solid #5e35b1;border-radius:11px;
+  background:rgba(40,16,96,.72);color:#fff;font-size:12px;font-weight:900;line-height:1.3}
+.diffBtn small{display:block;color:#ffe082;font-size:10px;font-weight:800}
+.diffBtn.sel{border-color:#ffd740;background:linear-gradient(180deg,rgba(255,145,0,.35),rgba(255,215,64,.2));
+  box-shadow:0 0 12px rgba(255,183,77,.45)}
+.diffBtn.locked{opacity:.55}
+.menuRow{display:flex;gap:6px}
+.menuRow .subBtn{margin:6px 0}
+.subBtn.half{flex:1}
+.subBtn.third{flex:1;font-size:13px;padding:11px 2px}
+button.armed{border-color:#ffd740!important;background:linear-gradient(90deg,rgba(255,145,0,.55),rgba(255,215,64,.4))!important;
+  color:#fff8e1!important;animation:armedPulse .5s ease-in-out infinite}
+@keyframes armedPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+.metaBtn{min-height:44px;line-height:1.35}
+.metaBtn small{display:block;color:#b39ddb;font-size:10px;font-weight:700}
+.metaBtn .skIcon{width:18px;height:18px;vertical-align:-4px}
+.choice .info{color:#8be9ff;font-size:12px;font-weight:800;margin-top:2px}
+.choice:disabled{opacity:.75}
+#resultStats .newRec{color:#69f0ae;font-weight:900}
+#resultStats .achGot{color:#ffe082;font-weight:900;font-size:14px;line-height:1.6}
+#resultStats .nextUnlock{color:#8be9ff;font-weight:800;font-size:13.5px}
+/* 図鑑・実績 */
+#dexScreen{z-index:20}
+.dexPanel{display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
+.dexPanel h2{font-size:24px}
+.dexTabs{display:flex;gap:5px;margin:6px 0 10px}
+.dexTab{flex:1;padding:10px 2px;border:1px solid #5e35b1;border-radius:10px;
+  background:rgba(40,16,96,.75);color:#fff;font-size:12.5px;font-weight:900}
+.dexTab.sel{border-color:#37e0ff;background:linear-gradient(180deg,rgba(0,176,255,.35),rgba(124,77,255,.3))}
+#dexBody{overflow-y:auto;text-align:left;flex:1;min-height:0;padding-right:2px;
+  scrollbar-width:thin;scrollbar-color:#37e0ff transparent}
+#dexBody::-webkit-scrollbar{width:5px}
+#dexBody::-webkit-scrollbar-thumb{background:#37e0ff;border-radius:3px}
+.dexHead{color:#8be9ff;font-weight:900;font-size:13px;margin:2px 0 8px}
+.dexRow{display:flex;gap:10px;align-items:center;padding:7px 8px;margin-bottom:5px;
+  border:1px solid rgba(94,53,177,.6);border-radius:11px;background:rgba(40,16,96,.45);font-size:14px}
+.dexRow .dic{flex:0 0 40px;text-align:center;font-size:24px;display:flex;justify-content:center}
+.dexRow .dic .skIcon{width:38px;height:38px}
+.dexRow .ds{color:#cfc4ff;font-size:12px;line-height:1.45}
+.dexRow .recipe{color:#ffe082;font-size:11.5px;font-weight:800}
+.dexRow .lv{color:#ffe082;font-weight:900;font-size:11.5px}
+.dexRow.locked{opacity:.6}
+.dexRow.got{border-color:#ffd740;background:rgba(255,183,77,.14)}
+.dexPanel .bigBtn{margin:10px 0 0;padding:13px}
+/* ポーズ: ビルドが長くてもボタンが見える */
+#pauseScreen .panel{display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
+#buildList{overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#37e0ff transparent}
+#buildList::-webkit-scrollbar{width:5px}
+#buildList::-webkit-scrollbar-thumb{background:#37e0ff;border-radius:3px}
+/* 小さい画面・横持ち: 圧縮してスクロール可能表示 */
+@media (max-height:700px){
+  .startPanel{padding:9px 12px 8px}
+  .startPanel h1{font-size:26px}
+  .startPanel .sub{font-size:11.5px;line-height:1.4}
+  .startPanel .best{font-size:12px;min-height:15px;margin:2px 0}
+  .selLabel{margin:4px 2px 2px;font-size:10px}
+  .selCard{padding:4px 2px}
+  .selCard .sic{font-size:16px}
+  .selCard .sic .skIcon{width:22px;height:22px}
+  .selCard .snm{font-size:11px}
+  .selCard .sds{font-size:9.5px;min-height:12px}
+  .diffBtn{padding:4px 2px;font-size:11px}
+  .startPanel .bigBtn{padding:10px;font-size:17px;margin:7px 0 2px}
+  .metaBtn{min-height:38px;font-size:10.5px;padding:4px 2px}
+  .startPanel .subBtn{padding:8px;margin:4px 0;font-size:14px}
+  .startPanel .howto{display:none}
+  .panel{scrollbar-width:thin;scrollbar-color:#37e0ff transparent}
+  .panel::-webkit-scrollbar{width:5px}
+  .panel::-webkit-scrollbar-thumb{background:#37e0ff;border-radius:3px}
+}
+@media (prefers-reduced-motion:reduce){#hint,button.armed{animation:none!important}}
+/* スタート画面を390x844に収める圧縮 */
+.startPanel{padding:10px 13px 8px}
+.startPanel .kicker{font-size:10.5px}
+.startPanel h1{font-size:29px}
+.startPanel .sub{font-size:12px;line-height:1.45}
+.startPanel .best{min-height:0;margin:2px 0;font-size:12.5px}
+.startPanel .best:empty{display:none}
+.selCard .sds{min-height:13px;white-space:nowrap;overflow:hidden}
+.selCard .snm{white-space:nowrap}
+.diffBtn{font-size:11px;white-space:nowrap;padding:6px 1px 5px}
+.diffBtn small{font-size:9.5px}
+.startPanel .bigBtn{padding:12px;margin:9px 0 2px}
+#metaBox{margin:6px 0 0}
+#metaBox .souls{font-size:13.5px;margin-bottom:3px}
+.metaBtn{min-height:40px;padding:5px 2px}
+.menuRow .subBtn{padding:9px;margin:5px 0;font-size:15px}
+.startPanel>.subBtn{padding:9px;margin:5px 0}
+.startPanel .howto{margin:3px 0 0;font-size:11px}
+#unlockBox{margin:4px 0 0}
+.unlockDetails summary{cursor:pointer;padding:5px 0;list-style:none}
+.unlockDetails summary::-webkit-details-marker{display:none}

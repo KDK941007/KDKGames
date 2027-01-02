@@ -25,19 +25,26 @@
 </div>
 <div id="stick" class="hidden"><div id="stickKnob"></div></div>
 <div id="banner" class="hidden"></div>
+<div id="hint" class="hidden"></div>
 
 <section id="startScreen" class="overlay">
   <div class="panel startPanel">
     <div class="kicker">NEON SURVIVOR</div>
     <h1>ネオンサバイバー</h1>
-    <p class="sub">移動だけで攻撃は自動。育てて進化させ、9:00の<b>最終ボス</b>を倒せ。</p>
+    <p class="sub">移動だけで攻撃は自動。育てて進化させ、9:00の<b>最終ボス</b>を倒せ。💎ソウルで恒久強化・解放。</p>
     <div id="bestRecord" class="best"></div>
     <div class="selLabel">ステージ</div>
     <div id="stageRow" class="selRow"></div>
     <div class="selLabel">キャラクター（初期武器）</div>
     <div id="charRow" class="selRow"></div>
+    <div class="selLabel">難易度（クリアで次が解放）</div>
+    <div id="diffRow" class="diffRow"></div>
     <button id="startBtn" class="bigBtn" type="button">▶ 出撃する</button>
     <div id="metaBox"></div>
+    <div class="menuRow">
+      <button id="achBtn" class="subBtn half" type="button">🏆 実績</button>
+      <button id="dexBtn" class="subBtn half" type="button">📖 図鑑</button>
+    </div>
     <button id="portalBtn" class="subBtn portalBack" type="button">🏰 ポータルへ戻る</button>
     <p class="howto">スマホ：ドラッグで移動 ／ PC：WASD・矢印キー</p>
     <div id="unlockBox"></div>
@@ -47,7 +54,7 @@
 <section id="levelScreen" class="overlay hidden">
   <div class="panel">
     <h2 id="levelTitle">LEVEL UP!</h2>
-    <p class="sub">スキルを1つ選んでね</p>
+    <p class="sub" id="levelSub">スキルを1つ選んでね</p>
     <div id="choices"></div>
     <button id="rerollBtn" class="subBtn" type="button">🎲 リロール</button>
   </div>
@@ -58,7 +65,12 @@
     <h2>ポーズ</h2>
     <div id="buildList"></div>
     <button id="resumeBtn" class="bigBtn" type="button">▶ 再開</button>
-    <button id="soundBtn" class="subBtn" type="button">🔊 サウンド ON</button>
+    <div class="menuRow">
+      <button id="soundBtn" class="subBtn third" type="button">🔊 サウンド ON</button>
+      <button id="vibeBtn" class="subBtn third" type="button">📳 振動 ON</button>
+      <button id="qualityBtn" class="subBtn third" type="button">🎨 画質 高</button>
+    </div>
+    <button id="pauseDexBtn" class="subBtn" type="button">📖 図鑑・実績</button>
     <button id="quitBtn" class="subBtn" type="button">🏰 スタート画面に戻る</button>
   </div>
 </section>
@@ -70,6 +82,20 @@
     <button id="retryBtn" class="bigBtn" type="button">↻ もう一度</button>
     <button id="endlessBtn" class="subBtn hidden" type="button">∞ エンドレスで続ける</button>
     <button id="backBtn" class="subBtn" type="button">🏰 スタート画面に戻る</button>
+  </div>
+</section>
+
+<section id="dexScreen" class="overlay hidden">
+  <div class="panel dexPanel">
+    <h2>📖 図鑑・実績</h2>
+    <div class="dexTabs">
+      <button class="dexTab" data-dex="weapon" type="button">武器・進化</button>
+      <button class="dexTab" data-dex="passive" type="button">パッシブ</button>
+      <button class="dexTab" data-dex="enemy" type="button">敵・ボス</button>
+      <button class="dexTab" data-dex="ach" type="button">実績</button>
+    </div>
+    <div id="dexBody"></div>
+    <button id="dexCloseBtn" class="bigBtn" type="button">閉じる</button>
   </div>
 </section>
 

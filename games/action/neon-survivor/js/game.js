@@ -114,7 +114,11 @@ function risingMotes(x,y,rad,n,color,seed=0,up=46){
   ctx.restore(); ctx.globalAlpha=1;
 }
 let W = 0, H = 0, DPR = 1;
-function resize(){ DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; }
+let needsDraw = true, qualityLow = false, metaReady = false;
+function resize(){ DPR = Math.min(qualityLow?1.25:2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; needsDraw=true;
+  const ss=document.getElementById('startScreen');
+  if(metaReady && ss && !ss.classList.contains('hidden')) drawBackdrop(); }
 addEventListener('resize', resize); resize();
 const TAU = Math.PI * 2;
 const rnd = (a,b) => a + Math.random()*(b-a);
@@ -147,38 +151,43 @@ const WEAPONS = {
   shuriken:{icon:'✴️', name:'手裏剣乱舞', desc:'全方向へ手裏剣を撒く', cd:1.8},
   spear:  {icon:'🔱', name:'貫通スピア', desc:'直線上の敵を貫く槍', cd:1.2},
   cross:  {icon:'✝️', name:'聖なる十字架', desc:'十字に飛んで戻る聖具', cd:1.7},
-  blackhole:{icon:'🕳️', name:'ブラックホール', desc:'敵を吸い寄せて潰す', cd:4.5},
+  blackhole:{icon:'🕳️', name:'ブラックホール', desc:'敵を吸い寄せて潰す', cd:3.8},
   turret: {icon:'🗼', name:'設置タレット', desc:'その場に砲台を設置', cd:5.0},
   wolf:   {icon:'🐺', name:'霊狼サモン', desc:'霊狼が敵に食らいつく', cd:0},
   mine:   {icon:'💥', name:'近接マイン', desc:'踏むと爆発する地雷', cd:1.0},
   tornado:{icon:'🌪️', name:'トルネード', desc:'彷徨う竜巻が敵を巻き込む', cd:3.2},
 };
 const STATS = {
-  power: {icon:'💪', name:'攻撃力アップ', desc:'全ダメージ +12%（複利）'},
+  power: {icon:'💪', name:'攻撃力アップ', desc:'全ダメージ +10%（複利）'},
   speed: {icon:'👟', name:'移動速度アップ', desc:'移動速度 +8%（複利）'},
   magnet:{icon:'🧲', name:'磁石範囲アップ', desc:'ジェム吸引範囲 +40%（複利）'},
   haste: {icon:'⏩', name:'クールダウン短縮', desc:'攻撃間隔 -8%（複利）'},
-  area:  {icon:'⭕', name:'攻撃範囲アップ', desc:'攻撃の範囲 +12%（複利）'},
+  area:  {icon:'⭕', name:'攻撃範囲アップ', desc:'攻撃の範囲 +10%（複利）'},
   vital: {icon:'❤️', name:'体力アップ', desc:'最大HP +25、HP30回復'},
   regen: {icon:'💚', name:'再生アップ', desc:'毎秒HP +0.6回復'},
   armor: {icon:'🛡️', name:'防御アップ', desc:'被ダメージ -2（最低1）'},
   crit:  {icon:'🎯', name:'クリティカル率', desc:'会心率 +6%'},
   critdmg:{icon:'💢', name:'会心ダメージ', desc:'会心ダメージ +35%'},
   lifesteal:{icon:'🩸', name:'吸血', desc:'与ダメージの0.2%回復（上限3HP/秒）'},
-  dodge: {icon:'💨', name:'回避アップ', desc:'被弾を5%で回避'},
+  dodge: {icon:'💨', name:'回避アップ', desc:'被弾を4%で回避'},
   xpgain:{icon:'📈', name:'経験値アップ', desc:'経験値 +12%（複利）'},
-  luck:  {icon:'🍀', name:'幸運アップ', desc:'拾い物率+0.6%・宝箱の進化率+5%・ソウル+20%'},
-  duration:{icon:'⏳', name:'持続時間アップ', desc:'効果時間 +20%（複利）'},
-  multi: {icon:'🔢', name:'投射物アップ', desc:'投射物+1の確率 +18%'},
-  knock: {icon:'👊', name:'ノックバック強化', desc:'吹き飛ばし +35%（複利）'},
+  luck:  {icon:'🍀', name:'幸運アップ', desc:'拾い物率+0.6%・獲得ソウル+10%・進化/強化が出やすい'},
+  duration:{icon:'⏳', name:'持続時間アップ', desc:'効果時間 +15%（複利）'},
+  multi: {icon:'🔢', name:'投射物アップ', desc:'投射物+1の確率 +15%'},
+  knock: {icon:'👊', name:'ノックバック強化', desc:'吹き飛ばし +25%（複利）'},
   thorns:{icon:'🌵', name:'棘の鎧', desc:'接触した敵に18ダメージで反撃'},
   shield:{icon:'🔰', name:'バリア', desc:'被弾を1回無効化（再展開が速くなる）', max:3},
-  healup:{icon:'💖', name:'回復量アップ', desc:'回復効果 +35%（複利）'},
-  greed: {icon:'💎', name:'ソウル収集', desc:'獲得ソウル +25%（複利）'},
-  proj:  {icon:'🏹', name:'弾速アップ', desc:'投射物の速度・射程 +18%（複利）'},
-  growth:{icon:'🌱', name:'成長アップ', desc:'レベルアップ毎に攻撃+1.5%（複利）'},
+  healup:{icon:'💖', name:'回復量アップ', desc:'回復効果 +30%（複利）'},
+  greed: {icon:'💎', name:'ソウル収集', desc:'獲得ソウル +20%（最大+100%）'},
+  proj:  {icon:'🏹', name:'弾速アップ', desc:'投射物の速度・射程 +15%（複利）'},
+  growth:{icon:'🌱', name:'成長アップ', desc:'レベルアップ毎に攻撃+1.5%×Lv（複利）'},
   revive:{icon:'🕊️', name:'復活の羽', desc:'一度だけHP半分で復活', max:1},
 };
+const PASSIVE_ICON = {shield:'fx_shield', healup:'fx_healburst', revive:'fx_healburst', crit:'fx_spark',
+  growth:'fx_nature', greed:'fx_gem3', thorns:'fx_poison', dodge:'fx_wave', luck:'fx_star', power:'fx_axe',
+  magnet:'fx_pick_magnet', haste:'fx_pick_haste', vital:'fx_pick_heal', regen:'fx_aura', armor:'fx_cross',
+  area:'fx_circle', duration:'fx_tornado', multi:'fx_shuriken', knock:'fx_mine', proj:'fx_spear',
+  speed:'fx_boomer', xpgain:'fx_gem2', critdmg:'fx_bomb', lifesteal:'fx_evo_wolf'};
 /* 進化: 武器Lv5 + 対応パッシブLv3以上で宝箱/レベルアップに出現 */
 const EVOS = {
   evo_blade:  {icon:'🌙', name:'進化：月影断空刃', desc:'蒼刃が全周斬撃に進化', base:'blade', need:'crit'},
@@ -240,60 +249,123 @@ const FINAL_BOSS_TIME = 540; /* 9:00に最終ボス出現、撃破でクリア *
 const WEAPON_SLOTS = 6, PASSIVE_SLOTS = 6;
 /* ステージ: 地面の色調・敵構成・倍率・最終ボスが変わる */
 const STAGES = {
-  neon:{icon:'🌆', name:'ネオン廃墟', desc:'標準の戦場', cost:0,
+  neon:{icon:'🌆', name:'ネオン廃墟', desc:'標準', cost:0,
     tint:'rgba(80,40,180,0.10)', fog:'rgba(124,77,255,', mote:['#8be9ff','#ffe082'],
-    mixMod:{}, hpMul:1, xpMul:1, soulMul:1, finalId:'finalboss', finalName:'終焉の魔王ネオンロード', finalTint:190},
-  frost:{icon:'❄️', name:'氷結神殿', desc:'高速敵が多い', cost:500,
+    mixMod:{}, hpMul:1, xpMul:1, soulMul:1, dmgMul:1, finalId:'finalboss', finalName:'終焉の魔王ネオンロード', finalTint:190},
+  frost:{icon:'❄️', name:'氷結神殿', desc:'高速敵・易しめ', cost:500,
     tint:'rgba(40,160,255,0.34)', fog:'rgba(120,210,255,', mote:['#b3e5fc','#ffffff'],
-    mixMod:{slime:-12,imp:-8,bat:10,skeleton:10}, hpMul:1.08, xpMul:1.08, soulMul:1.15,
+    mixMod:{slime:-12,imp:-8,bat:10,skeleton:10}, hpMul:1.08, xpMul:1.08, soulMul:1.05, dmgMul:1.05,
     finalId:'golem3', finalName:'氷獄の熔岩核ゴーレム', finalTint:170},
-  abyss:{icon:'🌋', name:'深淵回廊', desc:'重装敵・高難度', cost:1200,
+  abyss:{icon:'🌋', name:'深淵回廊', desc:'重装・高報酬', cost:1200,
     tint:'rgba(255,60,40,0.30)', fog:'rgba(255,110,80,', mote:['#ffab91','#ffe082'],
-    mixMod:{slime:-12,imp:-8,skeleton:10,ogre:10}, hpMul:1.18, xpMul:1.18, soulMul:1.35,
+    mixMod:{slime:-12,imp:-8,skeleton:10,ogre:10}, hpMul:1.32, xpMul:1.10, soulMul:1.5, dmgMul:1.18,
     finalId:'finalboss', finalName:'終焉の魔王ネオンロード・真', finalTint:320},
 };
 /* キャラ: 初期武器と特性が変わる */
 const CHARS = {
-  ronin:{icon:'🗡️', name:'蒼刃の浪人', weapon:'blade', desc:'蒼刃／会心率+5%', cost:0},
-  mage:{icon:'🔮', name:'星屑の魔導士', weapon:'bolt', desc:'ボルト／経験値+10%', cost:300},
-  warden:{icon:'✨', name:'聖域の守護者', weapon:'aura', desc:'オーラ／HP+25・範囲+15%', cost:300},
+  ronin:{icon:'🗡️', name:'蒼刃の浪人', weapon:'blade', desc:'蒼刃・会心+5%', cost:0},
+  mage:{icon:'🔮', name:'星屑の魔導士', weapon:'bolt', desc:'ボルト・経験+10%', cost:300},
+  warden:{icon:'✨', name:'聖域の守護者', weapon:'aura', desc:'オーラ・HP+25', cost:300},
 };
 /* ソウルで解放する武器（未解放は3択に出ない） */
 const LOCKED_WEAPONS = {meteor:150, laser:150, turret:200, tornado:200, blackhole:250, wolf:250};
+/* 難易度: クリアで次が解放。敵HP/ダメージとソウル倍率が上がる */
+const DIFFS = [
+  {name:'通常', hp:1, dmg:1, soul:1},
+  {name:'ハード', hp:1.35, dmg:1.2, soul:1.4},
+  {name:'ナイトメア', hp:1.8, dmg:1.45, soul:1.9},
+  {name:'インフェルノ', hp:2.4, dmg:1.7, soul:2.6},
+];
+/* 実績: 条件達成でソウル報酬。check はラン終了時＋累計値で判定 */
+const ACHS = [
+  {id:'clear1', icon:'🏆', name:'初クリア', desc:'最終ボスを倒す', soul:200, check:(S,L)=>L.clears>=1},
+  {id:'clear_frost', icon:'❄️', name:'氷結神殿制覇', desc:'氷結神殿をクリア', soul:300, check:(S,L)=>!!L.stageClears?.frost},
+  {id:'clear_abyss', icon:'🌋', name:'深淵踏破', desc:'深淵回廊をクリア', soul:500, check:(S,L)=>!!L.stageClears?.abyss},
+  {id:'clear_hard', icon:'🔥', name:'ハード制覇', desc:'ハード以上をクリア', soul:400, check:(S,L)=>(L.maxClearDiff||0)>=1},
+  {id:'clear_nightmare', icon:'👹', name:'悪夢制覇', desc:'ナイトメア以上をクリア', soul:800, check:(S,L)=>(L.maxClearDiff||0)>=2},
+  {id:'kills5000', icon:'💀', name:'累計5000撃破', desc:'累計撃破数5000', soul:300, check:(S,L)=>L.kills>=5000},
+  {id:'kills20000', icon:'☠️', name:'累計20000撃破', desc:'累計撃破数20000', soul:800, check:(S,L)=>L.kills>=20000},
+  {id:'boss50', icon:'👑', name:'ボスハンター', desc:'累計ボス撃破50体', soul:500, check:(S,L)=>L.bossKills>=50},
+  {id:'evo3', icon:'🌟', name:'進化の達人', desc:'1ランで進化3種', soul:300, check:S=>Object.keys(S.evos).length>=3},
+  {id:'evo5', icon:'🌌', name:'進化の極み', desc:'1ランで進化5種', soul:600, check:S=>Object.keys(S.evos).length>=5},
+  {id:'combo200', icon:'🔥', name:'コンボ200', desc:'最大コンボ200', soul:300, check:S=>S.maxCombo>=200},
+  {id:'lv40', icon:'📈', name:'レベル40到達', desc:'1ランでLv40', soul:300, check:S=>S.level>=40},
+  {id:'nodmg', icon:'🛡️', name:'無傷の勝利', desc:'被ダメージ30以下でクリア', soul:600, check:S=>S.cleared && (S.dmgTaken||0)<=30},
+  {id:'souls5000', icon:'💎', name:'ソウル長者', desc:'累計獲得ソウル5000', soul:500, check:(S,L)=>L.souls>=5000},
+];
 /* 1分ごとの章: スポーン率（体/秒）と敵構成（slime/imp/bat/skeleton/ogre の重み）。
    流入HP/秒が想定DPSを大きく超えないよう設計し、山場と静寂の起伏を付ける */
 const CHAPTERS = [
-  {name:'第1章 静かな廃墟', rate:1.1, mix:[70,30,0,0,0]},
+  {name:'第1章 静かな廃墟', rate:1.5, mix:[55,45,0,0,0]},
   {name:'第2章 蠢く影',     rate:2.0, mix:[50,35,15,0,0]},
   {name:'第3章 包囲の兆し', rate:3.0, mix:[40,30,20,10,0], pattern:'ring'},
   {name:'第4章 骸骨の行進', rate:2.6, mix:[35,25,20,20,0]},
   {name:'第5章 敵の壁',     rate:3.8, mix:[30,25,20,20,5], pattern:'wall'},
   {name:'第6章 小休止',     rate:3.2, mix:[25,20,20,25,10]},
   {name:'第7章 突進隊列',   rate:4.6, mix:[20,20,20,30,10], pattern:'line'},
-  {name:'第8章 深まる闇',   rate:4.0, mix:[15,20,20,35,10]},
-  {name:'第9章 大群の奔流', rate:5.4, mix:[10,15,20,40,15], pattern:'rush'},
-  {name:'最終章 終焉の魔王', rate:4.8, mix:[10,15,20,40,15]},
+  {name:'第8章 深まる闇',   rate:4.3, mix:[15,20,20,35,10]},
+  {name:'第9章 大群の奔流', rate:5.9, mix:[10,15,20,40,15], pattern:'rush'},
+  {name:'最終章 終焉の魔王', rate:5.6, mix:[10,15,20,40,15]},
 ];
-const MID_BOSS_TIMES = [180,300,420];
+const MID_BOSS_TIMES = [180,300,420,480];
 const chapterAt = t => CHAPTERS[Math.min(CHAPTERS.length-1, Math.floor(t/60))];
 
 /* ============ メタ進行（恒久強化） ============ */
 const META_KEY = 'neon_survivor_meta_v1';
 const META_DEFS = {
-  mhp:{icon:'❤️',name:'体力',max:10,cost:30}, matk:{icon:'💪',name:'攻撃',max:10,cost:40},
-  mspd:{icon:'👟',name:'速度',max:5,cost:40}, mmag:{icon:'🧲',name:'磁石',max:5,cost:30},
-  mreroll:{icon:'🎲',name:'リロール',max:3,cost:80}, mrevive:{icon:'🕊️',name:'復活',max:1,cost:300},
+  mhp:{icon:'❤️',name:'体力',max:10,cost:30,desc:'最大HP+12/Lv'}, matk:{icon:'💪',name:'攻撃',max:10,cost:40,desc:'攻撃+5%/Lv'},
+  mspd:{icon:'👟',name:'速度',max:5,cost:40,desc:'速度+3%/Lv'}, mmag:{icon:'🧲',name:'磁石',max:5,cost:30,desc:'吸引+22/Lv'},
+  mreroll:{icon:'🎲',name:'リロール',max:3,cost:80,desc:'リロール+1/Lv'}, mrevive:{icon:'🕊️',name:'復活',max:1,cost:300,desc:'1回だけ復活'},
 };
-let meta = {souls:0, up:{}, unlocks:{}, selStage:'neon', selChar:'ronin'};
-try{ meta = Object.assign(meta, JSON.parse(localStorage.getItem(META_KEY) || '{}')); }catch(_){}
-meta.up ||= {}; meta.unlocks ||= {};
-if(!STAGES[meta.selStage] || (STAGES[meta.selStage].cost>0 && !meta.unlocks['stage_'+meta.selStage])) meta.selStage='neon';
-if(!CHARS[meta.selChar] || (CHARS[meta.selChar].cost>0 && !meta.unlocks['char_'+meta.selChar])) meta.selChar='ronin';
+let meta = {souls:0, up:{}, unlocks:{}, selStage:'neon', selChar:'ronin', diff:0, ach:{},
+  life:{kills:0,bossKills:0,clears:0,souls:0,stageClears:{},maxClearDiff:-1},
+  sound:true, vibe:true, quality:'high', seenHint:{}};
+try{ const raw=JSON.parse(localStorage.getItem(META_KEY) || '{}');
+  if(raw && typeof raw==='object' && !Array.isArray(raw)) meta = Object.assign(meta, raw); }catch(_){}
+/* 壊れた/旧形式metaの型検証と上限クランプ */
+{ const num=(v,d=0)=>Number.isFinite(+v)?+v:d;
+  meta.souls=Math.max(0,Math.floor(num(meta.souls)));
+  meta.up=(meta.up&&typeof meta.up==='object'&&!Array.isArray(meta.up))?meta.up:{};
+  for(const [k,d] of Object.entries(META_DEFS)) meta.up[k]=Math.max(0,Math.min(d.max,Math.floor(num(meta.up[k]))));
+  for(const k of Object.keys(meta.up)) if(!META_DEFS[k]) delete meta.up[k];
+  const validUnlocks=new Set([...Object.keys(STAGES).map(id=>'stage_'+id),
+    ...Object.keys(CHARS).map(id=>'char_'+id), ...Object.keys(LOCKED_WEAPONS).map(id=>'weapon_'+id)]);
+  meta.unlocks=(meta.unlocks&&typeof meta.unlocks==='object'&&!Array.isArray(meta.unlocks))?meta.unlocks:{};
+  for(const k of Object.keys(meta.unlocks)){ if(!validUnlocks.has(k)||!meta.unlocks[k]) delete meta.unlocks[k]; else meta.unlocks[k]=1; }
+  meta.ach=(meta.ach&&typeof meta.ach==='object'&&!Array.isArray(meta.ach))?meta.ach:{};
+  for(const k of Object.keys(meta.ach)) if(!ACHS.some(a=>a.id===k)) delete meta.ach[k];
+  const L=(meta.life&&typeof meta.life==='object'&&!Array.isArray(meta.life))?meta.life:{};
+  meta.life={kills:Math.max(0,Math.floor(num(L.kills))),bossKills:Math.max(0,Math.floor(num(L.bossKills))),
+    clears:Math.max(0,Math.floor(num(L.clears))),souls:Math.max(0,Math.floor(num(L.souls))),
+    stageClears:(L.stageClears&&typeof L.stageClears==='object')?Object.fromEntries(Object.keys(STAGES).filter(id=>L.stageClears[id]).map(id=>[id,1])):{},
+    maxClearDiff:Math.max(-1,Math.min(DIFFS.length-1,Math.floor(num(L.maxClearDiff,-1))))};
+  meta.diff=Math.max(0,Math.min(DIFFS.length-1,Math.floor(num(meta.diff))));
+  if(meta.diff>meta.life.maxClearDiff+1) meta.diff=Math.max(0,meta.life.maxClearDiff+1);
+  meta.sound=meta.sound!==false; meta.vibe=meta.vibe!==false;
+  meta.quality=meta.quality==='low'?'low':'high';
+  meta.seenHint=(meta.seenHint&&typeof meta.seenHint==='object')?meta.seenHint:{};
+}
+if(!Object.prototype.hasOwnProperty.call(STAGES,meta.selStage) || (STAGES[meta.selStage].cost>0 && !meta.unlocks['stage_'+meta.selStage])) meta.selStage='neon';
+if(!Object.prototype.hasOwnProperty.call(CHARS,meta.selChar) || (CHARS[meta.selChar].cost>0 && !meta.unlocks['char_'+meta.selChar])) meta.selChar='ronin';
+metaReady = true;
+const diffUnlocked = i => i===0 || meta.life.maxClearDiff>=i-1;
 const stageUnlocked = id => STAGES[id].cost===0 || !!meta.unlocks['stage_'+id];
 const charUnlocked = id => CHARS[id].cost===0 || !!meta.unlocks['char_'+id];
 const weaponUnlocked = id => !(id in LOCKED_WEAPONS) || !!meta.unlocks['weapon_'+id];
 function buyUnlock(key, cost){ if(meta.unlocks[key] || meta.souls<cost) return false;
   meta.souls-=cost; meta.unlocks[key]=1; saveMeta(); beep(1318,0.16,'triangle',0.05); return true; }
+/* 誤購入防止: 1回目のタップで確認状態にし、2回目で購入 */
+let armedBtn=null, armedTimer=0;
+function armOrBuy(btn, label, exec){
+  if(armedBtn===btn){ armedBtn=null; clearTimeout(armedTimer); exec(); return; }
+  disarm(); armedBtn=btn; btn.classList.add('armed');
+  btn.dataset.orig=btn.innerHTML; btn.innerHTML=`⚠ もう一度タップで${label}`;
+  beep(660,0.08,'triangle',0.03);
+  armedTimer=setTimeout(disarm, 3200);
+}
+function disarm(){ if(armedBtn){ armedBtn.classList.remove('armed');
+    if(armedBtn.dataset.orig) armedBtn.innerHTML=armedBtn.dataset.orig; armedBtn=null; }
+  clearTimeout(armedTimer); }
 function renderSelect(){
   const sr=$('stageRow'), cr=$('charRow'); if(!sr||!cr) return;
   sr.innerHTML = Object.entries(STAGES).map(([id,st])=>{ const un=stageUnlocked(id), sel=meta.selStage===id;
@@ -305,46 +377,62 @@ function renderSelect(){
       <div class="sic">${iconHtml(WICON[ch.weapon], ch.icon)}</div><div class="snm">${ch.name}</div><div class="sds">${ch.desc}</div>
       <div class="scost">${un?(sel?'選択中':'タップで選択'):'🔒 💎'+ch.cost+'で解放'}</div></button>`; }).join('');
   sr.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>{ const id=b.dataset.stage;
-    if(stageUnlocked(id)){ meta.selStage=id; saveMeta(); }
-    else if(buyUnlock('stage_'+id, STAGES[id].cost)){ meta.selStage=id; saveMeta(); banner(`🔓 ${STAGES[id].name} 解放！`); }
-    else { beep(220,0.12,'square',0.03); return; }
-    renderSelect(); renderMeta(); drawBackdrop(); });
+    if(stageUnlocked(id)){ disarm(); meta.selStage=id; saveMeta(); renderSelect(); renderMeta(); drawBackdrop(); }
+    else if(meta.souls<STAGES[id].cost){ beep(220,0.12,'square',0.03); banner(`💎 ソウルが足りない（必要${STAGES[id].cost}）`); }
+    else armOrBuy(b, `解放 💎${STAGES[id].cost}`, ()=>{
+      if(buyUnlock('stage_'+id, STAGES[id].cost)){ meta.selStage=id; saveMeta(); banner(`🔓 ${STAGES[id].name} 解放！`); }
+      renderSelect(); renderMeta(); drawBackdrop(); }); });
   cr.querySelectorAll('[data-char]').forEach(b=>b.onclick=()=>{ const id=b.dataset.char;
-    if(charUnlocked(id)){ meta.selChar=id; saveMeta(); }
-    else if(buyUnlock('char_'+id, CHARS[id].cost)){ meta.selChar=id; saveMeta(); banner(`🔓 ${CHARS[id].name} 解放！`); }
-    else { beep(220,0.12,'square',0.03); return; }
-    renderSelect(); renderMeta(); });
+    if(charUnlocked(id)){ disarm(); meta.selChar=id; saveMeta(); renderSelect(); renderMeta(); }
+    else if(meta.souls<CHARS[id].cost){ beep(220,0.12,'square',0.03); banner(`💎 ソウルが足りない（必要${CHARS[id].cost}）`); }
+    else armOrBuy(b, `解放 💎${CHARS[id].cost}`, ()=>{
+      if(buyUnlock('char_'+id, CHARS[id].cost)){ meta.selChar=id; saveMeta(); banner(`🔓 ${CHARS[id].name} 解放！`); }
+      renderSelect(); renderMeta(); }); });
+  const dr=$('diffRow');
+  if(dr){ dr.innerHTML=DIFFS.map((d,i)=>{ const un=diffUnlocked(i), sel=meta.diff===i;
+      return `<button class="diffBtn${sel?' sel':''}${un?'':' locked'}" data-diff="${i}" type="button">${un?'':'🔒 '}${d.name}<small>💎×${d.soul}</small></button>`; }).join('');
+    dr.querySelectorAll('[data-diff]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.diff;
+      if(diffUnlocked(i)){ meta.diff=i; saveMeta(); renderSelect(); }
+      else { beep(220,0.12,'square',0.03); banner(`🔒 ${DIFFS[i-1].name}をクリアで解放`); } }); }
 }
 function renderUnlocks(){
   const box=$('unlockBox'); if(!box) return;
   const locked=Object.entries(LOCKED_WEAPONS).filter(([id])=>!weaponUnlocked(id));
   if(!locked.length){ box.innerHTML='<div class="uTitle">🔓 武器は全て解放済み</div>'; return; }
-  box.innerHTML='<div class="uTitle">🔒 武器解放（ソウルで3択に追加）</div><div class="metaRow">'+
-    locked.map(([id,cost])=>`<button class="metaBtn" data-unlock="${id}" ${meta.souls<cost?'disabled':''}>${WEAPONS[id].icon}${WEAPONS[id].name} 💎${cost}</button>`).join('')+'</div>';
+  box.innerHTML='<details class="unlockDetails"><summary class="uTitle">🔒 武器解放（ソウルで3択に追加）▸</summary><div class="metaRow">'+
+    locked.map(([id,cost])=>`<button class="metaBtn" data-unlock="${id}" ${meta.souls<cost?'disabled':''}>${iconHtml(WICON[id],WEAPONS[id].icon)}${WEAPONS[id].name}<small>💎${cost}・${WEAPONS[id].desc}</small></button>`).join('')+'</div></details>';
   box.querySelectorAll('[data-unlock]').forEach(b=>b.onclick=()=>{ const id=b.dataset.unlock;
-    if(buyUnlock('weapon_'+id, LOCKED_WEAPONS[id])){ banner(`🔓 ${WEAPONS[id].name} 解放！`); renderMeta(); } });
+    armOrBuy(b, `解放 💎${LOCKED_WEAPONS[id]}`, ()=>{
+      if(buyUnlock('weapon_'+id, LOCKED_WEAPONS[id])){ banner(`🔓 ${WEAPONS[id].name} 解放！`); renderMeta(); } }); });
 }
 function saveMeta(){ try{ localStorage.setItem(META_KEY, JSON.stringify(meta)); }catch(_){} }
 function renderMeta(){
   const box = $('metaBox'); if(!box) return;
   box.innerHTML = `<div class="souls">💎 ソウル ${meta.souls}</div><div class="metaRow">` +
     Object.entries(META_DEFS).map(([k,d])=>{ const lv = meta.up[k]||0, cost = d.cost*(lv+1), maxed = lv>=d.max;
-      return `<button class="metaBtn" data-meta="${k}" ${maxed||meta.souls<cost?'disabled':''}>${d.icon}${d.name} Lv${lv}${maxed?' MAX':' 💎'+cost}</button>`; }).join('') + '</div>';
+      return `<button class="metaBtn" data-meta="${k}" ${maxed||meta.souls<cost?'disabled':''}>${d.icon}${d.name} Lv${lv}${maxed?' MAX':' 💎'+cost}<small>${d.desc}</small></button>`; }).join('') + '</div>';
   box.querySelectorAll('[data-meta]').forEach(b => b.onclick = () => { const k=b.dataset.meta, d=META_DEFS[k], lv=meta.up[k]||0, cost=d.cost*(lv+1);
-    if(lv<d.max && meta.souls>=cost){ meta.souls-=cost; meta.up[k]=lv+1; saveMeta(); renderMeta(); beep(1046,0.12,'triangle',0.04); } });
+    if(lv<d.max && meta.souls>=cost) armOrBuy(b, `強化 💎${cost}`, ()=>{
+      meta.souls-=cost; meta.up[k]=lv+1; saveMeta(); renderMeta(); beep(1046,0.12,'triangle',0.04); }); });
   renderUnlocks();
 }
 
-let S = null, raf = 0, lastT = 0, soundOn = true, audio = null, bgmT = 0, bgmStep = 0;
-function beep(f, d=0.07, type='square', v=0.03){ if(!soundOn) return; try{ audio ||= new (window.AudioContext||window.webkitAudioContext)(); const o=audio.createOscillator(), g=audio.createGain(); o.type=type; o.frequency.value=f; g.gain.setValueAtTime(v,audio.currentTime); g.gain.exponentialRampToValueAtTime(0.0001,audio.currentTime+d); o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime+d);}catch(_){} }
+let S = null, raf = 0, lastT = 0, soundOn = meta.sound!==false, audio = null, bgmT = 0, bgmStep = 0, runGen = 0;
+qualityLow = meta.quality==='low';
+function beep(f, d=0.07, type='square', v=0.03){ if(!soundOn) return; try{ audio ||= new (window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==='suspended') audio.resume(); const o=audio.createOscillator(), g=audio.createGain(); o.type=type; o.frequency.value=f; g.gain.setValueAtTime(v,audio.currentTime); g.gain.exponentialRampToValueAtTime(0.0001,audio.currentTime+d); o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime+d);}catch(_){} }
 const BGM_NOTES = [220,0,261.6,0,329.6,0,261.6,0,196,0,246.9,0,293.7,0,246.9,0,174.6,0,220,0,261.6,0,220,0,164.8,0,196,0,246.9,0,0,0];
+function vibrate(ms){ if(meta.vibe && navigator.vibrate) try{ navigator.vibrate(ms); }catch(_){} }
+/* ラン世代管理: 旧ランのタイマーが新ラン/ポーズに漏れない */
+function later(fn, ms){ const gen=runGen, st=S;
+  setTimeout(()=>{ if(gen===runGen && S===st) fn(); }, ms); }
 function bgm(dt){ if(!soundOn || !S || S.mode!=='play') return; bgmT -= dt; if(bgmT<=0){ bgmT = 0.21; const n = BGM_NOTES[bgmStep++ % BGM_NOTES.length]; if(n) beep(n,0.19,'triangle',0.016); if(bgmStep%8===0) beep(55,0.3,'sine',0.03); } }
 
 function newState(){
   const up = meta.up, stage = STAGES[meta.selStage], char = CHARS[meta.selChar];
   const maxHp = 100+(up.mhp||0)*12+(meta.selChar==='warden'?25:0);
   return { mode:'play', t:0, kills:0, level:1, xp:0, xpNext:5, pendingLevels:0, cleared:false, endless:false, recorded:false,
-    stageId:meta.selStage, charId:meta.selChar, stage,
+    stageId:meta.selStage, charId:meta.selChar, stage, diff:meta.diff, diffDef:DIFFS[meta.diff], dmgTaken:0,
     px:0, py:0, hp:maxHp, maxHp, face:1, hurtCd:0, orbitA:0, laserA:0, walkT:0, moving:false,
     stats:{power:1+(up.matk||0)*0.05, speed:1+(up.mspd||0)*0.03, magnet:125+(up.mmag||0)*22, haste:1, area:meta.selChar==='warden'?1.15:1,
       regen:meta.selChar==='warden'?0.4:0, armor:0,
@@ -353,9 +441,9 @@ function newState(){
       healup:1, greed:1, proj:1, growth:0},
     weapons:{[char.weapon]:1}, statLv:{}, evos:{}, cds:{},
     enemies:[], projs:[], gems:[], parts:[], texts:[], strikes:[], booms:[], zones:[], pickups:[], eprojs:[], turrets:[], wolves:[], chests:[],
-    spawnAcc:0, chapter:-1, eliteT:45, bossIdx:0, finalSpawned:false, finalEnraged:false, clearT:0,
+    spawnAcc:0, chapter:-1, eliteT:40, bossIdx:0, pendingPattern:null, pendingBooms:[], finalWarned:false, finalSpawned:false, finalEnraged:false, clearT:0,
     patternDone:{}, pickupT:38, boss:null, shake:0, hitstop:0, combo:0, comboT:0, maxCombo:0,
-    rerolls:2+(up.mreroll||0), revives:(up.mrevive||0), soulsEarned:0, eliteCount:0, bossKills:0, chestQueue:0,
+    rerolls:2+(up.mreroll||0), revives:Math.min(1,up.mrevive||0), soulsEarned:0, eliteCount:0, bossKills:0, chestQueue:0, newAchs:[], prevBest:null,
     gemMergeT:0, lsUsed:0, lsSec:-1,
     pvx:0, pvy:0, lean:0, atkT:0, hurtVisT:0, shieldPopT:0, shieldHitT:0, shieldHitA:0, shieldDeployT:0, shieldWasReady:false,
     reviveT:0, dodgeT:0, thornT:0, thornA:0, droneFireT:0, levelPopAt:-9, trailT:0, ghosts:[], after:[] };
@@ -363,7 +451,7 @@ function newState(){
 const keys = {}; let joy = null;
 addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if(e.key === 'Escape' && S && S.mode === 'play') pauseGame(); });
 addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
-cv.addEventListener('pointerdown', e => { joy = {id:e.pointerId, sx:e.clientX, sy:e.clientY, dx:0, dy:0}; showStick(e.clientX, e.clientY, 0, 0); try{cv.setPointerCapture(e.pointerId);}catch(_){} });
+cv.addEventListener('pointerdown', e => { if(joy) return; if(audio && audio.state==='suspended') audio.resume(); joy = {id:e.pointerId, sx:e.clientX, sy:e.clientY, dx:0, dy:0}; showStick(e.clientX, e.clientY, 0, 0); try{cv.setPointerCapture(e.pointerId);}catch(_){} });
 cv.addEventListener('pointermove', e => { if(!joy || e.pointerId !== joy.id) return; let dx = e.clientX - joy.sx, dy = e.clientY - joy.sy; const d = Math.hypot(dx, dy); if(d > 55){ dx = dx/d*55; dy = dy/d*55; } joy.dx = dx/55; joy.dy = dy/55; showStick(joy.sx, joy.sy, dx, dy); });
 const endJoy = e => { if(joy && e.pointerId === joy.id){ joy = null; $('stick').classList.add('hidden'); } };
 cv.addEventListener('pointerup', endJoy); cv.addEventListener('pointercancel', endJoy);
@@ -373,14 +461,29 @@ function fmt(t){ const m = Math.floor(t/60), s = Math.floor(t%60); return m + ':
 let bannerTimer = 0;
 function banner(txt, warn=false){ const b = $('banner'); b.textContent = txt; b.classList.toggle('warn', warn); b.classList.remove('hidden');
   try{ b.animate([{transform:'scale(0.6)',opacity:0},{transform:'scale(1.12)',opacity:1,offset:0.55},{transform:'scale(1)',opacity:1}],{duration:420,easing:'cubic-bezier(.2,1.4,.4,1)'}); }catch(_){}
-  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.add('hidden'), 2200); }
+  clearTimeout(bannerTimer); const gen=runGen;
+  bannerTimer = setTimeout(() => { if(gen===runGen) b.classList.add('hidden'); }, 2200); }
 function bestText(){ try{ const g = globalThis.MiniGamePortalPlayerStore?.load()?.games?.['neon-survivor']; const r = g?.records || {};
   if(r.bestTime) return `最高生存 ${fmt(r.bestTime.value)} ／ 最高Lv ${r.bestLevel?.value||0} ／ 総撃破 ${r.totalKills?.value||0}` +
     (r.clearCount?.value?` ／ クリア ${r.clearCount.value}回`:''); }catch(_){} return ''; }
 $('bestRecord').textContent = bestText(); renderMeta(); renderSelect();
 
-function startGame(){ S = newState(); $('startScreen').classList.add('hidden'); $('resultScreen').classList.add('hidden'); $('pauseScreen').classList.add('hidden'); $('levelScreen').classList.add('hidden'); $('hud').classList.remove('hidden'); updateHud(); updateWeaponIcons(); lastT = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); S.chapter=0; banner(CHAPTERS[0].name); }
-function pauseGame(){ if(!S || S.mode !== 'play') return; S.mode = 'pause'; $('buildList').innerHTML = buildHtml(); $('pauseScreen').classList.remove('hidden'); }
+function startGame(){ runGen++; disarm(); S = newState();
+  try{ const g=globalThis.MiniGamePortalPlayerStore?.load()?.games?.['neon-survivor'];
+    S.prevBest={time:g?.records?.bestTime?.value||0, level:g?.records?.bestLevel?.value||0}; }catch(_){ S.prevBest={time:0,level:0}; }
+  $('startScreen').classList.add('hidden'); $('resultScreen').classList.add('hidden'); $('pauseScreen').classList.add('hidden'); $('levelScreen').classList.add('hidden'); $('dexScreen')?.classList.add('hidden'); $('hud').classList.remove('hidden');
+  $('bossWrap').classList.add('hidden'); joy=null; $('stick').classList.add('hidden');
+  for(let i=0;i<6;i++){ const a=i/6*TAU+rnd(-0.3,0.3), d=rnd(250,330);
+    spawnEnemy(i<4?'slime':'imp',{x:S.px+Math.cos(a)*d,y:S.py+Math.sin(a)*d}); }
+  updateHud(true); updateWeaponIcons(); lastT = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+  S.chapter=0; banner(CHAPTERS[0].name);
+  if(!meta.seenHint.move){ showHint('👆 ドラッグで移動！攻撃は自動だよ'); } }
+let hintTimer=0;
+function showHint(txt){ const h=$('hint'); if(!h) return; h.textContent=txt; h.classList.remove('hidden');
+  clearTimeout(hintTimer); const gen=runGen;
+  hintTimer=setTimeout(()=>{ if(gen===runGen) h.classList.add('hidden'); }, 4200); }
+function hideHint(){ $('hint')?.classList.add('hidden'); clearTimeout(hintTimer); }
+function pauseGame(){ if(!S || S.mode !== 'play') return; S.mode = 'pause'; needsDraw=true; renderSettings(); $('buildList').innerHTML = buildHtml(); $('pauseScreen').classList.remove('hidden'); }
 function evoForWeapon(id){ return Object.entries(EVOS).find(([,ev])=>ev.base===id); }
 function recipeText(weaponId){ const f=evoForWeapon(weaponId); if(!f) return '';
   const [eid,ev]=f; if(S.evos[eid]) return `🌟 ${ev.name} 進化済み`;
@@ -394,8 +497,13 @@ function buildHtml(compact=false){
   const ev=Object.keys(S.evos);
   if(ev.length) h+=`<div class="slotHead">進化 ${ev.length}種</div>`+ev.map(k=>`${iconHtml(EICON[k],EVOS[k].icon)} ${EVOS[k].name}`).join('<br>');
   h+=`<div class="slotHead">パッシブ ${sEntries.length}/${PASSIVE_SLOTS}</div>`;
-  h+=sEntries.length?sEntries.map(([k,v])=>`${STATS[k].icon} ${STATS[k].name} Lv${v}`).join(compact?' ／ ':'<br>'):'（なし）';
+  h+=sEntries.length?sEntries.map(([k,v])=>`${iconHtml(PASSIVE_ICON[k],STATS[k].icon)} ${STATS[k].name} Lv${v}`).join(compact?' ／ ':'<br>'):'（なし）';
   if(compact) return h;
+  const st=S.stats;
+  h+=`<div class="slotHead">合計ステータス</div><div class="dex">`+
+    `攻撃×${st.power.toFixed(2)}／速度×${st.speed.toFixed(2)}／範囲×${st.area.toFixed(2)}／間隔×${st.haste.toFixed(2)}<br>`+
+    `会心${Math.round(st.crit*100)}%（×${st.critdmg.toFixed(2)}）／防御-${st.armor}／回避${Math.round(st.dodge*100)}%／再生${st.regen.toFixed(1)}/秒<br>`+
+    `磁石${Math.round(st.magnet)}／経験値×${st.xpgain.toFixed(2)}／ソウル×${(st.greed*(1+st.luck*0.1)).toFixed(2)}／被ダメ計${Math.round(S.dmgTaken||0)}</div>`;
   h+=`<details><summary>📖 進化レシピ図鑑（全${Object.keys(EVOS).length}種）</summary><div class="dex">`+
     Object.entries(EVOS).map(([eid,ev])=>{ const got=!!S.evos[eid];
       return `<span class="${got?'got':''}">${got?'🌟':'・'}${ev.name.replace('進化：','')}＝${WEAPONS[ev.base].name}Lv5＋${STATS[ev.need].name}Lv3</span>`; }).join('<br>')+
@@ -403,59 +511,101 @@ function buildHtml(compact=false){
   return h;
 }
 $('startBtn').onclick = startGame; $('retryBtn').onclick = startGame;
-$('resumeBtn').onclick = () => { $('pauseScreen').classList.add('hidden'); S.mode = 'play'; lastT = performance.now(); };
+$('resumeBtn').onclick = () => { if(!S || S.mode!=='pause') return; $('pauseScreen').classList.add('hidden'); S.mode = 'play'; lastT = performance.now(); };
 $('pauseBtn').onclick = pauseGame;
-$('soundBtn').onclick = () => { soundOn = !soundOn; $('soundBtn').textContent = soundOn ? '🔊 サウンド ON' : '🔇 サウンド OFF'; };
-const toStart = () => { recordRun(); S = null; cancelAnimationFrame(raf); $('hud').classList.add('hidden'); $('pauseScreen').classList.add('hidden'); $('resultScreen').classList.add('hidden'); $('levelScreen').classList.add('hidden'); $('startScreen').classList.remove('hidden'); $('bestRecord').textContent = bestText(); renderMeta(); renderSelect(); drawBackdrop(); };
+function renderSettings(){ $('soundBtn').textContent = soundOn ? '🔊 サウンド ON' : '🔇 サウンド OFF';
+  const vb=$('vibeBtn'); if(vb) vb.textContent = meta.vibe ? '📳 振動 ON' : '📴 振動 OFF';
+  const qb=$('qualityBtn'); if(qb) qb.textContent = meta.quality==='low' ? '🎨 画質 軽量' : '🎨 画質 高'; }
+$('soundBtn').onclick = () => { soundOn = !soundOn; meta.sound=soundOn; saveMeta(); renderSettings(); if(soundOn) beep(880,0.1,'triangle',0.04); };
+if($('vibeBtn')) $('vibeBtn').onclick = () => { meta.vibe=!meta.vibe; saveMeta(); renderSettings(); vibrate(30); };
+if($('qualityBtn')) $('qualityBtn').onclick = () => { meta.quality=meta.quality==='low'?'high':'low'; qualityLow=meta.quality==='low'; saveMeta(); renderSettings(); resize(); needsDraw=true; };
+renderSettings();
+const toStart = () => { recordRun(); runGen++; S = null; joy=null; $('stick').classList.add('hidden');
+  for(const k of Object.keys(keys)) keys[k]=false; hideHint(); disarm();
+  cancelAnimationFrame(raf); $('hud').classList.add('hidden'); $('bossWrap').classList.add('hidden');
+  $('pauseScreen').classList.add('hidden'); $('resultScreen').classList.add('hidden'); $('levelScreen').classList.add('hidden');
+  $('startScreen').classList.remove('hidden'); $('bestRecord').textContent = bestText(); renderMeta(); renderSelect(); drawBackdrop(); };
 $('quitBtn').onclick = toStart; $('backBtn').onclick = toStart;
-$('endlessBtn').onclick = () => { $('resultScreen').classList.add('hidden'); S.endless = true; S.mode = 'play'; S.recorded = false; S.nextEndlessBossT = S.t + 180; lastT = performance.now(); raf = requestAnimationFrame(loop); banner('エンドレス開始！'); };
+$('endlessBtn').onclick = () => { if(!S || S.mode!=='result' || !S.cleared) return;
+  $('resultScreen').classList.add('hidden'); S.endless = true; S.mode = 'play'; S.recorded = false;
+  S.hurtCd = 1.0; S.clearT = 0; S.eliteT = S.t + 30; S.nextEndlessBossT = S.t + 180;
+  lastT = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); banner('エンドレス開始！'); };
 
-function recordRun(){ if(!S || S.recorded || S.t < 3) return; S.recorded = true;
-  const prev = S._rec || {t:0,kills:0,eliteCount:0,clearCounted:false};
+function checkAchievements(){ if(!S) return;
+  for(const a of ACHS){ if(meta.ach[a.id]) continue;
+    let ok=false; try{ ok=a.check(S, meta.life); }catch(_){}
+    if(ok){ meta.ach[a.id]=1; meta.souls+=a.soul; S.soulsEarned+=a.soul; meta.life.souls+=a.soul;
+      S.newAchs.push(a); } } }
+function recordRun(){ if(!S || S.recorded) return;
+  if(S.t < 3 && S.kills===0 && S.soulsEarned===0) return;
+  S.recorded = true;
+  const prev = S._rec || {t:0,kills:0,eliteCount:0,bossKills:0,clearCounted:false};
   const clearBonus = (S.cleared && !prev.clearCounted) ? 120 : 0;
+  const soulMul = S.stats.greed * (1+S.stats.luck*0.1) * S.stage.soulMul * S.diffDef.soul;
   const earned = Math.round(((S.t-prev.t)/5 + (S.kills-prev.kills)*0.05 +
-    (S.eliteCount-prev.eliteCount)*8 + clearBonus) * S.stats.greed * S.stage.soulMul);
+    (S.eliteCount-prev.eliteCount)*8 + (S.bossKills-(prev.bossKills||0))*25 + clearBonus) * soulMul);
+  const firstRecord = !S._rec;
   S._rec = {t:S.t, kills:S.kills, eliteCount:S.eliteCount, bossKills:S.bossKills, clearCounted:prev.clearCounted||S.cleared};
-  S.soulsEarned += earned; meta.souls += earned; saveMeta();
+  S.soulsEarned += earned; meta.souls += earned;
+  meta.life.kills += S.kills-prev.kills;
+  meta.life.bossKills += S.bossKills-(prev.bossKills||0);
+  meta.life.souls += earned;
+  if(clearBonus){ meta.life.clears++;
+    meta.life.stageClears[S.stageId]=1;
+    if(S.diff>meta.life.maxClearDiff) meta.life.maxClearDiff=S.diff; }
+  checkAchievements(); saveMeta();
   const store = globalThis.MiniGamePortalPlayerStore; if(!store?.recordPlay) return;
-  try{ store.recordPlay('neon-survivor', 'ネオンサバイバー', g => { const rv = (k) => store.recordValue(g, k);
-    store.setRecord(g, 'bestTime', '最高生存時間', Math.max(rv('bestTime'), Math.floor(S.t)), 'number');
+  const mutate = g => { const rv = (k) => store.recordValue(g, k);
+    store.setRecord(g, 'bestTime', '最高生存時間（秒）', Math.max(rv('bestTime'), Math.floor(S.t)), 'number');
     store.setRecord(g, 'bestLevel', '最高レベル', Math.max(rv('bestLevel'), S.level), 'number');
     store.setRecord(g, 'totalKills', '総撃破数', rv('totalKills') + (S.kills-prev.kills), 'number');
     store.setRecord(g, 'clearCount', 'クリア回数', rv('clearCount') + (clearBonus?1:0), 'number');
     store.setRecord(g, 'bestEvos', '最大進化数', Math.max(rv('bestEvos'), Object.keys(S.evos).length), 'number');
     store.setRecord(g, 'totalBossKills', '総ボス撃破数', rv('totalBossKills') + (S.bossKills-(prev.bossKills||0)), 'number');
-  }); }catch(_){} }
+    store.setRecord(g, 'bestCombo', '最大コンボ', Math.max(rv('bestCombo'), S.maxCombo), 'number');
+    store.setRecord(g, 'totalTime', '総プレイ時間（秒）', rv('totalTime') + Math.floor(S.t-prev.t), 'number');
+  };
+  try{ if(firstRecord) store.recordPlay('neon-survivor', 'ネオンサバイバー', mutate);
+    else { /* エンドレス継続分はプレイ回数を増やさず記録だけ差分更新 */
+      const data=store.load(); const g=data.games['neon-survivor'];
+      if(g){ mutate(g); store.save(data); } else store.recordPlay('neon-survivor','ネオンサバイバー',mutate); }
+  }catch(_){} }
 
-function spawnPos(){ const ang = Math.random()*TAU, dist = Math.max(W,H)*0.62 + 40;
-  return {x:S.px + Math.cos(ang)*dist, y:S.py + Math.sin(ang)*dist}; }
+function spawnPos(){ const ang = Math.random()*TAU, dx=Math.cos(ang), dy=Math.sin(ang);
+  const edge=Math.min((W/2)/Math.max(0.12,Math.abs(dx)), (H/2)/Math.max(0.12,Math.abs(dy)));
+  const dist = edge + (S.t<60?36:74);
+  return {x:S.px + dx*dist, y:S.py + dy*dist}; }
+function pickAlive(){ const alive=S.enemies.filter(e=>!e.dead);
+  return alive.length?alive[Math.floor(Math.random()*alive.length)]:null; }
 function spawnEnemy(kind, opts={}){
   const base = ETYPES[kind]; const mins = S.t/60;
-  const hpMul = (1 + mins*0.34 + Math.pow(mins,1.7)*0.045) * S.stage.hpMul;
+  const late = Math.max(0, mins-7);
+  const hpMul = (1 + mins*0.34 + Math.pow(mins,1.7)*0.045 + late*0.14) * S.stage.hpMul * S.diffDef.hp;
   const p = opts.x!==undefined ? {x:opts.x,y:opts.y} : spawnPos();
   const e = { kind, art:kind, x:p.x, y:p.y, hp:base.hp*hpMul, maxHp:base.hp*hpMul,
-    spd:base.spd*rnd(0.9,1.15)*(1+mins*0.015), dmg:base.dmg*(1+mins*0.07), r:base.r, xp:Math.round(base.xp*S.stage.xpMul), size:base.size,
+    spd:base.spd*rnd(0.9,1.15)*(1+mins*0.015+late*0.02), dmg:base.dmg*(1+mins*0.07+late*0.07)*S.stage.dmgMul*S.diffDef.dmg, r:base.r, xp:Math.round(base.xp*S.stage.xpMul), size:base.size,
     elite:false, boss:false, flash:0, touchCd:0, wob:Math.random()*6.28, kx:0, ky:0,
     slowT:0, slowF:1, burnT:0, burnDps:0, poisonT:0, poisonDps:0, frozenT:0, beh:null, behT:rnd(1,2.5), state:0, shieldHp:0, bornT:S.t, squashT:0, enterT:0 };
   S.enemies.push(e); return e;
 }
 function spawnElite(def, boss=false, final=false){
-  const mins = S.t/60, baseHp = 260 + mins*110 + Math.pow(mins,1.8)*14;
-  /* ボスHPは目標撃破時間（20〜35秒）から逆算した専用式 */
-  const bossHp = (900 + mins*420) * (def.hp/2) * (final?1.0:1);
+  const mins = S.t/60, baseHp = (260 + mins*110 + Math.pow(mins,1.8)*14) * S.diffDef.hp;
+  /* ボスHP: 後半ほど相対的に弱くならないよう時間で引き上げ（撃破30〜45秒目安） */
+  const bossTimeMul = 1 + Math.max(0, mins-3)*0.38;
+  const bossHp = (900 + mins*420) * (def.hp/2) * bossTimeMul * S.diffDef.hp;
   const p = spawnPos();
   const name = final ? S.stage.finalName : def.name;
   const tint = final ? S.stage.finalTint : (def.tint||0);
   const e = { kind:def.art, art:def.art, name, beh:def.beh, tint,
     x:p.x, y:p.y, hp:(boss?bossHp:baseHp*def.hp)*S.stage.hpMul, maxHp:(boss?bossHp:baseHp*def.hp)*S.stage.hpMul,
-    spd:58*def.spd*(final?1.05:1), dmg:(10+mins*1.2)*(0.7+def.dmg*0.3)*(final?1.5:boss?1.3:1), r:34*def.scale*(boss?1.35:1)*(final?1.0:1),
+    spd:58*def.spd*(final?1.05:1), dmg:(10+mins*1.2)*(0.7+def.dmg*0.3)*(final?1.35:boss?1.25:1)*S.stage.dmgMul*S.diffDef.dmg, r:34*def.scale*(boss?1.35:1)*(final?1.0:1),
     xp:final?300:boss?160:40, size:104*def.scale*(boss?1.35:1)*(final?1.0:1), elite:!boss, boss, final, flash:0, touchCd:0,
     wob:Math.random()*6.28, kx:0, ky:0, slowT:0, slowF:1, burnT:0, burnDps:0, poisonT:0, poisonDps:0, frozenT:0,
     behT:2, state:0, vx:0, vy:0, bornT:S.t, squashT:0, enterT:0.9, phase:0,
-    shieldHp:def.beh==='shield' ? baseHp*def.hp*0.45 : 0, shieldMaxHp:def.beh==='shield' ? baseHp*def.hp*0.45 : 0 };
-  S.enemies.push(e); S.eliteCount++;
+    shieldHp:def.beh==='shield' ? baseHp*def.hp*0.45*S.stage.hpMul : 0, shieldMaxHp:def.beh==='shield' ? baseHp*def.hp*0.45*S.stage.hpMul : 0 };
+  S.enemies.push(e); if(!boss) S.eliteCount++;
   banner(final ? `⚠ 最終ボス「${name}」出現！倒せばクリア！` : boss ? `⚠ ボス「${name}」出現！` : `⚠ エリート「${name}」接近！`, true);
-  beep(boss?110:196, 0.45, 'sawtooth', 0.05); S.shake = Math.max(S.shake, boss?9:5);
+  beep(boss?110:196, 0.45, 'sawtooth', 0.05); S.shake = Math.max(S.shake, boss?9:5); vibrate(boss?60:25);
   if(boss){ S.boss = e; $('bossName').textContent = '👹 ' + name; $('bossWrap').classList.remove('hidden');
     try{ $('bossWrap').animate([{transform:'translateY(-26px) scale(0.9)',opacity:0},{transform:'translateY(0) scale(1)',opacity:1}],{duration:480,easing:'cubic-bezier(.2,1.4,.4,1)'}); }catch(_){} }
   return e;
@@ -485,19 +635,22 @@ function damage(e, dmg, kx=0, ky=0, opts={}){
   let crit = false;
   if(!opts.noCrit && Math.random() < S.stats.crit){ crit = true; dmg *= S.stats.critdmg; }
   if(e.shieldHp > 0){ const absorbed = Math.min(e.shieldHp, dmg); e.shieldHp -= absorbed; dmg -= absorbed;
-    if(S.texts.length<44) S.texts.push({x:e.x,y:e.y-e.r-8,v:'🛡',t:0.4,c:'#80d8ff',big:false});
+    if(S.texts.length<32) S.texts.push({x:e.x,y:e.y-e.r-8,v:'🛡',t:0.4,c:'#80d8ff',big:false});
     if(dmg<=0){ e.flash=0.06; return; } }
   e.hp -= dmg; e.flash = 0.09; e.squashT = 0.16;
   const kb = (e.elite||e.boss) ? 0.25 : 1;
   e.kx += kx * S.stats.knock * kb; e.ky += ky * S.stats.knock * kb;
   if(S.stats.lifesteal>0){ const amt=Math.min(dmg*S.stats.lifesteal, Math.max(0,3-S.lsUsed));
     if(amt>0){ S.lsUsed+=amt; heal(amt); } }
-  if(S.texts.length < 44) S.texts.push({x:e.x+rnd(-10,10), y:e.y-e.r-6, v:Math.max(1,Math.round(dmg)), t:crit?0.75:0.55, age:0, c:crit?'#ffd740':'#fff', big:crit});
+  if(S.texts.length < 32) S.texts.push({x:e.x+rnd(-10,10), y:e.y-e.r-6, v:Math.max(1,Math.round(dmg)), t:crit?0.75:0.55, age:0, c:crit?'#ffd740':'#fff', big:crit});
   if(crit) S.hitstop = Math.max(S.hitstop, 0.028);
   if(e.hp <= 0 && !e.dead){ e.dead = true; S.kills++; S.combo++; S.comboT = 2.2; S.maxCombo = Math.max(S.maxCombo, S.combo);
     if(S.ghosts && S.ghosts.length<36) S.ghosts.push({art:e.art, tint:e.tint||0, x:e.x, y:e.y, size:e.size,
       t:0.34, max:0.34, face:S.px>=e.x?1:-1, elite:!!(e.elite||e.boss)});
     burst(e.x, e.y, e.elite||e.boss ? '#ffd740' : '#b388ff', e.elite||e.boss?26:7, e.elite||e.boss?340:220);
+    const isFinalClear = e.final && !S.endless;
+    if(isFinalClear){ /* 爆発ダメージより先にクリア確定（同時死でGAME OVERにしない） */
+      S.cleared = true; S.clearT = 1.6; S.hurtCd = 999; }
     if(e.beh==='split' && !opts.noSplit){ const n = e.boss?5:3;
       for(let i=0;i<n;i++){ const c = spawnEnemy('slime',{x:e.x+rnd(-40,40),y:e.y+rnd(-40,40)});
         c.hp = c.maxHp = e.maxHp*0.06; c.size = 58; c.r = 26; c.xp = 4; c.art = e.art; c.tint = e.tint; } }
@@ -506,22 +659,27 @@ function damage(e, dmg, kx=0, ky=0, opts={}){
     S.gems.push({x:e.x, y:e.y, v:e.xp, vx:rnd(-40,40), vy:rnd(-40,40), pop:0.35});
     if(Math.random() < 0.012 + S.stats.luck*0.006) dropPickup(e.x, e.y);
     if(e.boss) S.bossKills++;
-    if(e.final && !S.endless){ /* 最終ボス撃破＝クリア。余韻のあと結果画面へ */
-      S.cleared = true; S.clearT = 1.6; S.hurtCd = 999;
+    if(isFinalClear){ /* 最終ボス撃破＝クリア。余韻のあと結果画面へ */
       banner(`🎉 最終ボス「${e.name}」撃破！`);
-      beep(880,0.3,'triangle',0.06); setTimeout(()=>beep(1318,0.4,'triangle',0.06),160);
+      beep(880,0.3,'triangle',0.06); later(()=>beep(1318,0.4,'triangle',0.06),160); vibrate(90);
       for(const g of S.gems) g.vacuum = true;
       S.hitstop = Math.max(S.hitstop, 0.09); S.shake = Math.max(S.shake,10);
     } else if(e.elite || e.boss){ banner(`🎁 ${e.name} 撃破！宝箱出現`);
       dropPickup(e.x, e.y); /* エリート/ボス撃破で拾い物確定 */
-      beep(880,0.2,'triangle',0.05); setTimeout(()=>beep(1174,0.25,'triangle',0.05),110);
+      beep(880,0.2,'triangle',0.05); later(()=>beep(1174,0.25,'triangle',0.05),110);
       S.chests.push({x:e.x, y:e.y, boss:e.boss, t:0}); S.hitstop = Math.max(S.hitstop, 0.07); S.shake = Math.max(S.shake,6); }
     if(e.boss && S.boss===e){ S.boss = null; $('bossWrap').classList.add('hidden'); }
   }
 }
+function handleDeath(){ if(S.revives>0){ S.revives--; S.hp = S.maxHp*0.5; S.hurtCd = 2.5;
+    S.levelPopAt = AT; S.reviveT = 1.1; banner('🕊️ 復活！'); vibrate(70);
+    S.booms.push({x:S.px,y:S.py,rad:190,t:0.4});
+    for(const e of [...S.enemies]) if(Math.hypot(e.x-S.px,e.y-S.py)<200)
+      damage(e, 120*S.stats.power, (e.x-S.px)*0.6, (e.y-S.py)*0.6);
+  } else { S.hp = 0; endRun(S.cleared); } }
 function hurtPlayer(dmg, sx, sy){
-  if(S.hurtCd > 0 || S.mode!=='play') return;
-  if(Math.random() < S.stats.dodge){ if(S.texts.length<44) S.texts.push({x:S.px,y:S.py-44,v:'MISS',t:0.6,c:'#80d8ff',big:true});
+  if(S.hurtCd > 0 || S.mode!=='play' || (S.cleared && S.clearT>0)) return;
+  if(Math.random() < S.stats.dodge){ if(S.texts.length<32) S.texts.push({x:S.px,y:S.py-44,v:'MISS',t:0.6,c:'#80d8ff',big:true});
     S.hurtCd = 0.3; S.dodgeT = 0.32; /* 回避: 残像を残して横へ滑る見た目 */
     for(let i=0;i<3;i++) S.after.push({x:S.px-S.face*(10+i*16),y:S.py,face:S.face,t:0.3-i*0.06,max:0.3});
     burst(S.px,S.py+14,'#80d8ff',6,150); return; }
@@ -530,27 +688,26 @@ function hurtPlayer(dmg, sx, sy){
     S.shieldHitA = (sx!==undefined) ? Math.atan2(sy-S.py, sx-S.px) : rnd(0,TAU); S.shieldHitT = 0.55;
     const ix=S.px+Math.cos(S.shieldHitA)*46, iy=S.py+Math.sin(S.shieldHitA)*46;
     burst(ix,iy,'#aee9ff',16,240); beep(740,0.15,'sine',0.04); return; }
-  S.hurtCd = 0.45; S.hurtVisT = 0.34; const real = Math.max(1, dmg - S.stats.armor); S.hp -= real; S.shake = Math.max(S.shake,6);
+  S.hurtCd = 0.45; S.hurtVisT = 0.34; const real = Math.max(1, dmg - S.stats.armor); S.hp -= real; S.dmgTaken=(S.dmgTaken||0)+real; S.shake = Math.max(S.shake,6); vibrate(35);
   S.combo = 0; beep(140,0.15,'sawtooth',0.045); burst(S.px,S.py,'#ff5252',8,180);
-  if(S.hp <= 0){ if(S.revives>0){ S.revives--; S.hp = S.maxHp*0.5; S.hurtCd = 2.5; S.levelPopAt = AT; S.reviveT = 1.1; banner('🕊️ 復活！');
-      S.booms.push({x:S.px,y:S.py,rad:190,t:0.4});
-      for(const e of [...S.enemies]) if(Math.hypot(e.x-S.px,e.y-S.py)<200) damage(e, 120*S.stats.power, (e.x-S.px)*0.6, (e.y-S.py)*0.6);
-    } else { S.hp = 0; endRun(false); } }
+  if(S.hp <= 0) handleDeath();
 }
 function gainXp(v){ S.xp += v * S.stats.xpgain;
   while(S.xp >= S.xpNext){ S.xp -= S.xpNext; S.level++; S.pendingLevels++;
-    if(S.stats.growth>0) S.stats.power *= 1.015;
+    if(S.stats.growth>0) S.stats.power *= Math.pow(1.015, S.stats.growth);
     S.xpNext = Math.round(6 + S.level*3.6 + Math.pow(S.level,1.55)); } }
 function dropPickup(x,y){ const kinds = ['heal','magnet','bomb','haste'];
   S.pickups.push({x,y,kind:pick(kinds),t:14}); }
 function aoe(x,y,rad,dmg,kb=10,opts={}){ for(const e of [...S.enemies])
   if(!e.dead && Math.hypot(e.x-x,e.y-y) < rad+e.r) damage(e,dmg,(e.x-x)*kb*0.06,(e.y-y)*kb*0.06,opts); }
-function extraProj(){ return Math.random() < S.stats.multi*0.18 ? 1 : 0; }
+function extraProj(){ return Math.random() < S.stats.multi*0.15 ? 1 : 0; }
 function evoLv(id){ return S.evos[id] ? 1 : 0; }
 
 /* ============ 武器発射 ============ */
 function fireWeapons(dt){
   const st = S.stats;
+  if(S.projs.length>280) S.projs.splice(0,S.projs.length-280);
+  if(S.zones.length>100) S.zones.splice(0,S.zones.length-100);
   const _projBefore = S.projs.length + S.strikes.length;
   for(const [id, lv] of Object.entries(S.weapons)){
     S.cds[id] = (S.cds[id] || 0) - dt;
@@ -565,11 +722,11 @@ function fireWeapons(dt){
       for(const e of S.enemies) if(!e.dead && Math.hypot(e.x-S.px,e.y-S.py)<rad+e.r) damage(e,(10+lv*8)*(ev?1.7:1)*st.power*dt,0,0,{noCrit:true});
       if(ev) heal(1.6*dt);
       continue; }
-    if(id==='laser'){ S.laserA += dt*(0.9+lv*0.16); const n=1+Math.floor(lv/2)+(ev?1:0), len=300*st.area;
+    if(id==='laser'){ S.laserA += dt*(0.9+lv*0.16); const n=1+Math.floor(lv/2)+(ev?1:0), len=340*st.area;
       for(let i=0;i<n;i++){ const a=S.laserA+i/n*TAU;
         for(const e of S.enemies){ if(e.dead) continue;
           const dx=e.x-S.px, dy=e.y-S.py, along=dx*Math.cos(a)+dy*Math.sin(a), perp=Math.abs(-dx*Math.sin(a)+dy*Math.cos(a));
-          if(along>0 && along<len && perp<e.r+9) damage(e,(20+lv*14)*st.power*dt,0,0,{noCrit:true}); } }
+          if(along>0 && along<len && perp<e.r+16) damage(e,(30+lv*20)*st.power*dt,0,0,{noCrit:true}); } }
       continue; }
     if(id==='drone'){ const n=1+Math.floor((lv-1)/2);
       S.droneT=(S.droneT||0)-dt;
@@ -587,7 +744,7 @@ function fireWeapons(dt){
         if(d>26){ w.x+=dx/d*sp*dt; w.y+=dy/d*sp*dt; w.face=dx>0?1:-1; }
         w.atkT-=dt;
         w.lungeT=Math.max(0,(w.lungeT||0)-dt);
-        if(tgt.hp!==undefined && d<52 && w.atkT<=0){ w.atkT=0.5; w.lungeT=0.22; damage(tgt,(15+lv*10)*(ev?1.9:1)*st.power,dx/d*20,dy/d*20); burst(tgt.x,tgt.y,'#80d8ff',4,140); } }
+        if(tgt.hp!==undefined && d<52 && w.atkT<=0){ w.atkT=0.5; w.lungeT=0.22; damage(tgt,(15+lv*10)*(ev?1.6:1)*st.power,dx/d*20,dy/d*20); burst(tgt.x,tgt.y,'#80d8ff',4,140); } }
       continue; }
     if(S.cds[id] > 0) continue;
     const cd = (WEAPONS[id]?.cd||1) * st.haste;
@@ -605,15 +762,15 @@ function fireWeapons(dt){
           let da=Math.abs(((Math.atan2(e.y-S.py,e.x-S.px)-a+Math.PI*3)%TAU)-Math.PI);
           if(d<rad+e.r && (ev || da<1.15)) damage(e,(22+lv*15)*(ev?1.7:1)*st.power,Math.cos(a)*20,Math.sin(a)*20); }
         beep(320,0.08,'sawtooth',0.018); break; }
-      case 'thunder': { if(!S.enemies.length) continue; S.cds[id]=cd*(ev?0.55:1);
-        const n=lv+(ev?4:0);
-        for(let i=0;i<n;i++){ const e=pick(S.enemies); if(!e||e.dead) continue;
+      case 'thunder': { if(!S.enemies.length) continue; S.cds[id]=cd*(ev?0.7:1);
+        const n=lv+(ev?2:0);
+        for(let i=0;i<n;i++){ const e=pickAlive(); if(!e) continue;
           S.strikes.push({kind:'bolt2',ev,x:e.x,y:e.y,t:0.22});
-          aoe(e.x,e.y,46*st.area,(20+lv*12)*(ev?1.6:1)*st.power,6); }
+          aoe(e.x,e.y,46*st.area,(20+lv*12)*(ev?1.35:1)*st.power,6); }
         beep(1200,0.1,'sawtooth',0.022); break; }
       case 'bomb': { if(!tgt) continue; S.cds[id]=cd;
         const n=1+Math.floor(lv/3)+extraProj();
-        for(let i=0;i<n;i++){ const t2=i?pick(S.enemies):tgt; if(!t2) continue;
+        for(let i=0;i<n;i++){ const t2=i?(pickAlive()||tgt):tgt; if(!t2) continue;
           S.projs.push({kind:'bomb',x:S.px,y:S.py-10,tx:t2.x+rnd(-24,24),ty:t2.y+rnd(-24,24),t:0,fly:0.75,
             dmg:(34+lv*22)*(ev?1.7:1)*st.power,rad:(74+lv*12)*st.area*(ev?1.4:1),chain:ev?2:0}); } break; }
       case 'missile': { if(!S.enemies.length) continue; S.cds[id]=cd;
@@ -623,20 +780,22 @@ function fireWeapons(dt){
       case 'boomer': { if(!tgt) continue; S.cds[id]=cd*(ev?0.7:1);
         const n=1+Math.floor(lv/2)+(ev?2:0)+extraProj();
         for(let i=0;i<n;i++){ const a=Math.atan2(tgt.y-S.py,tgt.x-S.px)+(i-(n-1)/2)*0.35;
-          S.projs.push({kind:'boomer',ev,x:S.px,y:S.py,vx:Math.cos(a)*470*st.proj,vy:Math.sin(a)*470*st.proj,dmg:(20+lv*14)*(ev?1.6:1)*st.power,r:14,t:1.5,pierce:99,phase:0}); }
+          S.projs.push({kind:'boomer',ev,x:S.px,y:S.py,vx:Math.cos(a)*470*st.proj,vy:Math.sin(a)*470*st.proj,dmg:(20+lv*14)*(ev?1.4:1)*st.power,r:14,t:1.5,pierce:99,phase:0}); }
         break; }
       case 'chain': { if(!tgt) continue; S.cds[id]=cd;
         let cur=tgt, from={x:S.px,y:S.py}; const jumps=3+lv, hit=new Set();
         for(let i=0;i<jumps && cur;i++){ S.strikes.push({kind:'chain',x:from.x,y:from.y,x2:cur.x,y2:cur.y,t:0.18});
           hit.add(cur); damage(cur,(17+lv*11)*st.power*Math.pow(0.85,i));
-          from=cur; cur=nearest(from.x,from.y,240**2); if(cur&&hit.has(cur)) cur=null; }
+          from=cur; cur=null; { let bd=240**2;
+          for(const e of S.enemies){ if(e.dead||hit.has(e)) continue;
+            const d=(e.x-from.x)**2+(e.y-from.y)**2; if(d<bd){ bd=d; cur=e; } } } }
         beep(1500,0.09,'sawtooth',0.02); break; }
       case 'poison': { S.cds[id]=cd;
-        S.zones.push({kind:'poison',x:S.px+rnd(-50,50),y:S.py+rnd(-50,50),rad:(64+lv*12)*st.area,t:4.5*st.duration,dps:(14+lv*10)*st.power});
+        S.zones.push({kind:'poison',x:S.px+rnd(-50,50),y:S.py+rnd(-50,50),rad:(72+lv*13)*st.area,t:4.5*st.duration,dps:(20+lv*14)*st.power});
         break; }
       case 'meteor': { if(!S.enemies.length) continue; S.cds[id]=cd;
         const n=2+lv+extraProj();
-        for(let i=0;i<n;i++){ const e=pick(S.enemies); const x=(e?e.x:S.px)+rnd(-90,90), y=(e?e.y:S.py)+rnd(-90,90);
+        for(let i=0;i<n;i++){ const e=pickAlive(); const x=(e?e.x:S.px)+rnd(-90,90), y=(e?e.y:S.py)+rnd(-90,90);
           S.strikes.push({kind:'meteorWarn',x,y,rad:(58+lv*8)*st.area,t:0.65,dmg:(30+lv*16)*st.power}); }
         break; }
       case 'wave': { if(!tgt) continue; S.cds[id]=cd;
@@ -644,14 +803,14 @@ function fireWeapons(dt){
         for(let i=0;i<n;i++){ const a=base+(i-(n-1)/2)*0.3;
           S.projs.push({kind:'wave',x:S.px,y:S.py,vx:Math.cos(a)*430*st.proj,vy:Math.sin(a)*430*st.proj,dmg:(24+lv*16)*st.power,r:22,t:1.0,pierce:99}); }
         beep(240,0.12,'sawtooth',0.02); break; }
-      case 'frost': { S.cds[id]=cd*(ev?0.75:1); const rad=(120+lv*22)*st.area*(ev?1.4:1);
+      case 'frost': { S.cds[id]=cd*(ev?0.85:1); const rad=(120+lv*22)*st.area*(ev?1.4:1);
         S.booms.push({x:S.px,y:S.py,rad,t:0.35,kind:ev?'evo_frost':'frost'});
         for(const e of [...S.enemies]) if(Math.hypot(e.x-S.px,e.y-S.py)<rad+e.r){
-          if(ev){ e.frozenT=Math.max(e.frozenT,1.6); } else { e.slowT=2.2*st.duration; e.slowF=0.45; }
+          if(ev){ e.frozenT=Math.max(e.frozenT,1.1); } else { e.slowT=2.2*st.duration; e.slowF=0.45; }
           damage(e,(26+lv*20)*(ev?1.8:1)*st.power); }
         beep(1800,0.14,'sine',0.03); break; }
       case 'flame': { S.cds[id]=cd;
-        if(S.moving) S.zones.push({kind:'flame',ev,x:S.px,y:S.py+16,rad:(34+lv*6)*st.area*(ev?1.6:1),t:2.6*st.duration,dps:(16+lv*11)*(ev?1.9:1)*st.power});
+        if(S.moving) S.zones.push({kind:'flame',ev,x:S.px,y:S.py+16,rad:(38+lv*7)*st.area*(ev?1.6:1),t:2.6*st.duration,dps:(20+lv*13)*(ev?1.8:1)*st.power});
         break; }
       case 'axe': { S.cds[id]=cd;
         const n=1+Math.floor(lv/2)+extraProj();
@@ -671,13 +830,13 @@ function fireWeapons(dt){
       case 'cross': { S.cds[id]=cd;
         const n=1+Math.floor(lv/3);
         for(let i=0;i<n;i++){ const a=S.t*2+i/n*TAU;
-          S.projs.push({kind:'cross',x:S.px,y:S.py,vx:Math.cos(a)*420,vy:Math.sin(a)*420,dmg:(24+lv*16)*st.power,r:16,t:1.6,pierce:99,phase:0}); }
+          S.projs.push({kind:'cross',x:S.px,y:S.py,vx:Math.cos(a)*470,vy:Math.sin(a)*470,dmg:(30+lv*20)*st.power,r:18,t:1.6,pierce:99,phase:0}); }
         break; }
       case 'blackhole': { if(!tgt) continue; S.cds[id]=cd;
-        S.zones.push({kind:'blackhole',ev,x:tgt.x,y:tgt.y,rad:(110+lv*18)*st.area*(ev?1.6:1),t:3.2*st.duration,dps:(26+lv*18)*(ev?1.7:1)*st.power});
+        S.zones.push({kind:'blackhole',ev,x:tgt.x,y:tgt.y,rad:(118+lv*19)*st.area*(ev?1.6:1),t:3.2*st.duration,dps:(34+lv*22)*(ev?1.6:1)*st.power});
         beep(80,0.4,'sine',0.05); break; }
       case 'turret': { S.cds[id]=cd;
-        S.turrets.push({x:S.px+rnd(-40,40),y:S.py+rnd(-40,40),t:14*st.duration,atkT:0,lv});
+        S.turrets.push({x:S.px+rnd(-40,40),y:S.py+rnd(-40,40),t:18*st.duration,atkT:0,lv});
         if(S.turrets.length>3) S.turrets.shift();
         break; }
       case 'mine': { S.cds[id]=cd;
@@ -686,20 +845,20 @@ function fireWeapons(dt){
       case 'tornado': { S.cds[id]=cd;
         const n=1+Math.floor(lv/3);
         for(let i=0;i<n;i++){ const a=rnd(0,TAU);
-          S.zones.push({kind:'tornado',x:S.px,y:S.py,vx:Math.cos(a)*130,vy:Math.sin(a)*130,rad:(56+lv*10)*st.area,t:4.5*st.duration,dps:(18+lv*12)*st.power,turn:rnd(1,2)}); }
+          S.zones.push({kind:'tornado',x:S.px,y:S.py,vx:Math.cos(a)*150,vy:Math.sin(a)*150,rad:(64+lv*11)*st.area,t:4.5*st.duration,dps:(26+lv*16)*st.power,turn:rnd(1,2)}); }
         break; }
     }
   }
   if(S.projs.length + S.strikes.length > _projBefore) S.atkT = 0.14; /* 発射の反動（見た目のみ） */
   /* タレット射撃 */
   for(const t of S.turrets){ t.atkT-=dt; t.recoilT=Math.max(0,(t.recoilT||0)-dt);
-    if(t.atkT<=0){ const tgt=nearest(t.x,t.y,430**2); if(tgt){ t.atkT=0.5; t.recoilT=0.16; t.ang=Math.atan2(tgt.y-t.y,tgt.x-t.x);
+    if(t.atkT<=0){ const tgt=nearest(t.x,t.y,500**2); if(tgt){ t.atkT=0.42; t.recoilT=0.16; t.ang=Math.atan2(tgt.y-t.y,tgt.x-t.x);
       const a=Math.atan2(tgt.y-t.y,tgt.x-t.x);
-      S.projs.push({kind:'bolt',src:'turret',x:t.x,y:t.y-14,vx:Math.cos(a)*600,vy:Math.sin(a)*600,dmg:(11+t.lv*7)*st.power,r:8,t:0.9,pierce:0,c:'#ffe082'}); } } }
+      S.projs.push({kind:'bolt',src:'turret',x:t.x,y:t.y-14,vx:Math.cos(a)*600,vy:Math.sin(a)*600,dmg:(15+t.lv*9)*st.power,r:8,t:0.9,pierce:0,c:'#ffe082'}); } } }
 }
 
 /* ============ 敵行動 ============ */
-function enemyShoot(e, speed, dmgMul=1, spread=0){ const a=Math.atan2(S.py-e.y,S.px-e.x)+spread;
+function enemyShoot(e, speed, dmgMul=1, spread=0){ if(S.eprojs.length>240) return; const a=Math.atan2(S.py-e.y,S.px-e.x)+spread;
   S.eprojs.push({x:e.x,y:e.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,dmg:e.dmg*0.75*dmgMul,r:10,t:4}); }
 function updateEnemy(e, dt){
   e.flash-=dt; e.touchCd-=dt; e.orbitCd=(e.orbitCd||0)-dt; e.wob+=dt*6;
@@ -757,8 +916,8 @@ function updateEnemy(e, dt){
       case 'fast': sp*=1+0.25*Math.sin(S.t*3+e.wob); break;
     }
   }
-  if(d>980 && !e.elite && !e.boss){ const p=spawnPos(); e.x=p.x; e.y=p.y; return; }
-  if(d>520) sp*=1.45; /* 遠い敵は追いつく（逃げ切り停滞と画面外飽和の防止） */
+  if(d>860 && !e.elite && !e.boss){ const p=spawnPos(); e.x=p.x; e.y=p.y; return; }
+  if(d>520) sp*=1.6; /* 遠い敵は追いつく（逃げ切り停滞と画面外飽和の防止） */
   if(!hold && d>e.r+14){ e.x+=mvx*sp*dt; e.y+=mvy*sp*dt; }
   e.x+=e.kx; e.y+=e.ky; e.kx*=0.72; e.ky*=0.72;
   if(d<e.r+18 && e.touchCd<=0){ e.touchCd=0.7; hurtPlayer(e.dmg, e.x, e.y);
@@ -812,6 +971,7 @@ function update(dt){
   for(const a of S.after) a.t-=dt; S.after=S.after.filter(a=>a.t>0);
   for(const g of S.ghosts) g.t-=dt; S.ghosts=S.ghosts.filter(g=>g.t>0);
   if(Math.abs(mx)>0.1) S.face=mx>0?1:-1;
+  if(S.moving && !meta.seenHint.move){ meta.seenHint.move=1; saveMeta(); hideHint(); }
   if(S.moving){ S.walkT+=dt*11;
     if(Math.random()<0.35 && S.parts.length<320) S.parts.push({x:S.px+rnd(-8,8),y:S.py+26,vx:-mx*40,vy:20,t:0.35,c:'#37e0ff'}); }
   S.hp=Math.min(S.maxHp,S.hp+st.regen*dt); S.hurtCd-=dt;
@@ -823,22 +983,34 @@ function update(dt){
   if(chIdx!==S.chapter){ S.chapter=chIdx;
     if(S.t>5 && !(chIdx===9 && !S.endless)) banner(CHAPTERS[chIdx].name);
     const pat=CHAPTERS[chIdx].pattern;
-    if(pat && !S.patternDone[chIdx]){ S.patternDone[chIdx]=1; setTimeout(()=>{ if(S && S.mode==='play') spawnPattern(pat); }, 2600); } }
+    if(pat && !S.patternDone[chIdx]){ S.patternDone[chIdx]=1;
+      S.pendingPattern={type:pat, at:S.t+2.6}; } }
+  if(S.pendingPattern && S.t>=S.pendingPattern.at){
+    const pat=S.pendingPattern.type; S.pendingPattern=null; spawnPattern(pat); }
+  if(S.pendingBooms.length){ const due=S.pendingBooms.filter(b=>S.t>=b.at);
+    S.pendingBooms=S.pendingBooms.filter(b=>S.t<b.at);
+    for(const b of due) explode(b.x,b.y,b.rad,b.dmg,b.chain,b.evo); }
   /* スポーン: 章のレート（体/秒）で蓄積し、同時敵数キャップで飽和させない */
   const ch=chapterAt(S.t);
   const rate=S.endless ? ch.rate+Math.max(0,S.t/60-10)*0.35 : ch.rate;
   S.spawnAcc=Math.min(2.5, S.spawnAcc+rate*dt);
   while(S.spawnAcc>=1 && S.enemies.length<200){ S.spawnAcc-=1; spawnEnemy(pickKind()); }
   /* エリート: 45秒間隔（深淵は40秒）で30種をまんべんなく */
-  if(S.t>=S.eliteT && !S.cleared){
-    if(S.boss){ S.eliteT=S.t+20; } /* ボス戦中はエリートを重ねない */
-    else { S.eliteT+=S.stageId==='abyss'?40:45;
+  if(S.t>=S.eliteT && !(S.cleared && S.clearT>0)){
+    const nextBossT = S.endless ? (S.nextEndlessBossT||1e9)
+      : (S.bossIdx<MID_BOSS_TIMES.length ? MID_BOSS_TIMES[S.bossIdx]
+        : (!S.finalSpawned ? FINAL_BOSS_TIME : 1e9));
+    if(S.boss || nextBossT-S.t<16){ S.eliteT=S.t+18; } /* ボス戦・ボス直前は重ねない */
+    else { S.eliteT+=S.t>=420?42:(S.stageId==='abyss'?40:45);
       const pool=elitePool(false); if(pool.length) spawnElite(pick(pool)); } }
   /* 中ボス 3:00/5:00/7:00、最終ボス 9:00 */
-  if(!S.endless && S.bossIdx<MID_BOSS_TIMES.length && S.t>=MID_BOSS_TIMES[S.bossIdx] && !S.boss){
+  if(!S.endless && S.t<FINAL_BOSS_TIME && S.bossIdx<MID_BOSS_TIMES.length && S.t>=MID_BOSS_TIMES[S.bossIdx] && !S.boss){
     S.bossIdx++; const pool=elitePool(true);
     spawnElite(pool.length?pick(pool):ELITES.find(d=>d.boss&&d.id!=='finalboss'), true); }
-  if(!S.endless && !S.finalSpawned && S.t>=FINAL_BOSS_TIME) spawnFinalBoss();
+  if(!S.endless && !S.finalSpawned && S.t>=FINAL_BOSS_TIME){
+    if(S.boss){ if(!S.finalWarned){ S.finalWarned=true;
+      banner('⚠ 最終ボスが接近中…中ボスを倒せ！',true); } }
+    else spawnFinalBoss(); }
   if(S.endless && S.t>=(S.nextEndlessBossT||1e9) && !S.boss){ S.nextEndlessBossT=S.t+180;
     const pool=elitePool(true); spawnElite(pool.length?pick(pool):ELITES.find(d=>d.boss&&d.id!=='finalboss'), true); }
   /* 最終ボスの段階変化と10分超過の激昂 */
@@ -901,8 +1073,10 @@ function update(dt){
   for(const z of S.zones){ z.t-=dt;
     if(z.kind==='tornado'){ z.turn-=dt; if(z.turn<=0){ z.turn=rnd(0.8,1.6); const a=rnd(0,TAU); z.vx=Math.cos(a)*140; z.vy=Math.sin(a)*140; }
       z.x+=z.vx*dt; z.y+=z.vy*dt; }
-    if(z.kind==='epoison'){ if(Math.hypot(S.px-z.x,S.py-z.y)<z.rad){ S.hp-=z.dps*dt; S.hurtCd=Math.max(S.hurtCd,0.05);
-        if(S.hp<=0){ hurtPlayer(9999); } } }
+    if(z.kind==='epoison'){ if(Math.hypot(S.px-z.x,S.py-z.y)<z.rad && !(S.cleared&&S.clearT>0)){
+        const pd=Math.max(0,z.dps-S.stats.armor*0.5)*dt;
+        S.hp-=pd; S.dmgTaken=(S.dmgTaken||0)+pd; S.hurtVisT=Math.max(S.hurtVisT,0.12);
+        if(S.hp<=0) handleDeath(); } }
     else if(z.kind==='mine'){ const e=nearest(z.x,z.y,(z.rad+16)**2);
       if(e){ z.done=true; explode(z.x,z.y,z.rad+26,z.dps,0); } }
     else { if(z.kind==='blackhole' && S.parts.length<300 && Math.random()<0.8){ const a=rnd(0,TAU);
@@ -967,7 +1141,7 @@ function update(dt){
 }
 function explode(x,y,rad,dmg,chain,evo=false){ S.booms.push({x,y,rad,t:0.32,kind:evo?'evo_boom':'boom'}); S.shake=Math.max(S.shake,3.5);
   burst(x,y,'#ff9100',14,320); beep(90,0.2,'triangle',0.045); aoe(x,y,rad,dmg,18);
-  if(chain>0){ const e=nearest(x,y,320**2); if(e) setTimeout(()=>{ if(S) explode(e.x,e.y,rad*0.85,dmg*0.7,chain-1,evo); },130); } }
+  if(chain>0){ const e=nearest(x,y,320**2); if(e) S.pendingBooms.push({x:e.x,y:e.y,rad:rad*0.85,dmg:dmg*0.7,chain:chain-1,evo,at:S.t+0.13}); } }
 function applyPickup(kind){
   if(kind==='heal'){ heal(50); banner('💖 HP回復！'); }
   else if(kind==='magnet'){ for(const g of S.gems) g.vacuum=true; banner('🧲 ジェム全吸引！'); }
@@ -976,26 +1150,34 @@ function applyPickup(kind){
   else if(kind==='haste'){ S.cds={}; banner('⏩ 全スキル再使用可能！'); }
   beep(1174,0.16,'triangle',0.04);
 }
-function updateHud(){ $('hpBar').style.width=(S.hp/S.maxHp*100)+'%';
-  const hg=$('hpGhost'); if(hg) hg.style.width=(S.hp/S.maxHp*100)+'%';
-  $('hpLabel').textContent=`HP ${Math.ceil(S.hp)}/${S.maxHp}`;
-  $('xpBar').style.width=Math.min(100,S.xp/S.xpNext*100)+'%'; $('lvLabel').textContent='Lv '+S.level;
-  $('timer').textContent=fmt(S.t); $('kills').textContent='撃破 '+S.kills;
+function updateHud(force=false){
+  const c=S._hudCache||(S._hudCache={});
+  const set=(k,v,fn)=>{ if(force||c[k]!==v){ c[k]=v; fn(v); } };
+  const hpPct=Math.round(S.hp/S.maxHp*1000)/10;
+  set('hp',hpPct,v=>{ $('hpBar').style.width=v+'%';
+    const hg=$('hpGhost'); if(hg) hg.style.width=v+'%'; });
+  set('hpLabel',`${Math.ceil(S.hp)}/${S.maxHp}`,v=>$('hpLabel').textContent='HP '+v);
+  set('xp',Math.round(Math.min(100,S.xp/S.xpNext*100)*2)/2,v=>$('xpBar').style.width=v+'%');
+  set('lv',S.level,v=>$('lvLabel').textContent='Lv '+v);
+  set('timer',Math.floor(S.t),v=>$('timer').textContent=fmt(v));
+  set('kills',S.kills,v=>$('kills').textContent='撃破 '+v);
+  if(!S.boss) $('bossWrap').classList.add('hidden');
   const goal=$('goal');
   if(goal){ let g='';
-    if(S.cleared) g='🎉 クリア！';
+    if(S.cleared && !S.endless) g='🎉 クリア！';
     else if(S.endless) g=`∞ エンドレス ${fmt(S.t)}`;
     else if(S.boss && S.boss.final) g='⚔️ 最終ボスを倒せ！';
     else if(S.boss) g='⚔️ ボスを倒せ！';
-    else if(S.bossIdx<MID_BOSS_TIMES.length) g=`次のボスまで ${fmt(MID_BOSS_TIMES[S.bossIdx]-S.t)}`;
-    else if(!S.finalSpawned) g=`最終ボスまで ${fmt(FINAL_BOSS_TIME-S.t)}`;
+    else if(S.bossIdx<MID_BOSS_TIMES.length) g=`次のボスまで ${fmt(Math.max(0,MID_BOSS_TIMES[S.bossIdx]-S.t))}`;
+    else if(!S.finalSpawned) g=`最終ボスまで ${fmt(Math.max(0,FINAL_BOSS_TIME-S.t))}`;
     else g='⚔️ 最終ボスを倒せ！';
-    if(goal.textContent!==g) goal.textContent=g; }
+    set('goal',g,v=>goal.textContent=v); }
   const cb=$('combo');
-  if(S.combo>=10){ cb.classList.remove('hidden'); cb.textContent=`${S.combo} COMBO${S.combo>=50?' 🔥':''}`;
+  if(S.combo>=10){ cb.classList.remove('hidden');
+    set('combo',S.combo,v=>cb.textContent=`${v} COMBO${v>=50?' 🔥':''}`);
     if(S._comboShown!==S.combo && AT-(S._comboPopAt||0)>0.28){ S._comboShown=S.combo; S._comboPopAt=AT;
       try{ cb.animate([{transform:'scale(1.45) rotate(-3deg)'},{transform:'scale(1) rotate(0deg)'}],{duration:190,easing:'cubic-bezier(.2,1.6,.4,1)'}); }catch(_){} } }
-  else { cb.classList.add('hidden'); S._comboShown=0; } }
+  else { cb.classList.add('hidden'); S._comboShown=0; c.combo=0; } }
 function updateWeaponIcons(){
   const w=Object.entries(S.weapons).map(([k,v])=>
     `<div class="wicon" style="${S.evos['evo_'+k]?'border-color:#ffd740':''}">${iconHtml(WICON[k],WEAPONS[k].icon)}<small>${v}</small></div>`);
@@ -1007,6 +1189,19 @@ function updateWeaponIcons(){
   const pel=$('passiveIcons'); if(pel) pel.innerHTML=ps.join('');
 }
 
+/* 武器の数値情報（3択で次Lvの目安を表示） */
+const WEAPON_DMG = {blade:[37,52,67,82,97],bolt:[19,26,33,40,47],orbit:[23,32,41,50,59],
+  thunder:[32,44,56,68,80],bomb:[56,78,100,122,144],missile:[26,36,46,56,66],aura:[18,26,34,42,50],
+  boomer:[34,48,62,76,90],chain:[28,39,50,61,72],poison:[34,48,62,76,90],meteor:[46,62,78,94,110],
+  laser:[50,70,90,110,130],drone:[15,21,27,33,39],wave:[40,56,72,88,104],frost:[46,66,86,106,126],
+  flame:[33,46,59,72,85],axe:[42,58,74,90,106],shuriken:[15,21,27,33,39],spear:[52,72,92,112,132],
+  cross:[50,70,90,110,130],blackhole:[56,78,100,122,144],turret:[24,33,42,51,60],wolf:[25,35,45,55,65],
+  mine:[58,80,102,124,146],tornado:[42,58,74,90,106]};
+function weaponInfo(id, lv, evo=false){ const d=WEAPON_DMG[id]; if(!d) return '';
+  const cur=lv>0?d[Math.min(4,lv-1)]:0, nxt=d[Math.min(4,lv)];
+  const cd=WEAPONS[id].cd?`間隔${WEAPONS[id].cd}秒`:'常時発動';
+  return evo?`威力目安 ${nxt}→進化で大幅強化・${cd}`
+    : lv?`威力目安 ${cur}→${nxt}・${cd}`:`威力目安 ${nxt}・${cd}`; }
 /* ============ レベルアップ / 宝箱 ============ */
 function skillPool(){
   const pool=[];
@@ -1022,7 +1217,7 @@ function skillPool(){
       recipe=S.evos[eid] ? `🌟 ${ev.name} 進化済み`
         : `進化「${ev.name.replace('進化：','')}」条件：武器Lv5＋${STATS[ev.need].name}Lv3（現在 ${STATS[ev.need].name}Lv${S.statLv[ev.need]||0}）`; }
     pool.push({type:'weapon',id,lv:lv+1,icon:iconHtml(WICON[id],w.icon),name:w.name,
-      desc:lv?w.desc+'（強化）':'NEW! '+w.desc, recipe,
+      desc:lv?w.desc+'（強化）':'NEW! '+w.desc, recipe, info:weaponInfo(id,lv),
       w:lv?(lv===4?14:11):(S.t<120?6:3.5)}); }
   for(const [id,st] of Object.entries(STATS)){ const lv=S.statLv[id]||0, max=st.max||5;
     if(lv>=max) continue;
@@ -1032,43 +1227,50 @@ function skillPool(){
     let w=needPassives.has(id)?(lv?12:9):(lv?7:3.5);
     if(needFor && S.weapons[needFor.base]>=4) w*=1.9;
     if(needFor && lv===2) w*=1.5;
-    pool.push({type:'stat',id,lv:lv+1,icon:st.icon,name:st.name,desc:st.desc,recipe,w}); }
+    pool.push({type:'stat',id,lv:lv+1,icon:iconHtml(PASSIVE_ICON[id],st.icon),name:st.name,desc:st.desc,recipe,w:w*(needFor?1+S.stats.luck*0.08:1)}); }
   for(const [id,ev] of Object.entries(EVOS)){
     if(!S.evos[id] && (S.weapons[ev.base]||0)>=5 && (S.statLv[ev.need]||0)>=3)
       pool.push({type:'evo',id,lv:1,icon:iconHtml(EICON[id],ev.icon),name:ev.name,
-        desc:ev.desc, recipe:'🌟 進化条件達成！', w:60}); }
+        desc:ev.desc, recipe:'🌟 進化条件達成！', info:weaponInfo(ev.base,5,true), w:60+S.stats.luck*12}); }
   return pool;
 }
-const FALLBACK_PICKS = [
+function fallbackPicks(){ const amt=Math.round(60*(1+S.stats.luck*0.1));
+  return [
   {type:'heal',id:'heal',lv:0,icon:'💖',name:'HP回復',desc:'HPを60回復する',w:1},
-  {type:'souls',id:'souls',lv:0,icon:'💎',name:'ソウル獲得',desc:'ソウル +60（メタ強化・解放に使用）',w:1},
+  {type:'souls',id:'souls',lv:0,icon:'💎',name:'ソウル獲得',amount:amt,desc:`ソウル +${amt}（メタ強化・解放に使用）`,w:1},
   {type:'reroll',id:'reroll',lv:0,icon:'🎲',name:'リロール補充',desc:'リロール回数 +2',w:1},
-];
+  ]; }
 function drawPicks(n=3){ const pool=skillPool(), picks=[];
   while(picks.length<n && pool.length){
     let total=0; for(const p of pool) total+=p.w;
     let r=Math.random()*total, idx=0;
     for(let i=0;i<pool.length;i++){ r-=pool[i].w; if(r<=0){ idx=i; break; } }
     picks.push(pool.splice(idx,1)[0]); }
-  for(const f of FALLBACK_PICKS){ if(picks.length>=n) break;
+  for(const f of fallbackPicks()){ if(picks.length>=n) break;
     picks.push({...f, icon:f.type==='souls'?iconHtml('fx_gem3','💎'):f.icon}); }
   return picks; }
 function showChoices(title, picks, onPick){
-  S._picks=picks;
+  S._picks=picks; S._choiceAt=performance.now(); let picked=false;
   $('levelTitle').textContent=title;
   $('choices').innerHTML='';
   picks.forEach((p,idx)=>{ const b=document.createElement('button');
     b.className='choice'+(p.type==='evo'?' evo':''); b.type='button';
     b.style.animationDelay=(idx*0.09)+'s';
-    b.innerHTML=`<div class="ic">${p.icon}</div><div><div class="nm">${p.name} <span class="lv">${p.type==='evo'?'EVOLUTION':p.lv?'Lv'+p.lv:''}</span></div><div class="ds">${p.desc}</div>${p.recipe?`<div class="recipe${p.type==='evo'?' done':''}">${p.recipe}</div>`:''}</div>`;
-    b.onclick=()=>onPick(p); $('choices').appendChild(b); });
+    b.innerHTML=`<div class="ic">${p.icon}</div><div><div class="nm">${p.name} <span class="lv">${p.type==='evo'?'EVOLUTION':p.lv?'Lv'+p.lv:''}</span></div><div class="ds">${p.desc}</div>${p.info?`<div class="info">${p.info}</div>`:''}${p.recipe?`<div class="recipe${p.type==='evo'?' done':''}">${p.recipe}</div>`:''}</div>`;
+    b.onclick=()=>{ if(picked || performance.now()-S._choiceAt<320) return; picked=true;
+      $('choices').querySelectorAll('button').forEach(x=>x.disabled=true); onPick(p); };
+    $('choices').appendChild(b); });
   $('levelScreen').classList.remove('hidden');
 }
-function openLevelUp(){ S.mode='level'; S.levelPopAt=AT; beep(784,0.15,'triangle',0.04);
+function openLevelUp(){ S.mode='level'; needsDraw=true; S.levelPopAt=AT; beep(784,0.15,'triangle',0.04);
+  const sub=$('levelSub');
+  if(sub) sub.textContent = meta.seenHint.level ? 'スキルを1つ選んでね'
+    : '武器6枠・パッシブ6枠。進化条件（武器Lv5＋対応パッシブLv3）を狙おう！';
+  if(!meta.seenHint.level){ meta.seenHint.level=1; saveMeta(); }
   burst(S.px,S.py,'#ffe082',22,260);
   for(const g of S.gems) g.vacuum=true; /* レベルアップで全ジェム吸引 */
   const picks=drawPicks(3);
-  const rb=$('rerollBtn');
+  const rb=$('rerollBtn'); rb.classList.remove('hidden');
   rb.textContent=`🎲 リロール（残り${S.rerolls}）`; rb.disabled=S.rerolls<=0;
   rb.onclick=()=>{ if(S.rerolls>0){ S.rerolls--; openLevelUp(); } };
   showChoices('LEVEL UP!', picks, p=>{ applyPick(p); S.pendingLevels--;
@@ -1077,7 +1279,7 @@ function openLevelUp(){ S.mode='level'; S.levelPopAt=AT; beep(784,0.15,'triangle
     else if(S.pendingLevels>0) openLevelUp();
     else { S.mode='play'; lastT=performance.now(); } });
 }
-function openChest(){ S.mode='level'; S.chestQueue--; beep(1046,0.2,'triangle',0.05);
+function openChest(){ S.mode='level'; needsDraw=true; S.chestQueue--; beep(1046,0.2,'triangle',0.05);
   const pool=skillPool();
   const evoPicks=pool.filter(p=>p.type==='evo');
   const picks=[], seen=new Set();
@@ -1087,10 +1289,14 @@ function openChest(){ S.mode='level'; S.chestQueue--; beep(1046,0.2,'triangle',0
   else { const upgrades=pool.filter(p=>p.type==='weapon' && S.weapons[p.id]);
     if(upgrades.length) add(pick(upgrades)); } /* なければ所持武器強化を保証 */
   let guard=0;
-  while(picks.length<3 && guard++<12) for(const p of drawPicks(3)) add(p);
-  picks.push({type:'souls',id:'souls',lv:0,icon:iconHtml('fx_gem3','💎'),name:'ソウル大量獲得',
-    desc:`ソウル +${Math.round(80*(1+S.stats.luck*0.2))}（メタ強化・解放に使用）`});
-  const rb=$('rerollBtn'); rb.textContent='🎁 宝箱報酬を選んでね'; rb.disabled=true; rb.onclick=null;
+  while(picks.length<3 && guard++<12) for(const p of drawPicks(3))
+    if(p.type!=='souls') add(p); /* 固定ソウル枠と重複させない */
+  for(const f of fallbackPicks()){ if(picks.length>=3) break;
+    if(f.type!=='souls') add({...f,icon:f.icon}); }
+  const chestAmt=Math.round(80*(1+S.stats.luck*0.1));
+  picks.push({type:'souls',id:'souls',lv:0,amount:chestAmt,icon:iconHtml('fx_gem3','💎'),name:'ソウル大量獲得',
+    desc:`ソウル +${chestAmt}（メタ強化・解放に使用）`});
+  const rb=$('rerollBtn'); rb.classList.add('hidden'); rb.onclick=null;
   showChoices('🎁 宝箱！', picks, p=>{ applyPick(p);
     $('levelScreen').classList.add('hidden');
     if(S.chestQueue>0) openChest();
@@ -1103,20 +1309,20 @@ function applyPick(p){ S.levelPopAt=AT;
   else if(p.type==='weapon'){ S.weapons[p.id]=p.lv; updateWeaponIcons(); }
   else if(p.type==='evo'){ S.evos[p.id]=1; banner(`🌟 ${EVOS[p.id].name}！`); S.shake=Math.max(S.shake,5);
     burst(S.px,S.py,'#ffd740',36,360); updateWeaponIcons(); }
-  else if(p.type==='souls'){ meta.souls+=Math.round(80*(1+S.stats.luck*0.2)); saveMeta(); }
+  else if(p.type==='souls'){ const amt=p.amount||80; meta.souls+=amt; S.soulsEarned+=amt; meta.life.souls+=amt; saveMeta(); banner(`💎 ソウル+${amt}`); }
   else { S.statLv[p.id]=p.lv; const st=S.stats;
-    if(p.id==='power') st.power*=1.12; if(p.id==='speed') st.speed*=1.08;
+    if(p.id==='power') st.power*=1.10; if(p.id==='speed') st.speed*=1.08;
     if(p.id==='magnet') st.magnet*=1.40; if(p.id==='haste') st.haste*=0.92;
-    if(p.id==='area') st.area*=1.12; if(p.id==='regen') st.regen+=0.6;
+    if(p.id==='area') st.area*=1.10; if(p.id==='regen') st.regen+=0.6;
     if(p.id==='armor') st.armor+=2; if(p.id==='vital'){ S.maxHp+=25; heal(30); }
     if(p.id==='crit') st.crit+=0.06; if(p.id==='critdmg') st.critdmg+=0.35;
-    if(p.id==='lifesteal') st.lifesteal+=0.002; if(p.id==='dodge') st.dodge+=0.05;
+    if(p.id==='lifesteal') st.lifesteal+=0.002; if(p.id==='dodge') st.dodge+=0.04;
     if(p.id==='xpgain') st.xpgain*=1.12; if(p.id==='luck') st.luck+=1;
-    if(p.id==='duration') st.duration*=1.2; if(p.id==='multi') st.multi+=1;
-    if(p.id==='knock') st.knock*=1.35; if(p.id==='thorns') st.thorns+=18;
+    if(p.id==='duration') st.duration*=1.15; if(p.id==='multi') st.multi+=1;
+    if(p.id==='knock') st.knock*=1.25; if(p.id==='thorns') st.thorns+=18;
     if(p.id==='shield'){ st.shieldMax=p.lv; st.shieldCd=0; }
-    if(p.id==='healup') st.healup*=1.35; if(p.id==='greed') st.greed*=1.25;
-    if(p.id==='proj') st.proj*=1.18; if(p.id==='growth') st.growth+=1;
+    if(p.id==='healup') st.healup*=1.3; if(p.id==='greed') st.greed=Math.min(2, Math.round((st.greed+0.2)*100)/100);
+    if(p.id==='proj') st.proj*=1.15; if(p.id==='growth') st.growth+=1;
     if(p.id==='revive') S.revives+=1;
     updateWeaponIcons(); }
   beep(1046,0.12,'triangle',0.04); updateHud();
@@ -1129,13 +1335,30 @@ function titleOf(){ if(S.cleared && S.t<600) return '👑 終焉を討ちし者'
   if(S.level>=30) return '📈 成長の鬼';
   if(S.eliteCount>=8) return '⚔️ エリートハンター';
   return '🌙 夜を駆ける者'; }
-function endRun(cleared){ if(S.mode==='result') return; S.mode='result'; updateHud(); recordRun();
+function nextUnlockText(){ const cands=[];
+  for(const [id,st] of Object.entries(STAGES)) if(!stageUnlocked(id)) cands.push([st.cost,st.name]);
+  for(const [id,ch] of Object.entries(CHARS)) if(!charUnlocked(id)) cands.push([ch.cost,ch.name]);
+  for(const [id,cost] of Object.entries(LOCKED_WEAPONS)) if(!weaponUnlocked(id)) cands.push([cost,WEAPONS[id].name]);
+  if(!cands.length) return '🔓 解放要素は全て解放済み！';
+  cands.sort((a,b)=>a[0]-b[0]); const [cost,name]=cands[0];
+  return meta.souls>=cost ? `🔓 「${name}」を解放できるよ！（💎${cost}）`
+    : `次の解放「${name}」まであと 💎${cost-meta.souls}`; }
+function endRun(cleared){ if(!S || S.mode==='result') return;
+  if(S.cleared) cleared=true;
+  S.mode='result'; needsDraw=true; hideHint(); updateHud(); recordRun();
+  $('bossWrap').classList.add('hidden');
   $('resultTitle').textContent=cleared?'🎉 最終ボス撃破クリア！':'💀 GAME OVER';
-  $('resultStats').innerHTML=`生存時間 <b data-count-time="${Math.floor(S.t)}">${fmt(0)}</b><br>レベル <b>Lv <span data-count="${S.level}">0</span></b> ／ 撃破数 <b data-count="${S.kills}">0</b><br>`+
-    `最大コンボ <b data-count="${S.maxCombo}">0</b> ／ ボス撃破 <b data-count="${S.bossKills}">0</b> ／ 進化 <b data-count="${Object.keys(S.evos).length}">0</b>種<br>獲得ソウル <b>💎<span data-count="${S.soulsEarned}">0</span></b><br>`+
+  const newRec=[];
+  if(S.prevBest){ if(Math.floor(S.t)>S.prevBest.time && S.prevBest.time>0) newRec.push('最高生存時間');
+    if(S.level>S.prevBest.level && S.prevBest.level>0) newRec.push('最高レベル'); }
+  const achHtml=S.newAchs.length?`<div class="achGot">🏆 実績解放！ ${S.newAchs.map(a=>`${a.icon}${a.name}（💎+${a.soul}）`).join('／')}</div>`:'';
+  $('resultStats').innerHTML=`生存時間 <b data-count-time="${Math.floor(S.t)}">${fmt(0)}</b>${S.prevBest?.time?`（ベスト ${fmt(S.prevBest.time)}）`:''}<br>レベル <b>Lv <span data-count="${S.level}">0</span></b> ／ 撃破数 <b data-count="${S.kills}">0</b><br>`+
+    `最大コンボ <b data-count="${S.maxCombo}">0</b> ／ ボス撃破 <b data-count="${S.bossKills}">0</b> ／ 進化 <b data-count="${Object.keys(S.evos).length}">0</b>種<br>獲得ソウル <b>💎<span data-count="${S.soulsEarned}">0</span></b>（所持 💎${meta.souls}）<br>`+
+    (newRec.length?`<div class="newRec">✨ 新記録：${newRec.join('・')}！</div>`:'')+achHtml+
+    `<div class="nextUnlock">${nextUnlockText()}</div>`+
     `<b>${titleOf()}</b><br>${buildHtml(true)}`;
   { const t0=performance.now(), els=$('resultStats').querySelectorAll('[data-count],[data-count-time]');
-    const tick=now=>{ if(!S || S.mode!=='result') return;
+    const gen=runGen; const tick=now=>{ if(!S || S.mode!=='result' || gen!==runGen) return;
       const k=easeOutCubic((now-t0)/950);
       els.forEach(el=>{ if(el.dataset.countTime!==undefined) el.textContent=fmt(Math.floor(+el.dataset.countTime*k));
         else el.textContent=Math.floor(+el.dataset.count*k); });
@@ -1170,11 +1393,11 @@ function draw(){
     const g=c.getContext('2d'), fg=g.createRadialGradient(128,128,8,128,128,128);
     fg.addColorStop(0,S.stage.fog+'0.13)'); fg.addColorStop(1,S.stage.fog+'0)');
     g.fillStyle=fg; g.fillRect(0,0,256,256); draw._fog=c; draw._fogStage=S.stageId; }
-  for(let i=0;i<5;i++){ const fx=((i*397-camX*0.32+AT*9*(i%2?1:-1))%(W+520)+(W+520))%(W+520)-260;
+  for(let i=0;i<3;i++){ const fx=((i*397-camX*0.32+AT*9*(i%2?1:-1))%(W+520)+(W+520))%(W+520)-260;
     const fy=((i*281-camY*0.32)%(H+420)+(H+420))%(H+420)-210+Math.sin(AT*0.24+i*1.7)*22;
     ctx.drawImage(draw._fog,fx-230,fy-230,460,460); }
   ctx.save(); ctx.globalCompositeOperation='lighter';
-  for(let i=0;i<42;i++){ const mx=((i*173.3-camX*0.55+AT*(7+(i%3)*4))%(W+40)+(W+40))%(W+40)-20;
+  for(let i=0;i<28;i++){ const mx=((i*173.3-camX*0.55+AT*(7+(i%3)*4))%(W+40)+(W+40))%(W+40)-20;
     const my=((i*269.7-camY*0.55-AT*5)%(H+40)+(H+40))%(H+40)-20+Math.sin(AT*0.9+i*2.1)*7;
     ctx.globalAlpha=0.10+0.13*(0.5+0.5*Math.sin(AT*1.7+i*2.7));
     ctx.fillStyle=i%4?S.stage.mote[0]:S.stage.mote[1];
@@ -1392,9 +1615,9 @@ function draw(){
         ctx.closePath(); ctx.fill(); ctx.restore(); }
       ctx.fillStyle='rgba(0,0,0,0.65)'; ctx.fillRect(e.x-30,e.y-e.r-24,60,7);
       ctx.fillStyle='#ff5252'; ctx.fillRect(e.x-30,e.y-e.r-24,60*Math.max(0,e.hp/e.maxHp),7);
-      ctx.font='bold 11px system-ui'; ctx.textAlign='center'; ctx.fillStyle='#ffe082';
-      ctx.strokeStyle='rgba(0,0,0,0.8)'; ctx.lineWidth=3;
-      ctx.strokeText(e.name||'',e.x,e.y-e.r-30); ctx.fillText(e.name||'',e.x,e.y-e.r-30); } }
+      if(!e.boss){ ctx.font='bold 11px system-ui'; ctx.textAlign='center'; ctx.fillStyle='#ffe082';
+        ctx.strokeStyle='rgba(0,0,0,0.8)'; ctx.lineWidth=3;
+        ctx.strokeText(e.name||'',e.x,e.y-e.r-30); ctx.fillText(e.name||'',e.x,e.y-e.r-30); } } }
   /* 死亡ゴースト（弾けて消える） */
   for(const g of S.ghosts||[]){ if(!inView(g.x,g.y,160)) continue;
     const k=1-g.t/g.max, im=imgs[g.art];
@@ -1579,7 +1802,7 @@ function draw(){
   if(S.stats.shieldMax>0){
     /* バリア: 展開→薄いドームで待機→被弾で衝撃波紋→割れて充填し直す */
     const ready=S.stats.shieldCd<=0;
-    const cdMax=14-(S.statLv.shield||0)*1.6;
+    const cdMax=16-(S.statLv.shield||0)*2;
     const charge=ready?1:clamp01(1-S.stats.shieldCd/cdMax);
     const deploy=S.shieldDeployT>0?1-S.shieldDeployT/0.45:1;
     if(ready || S.shieldPopT>0 || charge>0.55){
@@ -1641,17 +1864,49 @@ function draw(){
     ctx.fillStyle=e.boss?'#ff2e63':'#ffd740'; ctx.shadowColor=ctx.fillStyle; ctx.shadowBlur=10;
     ctx.beginPath(); ctx.moveTo(16,0); ctx.lineTo(-8,-10); ctx.lineTo(-8,10); ctx.closePath(); ctx.fill();
     ctx.restore(); }
-  const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.42,W/2,H/2,Math.max(W,H)*0.75);
-  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(5,0,20,0.55)');
-  ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+  if(!draw._vg || draw._vgW!==W || draw._vgH!==H){
+    const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.42,W/2,H/2,Math.max(W,H)*0.75);
+    vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(5,0,20,0.55)');
+    draw._vg=vg; draw._vgW=W; draw._vgH=H; }
+  ctx.fillStyle=draw._vg; ctx.fillRect(0,0,W,H);
   if(S.hurtVisT>0){ ctx.fillStyle=`rgba(255,0,60,${0.16*(S.hurtVisT/0.34)})`; ctx.fillRect(0,0,W,H); }
   if(S.hp<S.maxHp*0.3 && S.mode==='play'){ ctx.fillStyle=`rgba(255,0,40,${0.05+0.04*Math.sin(S.t*6)})`; ctx.fillRect(0,0,W,H); }
 }
 function loop(now){ raf=requestAnimationFrame(loop); if(!S) return;
-  const dt=Math.min(0.05,(now-lastT)/1000); lastT=now; AT+=dt;
-  if(S.mode==='play') update(dt);
-  if(S) draw(); }
+  const dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
+  if(S.mode==='play'){ AT+=dt; update(dt); if(S) draw(); }
+  else if(needsDraw){ needsDraw=false; draw(); } /* ポーズ/選択/結果中は描画を止めて電池を節約 */ }
+document.addEventListener('visibilitychange',()=>{ if(document.hidden){
+  if(S && S.mode==='play') pauseGame();
+  for(const k of Object.keys(keys)) keys[k]=false; joy=null; $('stick').classList.add('hidden');
+  recordRun(); saveMeta(); } });
+addEventListener('blur',()=>{ for(const k of Object.keys(keys)) keys[k]=false; });
+addEventListener('pagehide',()=>{ recordRun(); saveMeta(); });
+function dexHtml(tab){
+  if(tab==='ach'){ const got=ACHS.filter(a=>meta.ach[a.id]).length;
+    return `<div class="dexHead">実績 ${got}/${ACHS.length}（累計撃破${meta.life.kills}・ボス${meta.life.bossKills}・クリア${meta.life.clears}回）</div>`+
+      ACHS.map(a=>`<div class="dexRow${meta.ach[a.id]?' got':''}"><span class="dic">${a.icon}</span><div><b>${a.name}</b> <span class="lv">💎${a.soul}</span><div class="ds">${a.desc}${meta.ach[a.id]?'':'（未達成）'}</div></div></div>`).join(''); }
+  if(tab==='enemy'){ return `<div class="dexHead">エリート/ボス ${ELITES.length}種</div>`+
+      ELITES.map(e=>`<div class="dexRow"><span class="dic">${iconHtml(e.art,'👹')}</span><div><b>${e.name}</b>${e.boss?' <span class="lv">BOSS</span>':''}<div class="ds">行動：${e.beh}／${Math.floor(e.from/60)}分〜出現</div></div></div>`).join(''); }
+  if(tab==='passive'){ return `<div class="dexHead">パッシブ ${Object.keys(STATS).length}種</div>`+
+      Object.entries(STATS).map(([id,st])=>`<div class="dexRow"><span class="dic">${iconHtml(PASSIVE_ICON[id],st.icon)}</span><div><b>${st.name}</b><div class="ds">${st.desc}</div></div></div>`).join(''); }
+  return `<div class="dexHead">武器 ${Object.keys(WEAPONS).length}種・進化 ${Object.keys(EVOS).length}種</div>`+
+    Object.entries(WEAPONS).map(([id,w])=>{ const locked=!weaponUnlocked(id);
+      const f=evoForWeapon(id);
+      return `<div class="dexRow${locked?' locked':''}"><span class="dic">${iconHtml(WICON[id],w.icon)}</span><div><b>${w.name}</b>${locked?` <span class="lv">🔒💎${LOCKED_WEAPONS[id]}</span>`:''}<div class="ds">${w.desc}・${weaponInfo(id,0)}</div>${f?`<div class="recipe">進化「${f[1].name.replace('進化：','')}」＝Lv5＋${STATS[f[1].need].name}Lv3</div>`:''}</div></div>`; }).join('');
+}
+let dexTab='weapon';
+function openDex(tab){ dexTab=tab||dexTab;
+  $('dexBody').innerHTML=dexHtml(dexTab);
+  document.querySelectorAll('[data-dex]').forEach(b=>b.classList.toggle('sel',b.dataset.dex===dexTab));
+  $('dexScreen').classList.remove('hidden'); }
+if($('dexBtn')) $('dexBtn').onclick=()=>openDex('weapon');
+if($('achBtn')) $('achBtn').onclick=()=>openDex('ach');
+if($('pauseDexBtn')) $('pauseDexBtn').onclick=()=>openDex('weapon');
+if($('dexCloseBtn')) $('dexCloseBtn').onclick=()=>$('dexScreen').classList.add('hidden');
+document.querySelectorAll('[data-dex]').forEach(b=>b.onclick=()=>openDex(b.dataset.dex));
 drawBackdrop();
+if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('../../../sw.js',{scope:'../../../'}).catch(()=>{}); }catch(_){} }
 globalThis.__neonSurvivor={ get state(){return S;}, start:startGame,
   counts:{weapons:Object.keys(WEAPONS).length, stats:Object.keys(STATS).length,
     evos:Object.keys(EVOS).length, elites:ELITES.length,
@@ -1659,5 +1914,6 @@ globalThis.__neonSurvivor={ get state(){return S;}, start:startGame,
   spawnEliteById(id,boss=false){ const d=ELITES.find(e=>e.id===id); return d?spawnElite(d,boss):null; },
   openChest, gainXp,
   debug:{ update, endRun, skillPool, drawPicks, applyPick, spawnFinalBoss, renderSelect, renderMeta,
-    get meta(){return meta;}, defs:{WEAPONS,STATS,EVOS,STAGES,CHARS,CHAPTERS,LOCKED_WEAPONS} } };
+    hurtPlayer, spawnEnemy, spawnPattern, recordRun, openLevelUp, checkAchievements, dexHtml,
+    get meta(){return meta;}, get runGen(){return runGen;}, defs:{WEAPONS,STATS,EVOS,STAGES,CHARS,CHAPTERS,LOCKED_WEAPONS,DIFFS,ACHS,ELITES} } };
 })();
