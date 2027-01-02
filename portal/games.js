@@ -220,6 +220,7 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
       "./games/action/neon-survivor/css/style.css",
       "./games/action/neon-survivor/icon.svg",
       "./games/action/neon-survivor/index.html",
+      "./games/action/neon-survivor/js/assets-fx.js",
       "./games/action/neon-survivor/js/assets.js",
       "./games/action/neon-survivor/js/game.js"
     ]

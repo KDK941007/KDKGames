@@ -260,3 +260,180 @@ button.armed{border-color:#ffd740!important;background:linear-gradient(90deg,rgb
 #unlockBox{margin:4px 0 0}
 .unlockDetails summary{cursor:pointer;padding:5px 0;list-style:none}
 .unlockDetails summary::-webkit-details-marker{display:none}
+
+/* ===== アップグレード第1段階: スタートタブ・契約・属性 ===== */
+.startPanel{display:flex;flex-direction:column;height:min(820px,calc(100dvh - 24px));
+  max-height:calc(100dvh - 24px);overflow:hidden;padding:10px 13px 8px}
+.startTabs{display:flex;gap:5px;margin:6px 0 2px}
+.startTab{flex:1;padding:9px 2px;border:1px solid #5e35b1;border-radius:11px;
+  background:rgba(40,16,96,.72);color:#fff;font-size:13.5px;font-weight:900}
+.startTab.sel{border-color:#37e0ff;background:linear-gradient(180deg,rgba(0,176,255,.35),rgba(124,77,255,.3));
+  box-shadow:0 0 12px rgba(55,224,255,.4)}
+.tabPanel{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#37e0ff transparent;
+  display:flex;flex-direction:column}
+.tabPanel::-webkit-scrollbar{width:5px}
+.tabPanel::-webkit-scrollbar-thumb{background:#37e0ff;border-radius:3px}
+.tabPanel .bigBtn{margin-top:auto}
+.contractRow{display:flex;flex-wrap:wrap;gap:5px}
+.contractBtn{flex:1 1 30%;padding:6px 3px 5px;border:1px solid #5e35b1;border-radius:11px;
+  background:rgba(40,16,96,.72);color:#fff;font-size:11.5px;font-weight:900;line-height:1.3}
+.contractBtn small{display:block;color:#cfc4ff;font-size:9.5px;font-weight:700}
+.contractBtn.sel{border-color:#ff5d8f;background:linear-gradient(180deg,rgba(255,46,99,.35),rgba(124,77,255,.3));
+  box-shadow:0 0 12px rgba(255,93,143,.45)}
+.contractMul{flex:1 1 100%;text-align:center;color:#ffe082;font-weight:900;font-size:12px;padding:1px 0}
+.challengeRow{display:flex;gap:5px;margin-top:7px}
+.challengeBtn{flex:1;padding:7px 6px;border:1px solid #ffd740;border-radius:12px;
+  background:linear-gradient(180deg,rgba(255,145,0,.28),rgba(124,77,255,.25));color:#fff;
+  font-size:13px;font-weight:900;text-align:left;line-height:1.35}
+.challengeBtn small{display:block;color:#ffe9b8;font-size:10px;font-weight:700}
+.recGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 8px}
+.recGrid>div{background:rgba(40,16,96,.6);border:1px solid rgba(94,53,177,.7);
+  border-radius:11px;padding:8px 10px;font-size:12px;color:#cfc4ff;text-align:left}
+.recGrid b{display:block;color:#ffe082;font-size:16px;margin-top:2px}
+.settingsNote{color:#d7ccff;line-height:1.8;font-size:14px;margin:18px 6px}
+.elemLine{color:#cfc4ff;font-size:11.5px;font-weight:800;margin-top:3px;line-height:1.5}
+.elemTag{display:inline-block;border:1px solid;border-radius:999px;padding:0 7px;
+  font-size:11px;font-weight:900;background:rgba(10,4,32,.6)}
+.startPanel .portalBack{margin:6px 0 0;padding:10px}
+@media (max-height:700px){
+  .startPanel{height:calc(100dvh - 16px)}
+  .challengeBtn small{font-size:9px}
+  .contractBtn{font-size:10.5px}
+}
+/* 出撃タブを390x844にスクロールなしで収める圧縮 */
+.startPanel h1{font-size:27px;margin:2px 0 0}
+.startPanel .sub{font-size:11.5px;margin:2px 0}
+.startTab{padding:7px 2px;font-size:13px}
+.tabPanel .selLabel{margin:5px 2px 3px;font-size:10.5px}
+.tabPanel .selCard{padding:4px 3px 4px}
+.tabPanel .selCard .sic .skIcon{width:24px;height:24px}
+.tabPanel .selCard .sic{font-size:18px;line-height:1}
+.tabPanel .selCard .snm{font-size:11.5px;margin-top:1px}
+.tabPanel .selCard .sds{font-size:9.5px;min-height:12px}
+.tabPanel .selCard .scost{font-size:10px;margin-top:1px}
+.tabPanel .diffBtn{padding:5px 1px 4px;font-size:11px}
+.tabPanel .diffBtn small{font-size:9px}
+.contractBtn{padding:5px 3px 4px;font-size:11px}
+.contractBtn small{font-size:9px;white-space:nowrap}
+.contractMul{font-size:11.5px}
+.challengeRow{margin-top:6px}
+.challengeBtn{padding:6px 7px;font-size:12.5px;line-height:1.3}
+.challengeBtn small{font-size:9.5px}
+.tabPanel .bigBtn{padding:12px;font-size:18px;margin:8px 0 2px}
+.startPanel .portalBack{padding:9px;margin-top:5px;font-size:15px}
+.startPanel .howto{font-size:10.5px;margin:3px 0 0}
+
+/* ===== アップグレード第2段階: 設定・ルーン・ペット・記録・コード ===== */
+:root{--fs:1}
+body.reducedMotion *,body.reducedMotion *::before,body.reducedMotion *::after{
+  animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){
+  body:not(.motionOn) *,body:not(.motionOn) *::before,body:not(.motionOn) *::after{
+    animation:none!important;transition:none!important}}
+/* 文字サイズ設定（主要UIに倍率適用） */
+.startPanel .sub{font-size:calc(11.5px*var(--fs))}
+.selCard .snm{font-size:calc(11.5px*var(--fs))}
+.selCard .sds{font-size:calc(9.5px*var(--fs))}
+.choice .nm{font-size:calc(17px*var(--fs))}
+.choice .ds{font-size:calc(13px*var(--fs))}
+#resultStats{font-size:calc(16px*var(--fs))}
+.dexRow{font-size:calc(14px*var(--fs))}
+.dexRow .ds{font-size:calc(12px*var(--fs))}
+.metaBtn{font-size:calc(11px*var(--fs))}
+#buildList{font-size:calc(13.5px*var(--fs))}
+.howto{font-size:calc(11px*var(--fs))}
+#timer{font-size:calc(22px*var(--fs))}
+#kills{font-size:calc(13px*var(--fs))}
+/* 左手モード: HUD左右反転 */
+body.leftHand #hudRow{flex-direction:row-reverse}
+body.leftHand #iconRow{flex-direction:row-reverse}
+body.leftHand #goal{text-align:left}
+body.leftHand #passiveIcons{justify-content:flex-end}
+body.leftHand #combo{left:12px;right:auto;text-align:left;transform-origin:left center}
+/* 続きからバー＋シーズン行 */
+#continueBar{display:flex;gap:5px;margin:2px 0 4px}
+.continueBtn{flex:1;padding:9px 8px;border:1px solid #69f0ae;border-radius:12px;
+  background:linear-gradient(90deg,rgba(0,200,120,.35),rgba(55,224,255,.3));
+  color:#fff;font-size:15px;font-weight:900;text-align:left;line-height:1.3}
+.continueBtn small{display:block;color:#d8ffe9;font-size:10.5px;font-weight:800}
+.discardBtn{flex:0 0 44px;border:1px solid #5e35b1;border-radius:12px;
+  background:rgba(40,16,96,.8);color:#fff;font-size:16px}
+.seasonLine{text-align:center;color:#ffe9b8;font-size:10.5px;font-weight:800;
+  margin-top:6px;line-height:1.35}
+/* 続きから表示時は出撃タブを圧縮してスクロールなしを維持 */
+body.hasContinue .tabPanel[data-panel="sortie"] .selLabel{margin:3px 2px 2px}
+body.hasContinue .tabPanel[data-panel="sortie"] .selCard{padding:3px}
+body.hasContinue .tabPanel[data-panel="sortie"] .selCard .sic .skIcon{width:20px;height:20px}
+body.hasContinue .tabPanel[data-panel="sortie"] .challengeBtn{padding:4px 7px}
+body.hasContinue .tabPanel[data-panel="sortie"] .seasonLine{margin-top:3px}
+body.hasContinue .tabPanel[data-panel="sortie"] .bigBtn{padding:10px;margin-top:5px}
+/* 設定タブ */
+.setRow{display:flex;align-items:center;gap:8px;padding:7px 8px;margin-bottom:5px;
+  border:1px solid rgba(94,53,177,.6);border-radius:11px;background:rgba(40,16,96,.45);
+  text-align:left}
+.setRow label{flex:0 0 42%;font-size:calc(13px*var(--fs));font-weight:800;color:#e8e2ff;line-height:1.35}
+.setRow input[type=range]{flex:1;min-width:0;accent-color:#37e0ff;height:28px}
+.setRow select{flex:1;min-width:0;padding:9px 6px;border-radius:9px;border:1px solid #5e35b1;
+  background:rgba(20,8,52,.95);color:#fff;font-size:14px;font-weight:800}
+.setVal{flex:0 0 46px;text-align:right;color:#ffe082;font-weight:900;font-size:13px}
+.setNote{flex:1;color:#b39ddb;font-size:12.5px;font-weight:800}
+.togBtn{flex:0 0 74px;padding:9px 0;border-radius:999px;border:1px solid #5e35b1;
+  background:rgba(40,16,96,.8);color:#b39ddb;font-size:13px;font-weight:900}
+.togBtn.on{border-color:#37e0ff;background:linear-gradient(90deg,rgba(0,176,255,.45),rgba(124,77,255,.45));color:#fff}
+/* コード入出力 */
+.codeRow{display:flex;gap:5px;margin:5px 0;align-items:stretch}
+.codeRow input{flex:1;min-width:0;padding:10px 8px;border-radius:10px;
+  border:1px solid #5e35b1;background:rgba(10,4,32,.9);color:#8be9ff;
+  font-size:12px;font-family:ui-monospace,monospace;user-select:text;-webkit-user-select:text}
+.codeRow .codeBtn{flex:0 0 auto;width:auto;margin:0;padding:10px 12px;font-size:13.5px}
+.resultCode{margin:8px 0 2px}
+.resultCode .codeBtn{flex:1}
+/* ルーン・ペット・マスタリー */
+.metaBtn.selEquip{border-color:#69f0ae;background:linear-gradient(180deg,rgba(0,200,120,.35),rgba(124,77,255,.3));
+  box-shadow:0 0 12px rgba(105,240,174,.45)}
+#runeBox .souls,#petBox .souls{color:#69f0ff;font-weight:900;font-size:13.5px;margin-bottom:5px;text-align:left}
+#runeBox .metaBtn,#petBox .metaBtn{flex:1 1 44%;text-align:left;padding:8px}
+.petNameRow{display:flex;gap:5px;align-items:center;margin-top:7px}
+.petNameRow label{font-size:12.5px;font-weight:900;color:#cfc4ff;flex:0 0 auto}
+.petNameRow input{flex:1;min-width:0;padding:10px 8px;border-radius:10px;
+  border:1px solid #5e35b1;background:rgba(10,4,32,.9);color:#fff;font-size:14px;
+  user-select:text;-webkit-user-select:text}
+.petNameRow .nameBtn{flex:0 0 64px;width:auto;margin:0;padding:10px 0;font-size:14px}
+.masteryRow{text-align:left;padding:8px 10px;margin-bottom:5px;
+  border:1px solid rgba(94,53,177,.6);border-radius:11px;background:rgba(40,16,96,.45);
+  font-size:calc(13.5px*var(--fs));line-height:1.5}
+.masteryRow .lv{color:#ffe082;font-weight:900;font-size:12px}
+.masteryRow .ds{color:#cfc4ff;font-size:12px}
+/* コレクション・マトリクス・ベスト */
+.matrix{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:4px;margin:4px 0 8px}
+.mxHead{font-size:11px;font-weight:900;color:#8be9ff;text-align:center;
+  display:flex;align-items:center;justify-content:center;line-height:1.3}
+.mxCell{background:rgba(40,16,96,.5);border:1px solid rgba(94,53,177,.6);
+  border-radius:9px;padding:6px 2px;text-align:center;font-weight:900;color:#8d7fc9;font-size:13px}
+.mxCell.got{color:#ffe082;border-color:#ffd740;background:rgba(255,183,77,.13)}
+.mxCell small{display:block;font-size:9.5px;color:#cfc4ff}
+.bestRow{display:flex;justify-content:space-between;gap:8px;padding:6px 9px;margin-bottom:4px;
+  border:1px solid rgba(94,53,177,.6);border-radius:10px;background:rgba(40,16,96,.45);
+  font-size:12.5px;text-align:left}
+.bestRow b{color:#ffe082}
+#collectionBox .ds{color:#cfc4ff;font-size:12.5px;line-height:1.6;text-align:left}
+/* 結果画面スコア */
+#resultStats .scoreLine{font-size:calc(19px*var(--fs));line-height:1.5}
+#resultStats .scoreParts{font-size:11.5px;color:#cfc4ff;line-height:1.5}
+#resultStats{line-height:1.75}
+/* 出撃タブ圧縮（シーズン行・続きからバー込みで390x844スクロールなし） */
+.tabPanel[data-panel="sortie"] .selLabel{margin:4px 2px 2px}
+.tabPanel[data-panel="sortie"] .selCard{padding:3px}
+.tabPanel[data-panel="sortie"] .selCard .sic .skIcon{width:22px;height:22px}
+.tabPanel[data-panel="sortie"] .diffBtn{padding:4px 1px 3px}
+.contractBtn{padding:4px 3px 3px}
+.challengeRow{margin-top:5px}
+.challengeBtn{padding:5px 7px}
+.seasonLine{margin-top:4px}
+.tabPanel[data-panel="sortie"] .bigBtn{padding:11px;margin-top:6px}
+body.hasContinue .tabPanel[data-panel="sortie"] .selCard .sds{display:none}
+body.hasContinue .tabPanel[data-panel="sortie"] .challengeBtn small:last-child{display:none}
+body.hasContinue .continueBtn{padding:7px 8px}
+.tabPanel{overflow-x:hidden}
+#resultScreen .panel{padding:16px 16px 12px}
+#resultStats{line-height:1.62;margin:8px 0}

@@ -31,23 +31,58 @@
   <div class="panel startPanel">
     <div class="kicker">NEON SURVIVOR</div>
     <h1>ネオンサバイバー</h1>
-    <p class="sub">移動だけで攻撃は自動。育てて進化させ、9:00の<b>最終ボス</b>を倒せ。💎ソウルで恒久強化・解放。</p>
+    <p class="sub">移動だけで攻撃は自動。育てて進化させ、<b>最終ボス</b>を倒せ。</p>
     <div id="bestRecord" class="best"></div>
-    <div class="selLabel">ステージ</div>
-    <div id="stageRow" class="selRow"></div>
-    <div class="selLabel">キャラクター（初期武器）</div>
-    <div id="charRow" class="selRow"></div>
-    <div class="selLabel">難易度（クリアで次が解放）</div>
-    <div id="diffRow" class="diffRow"></div>
-    <button id="startBtn" class="bigBtn" type="button">▶ 出撃する</button>
-    <div id="metaBox"></div>
-    <div class="menuRow">
-      <button id="achBtn" class="subBtn half" type="button">🏆 実績</button>
-      <button id="dexBtn" class="subBtn half" type="button">📖 図鑑</button>
+    <div class="startTabs">
+      <button class="startTab sel" data-tab="sortie" type="button">⚔️ 出撃</button>
+      <button class="startTab" data-tab="grow" type="button">💎 育成</button>
+      <button class="startTab" data-tab="record" type="button">📖 記録</button>
+      <button class="startTab" data-tab="settings" type="button">⚙️ 設定</button>
+    </div>
+    <div class="tabPanel" data-panel="sortie">
+      <div id="continueBar" class="hidden"></div>
+      <div class="selLabel">ステージ</div>
+      <div id="stageRow" class="selRow"></div>
+      <div class="selLabel">キャラクター（初期武器）</div>
+      <div id="charRow" class="selRow"></div>
+      <div class="selLabel">モード</div>
+      <div id="modeRow" class="diffRow"></div>
+      <div class="selLabel">難易度（クリアで次が解放）</div>
+      <div id="diffRow" class="diffRow"></div>
+      <div class="selLabel">契約（縛りで報酬アップ・任意）</div>
+      <div id="contractRow" class="contractRow"></div>
+      <div id="challengeRow" class="challengeRow"></div>
+      <div id="seasonLine" class="seasonLine"></div>
+      <button id="startBtn" class="bigBtn" type="button">▶ 出撃する</button>
+    </div>
+    <div class="tabPanel hidden" data-panel="grow">
+      <div class="selLabel">恒久強化（💎ソウル）</div>
+      <div id="metaBox"></div>
+      <div class="selLabel">武器解放</div>
+      <div id="unlockBox"></div>
+      <div class="selLabel">ルーン（1枠装着・恒久）</div>
+      <div id="runeBox"></div>
+      <div class="selLabel">ペット（相棒）</div>
+      <div id="petBox"></div>
+      <div class="selLabel">キャラマスタリー</div>
+      <div id="masteryBox"></div>
+    </div>
+    <div class="tabPanel hidden" data-panel="record">
+      <div class="selLabel">記録</div>
+      <div id="recordBox"></div>
+      <div id="collectionBox"></div>
+      <div class="menuRow">
+        <button id="achBtn" class="subBtn half" type="button">🏆 実績</button>
+        <button id="dexBtn" class="subBtn half" type="button">📖 図鑑</button>
+      </div>
+      <p class="howto">図鑑で武器25種の進化レシピ・属性・敵を確認できるよ。</p>
+    </div>
+    <div class="tabPanel hidden" data-panel="settings">
+      <div class="selLabel">設定</div>
+      <div id="settingsBox"></div>
     </div>
     <button id="portalBtn" class="subBtn portalBack" type="button">🏰 ポータルへ戻る</button>
     <p class="howto">スマホ：ドラッグで移動 ／ PC：WASD・矢印キー</p>
-    <div id="unlockBox"></div>
   </div>
 </section>
 
@@ -79,6 +114,8 @@
   <div class="panel">
     <h2 id="resultTitle">GAME OVER</h2>
     <div id="resultStats"></div>
+    <div class="codeRow resultCode"><input id="buildCodeOut" type="text" readonly aria-label="ビルドコード">
+      <button id="copyBuildBtn" class="subBtn codeBtn" type="button">📋 ビルドコードをコピー</button></div>
     <button id="retryBtn" class="bigBtn" type="button">↻ もう一度</button>
     <button id="endlessBtn" class="subBtn hidden" type="button">∞ エンドレスで続ける</button>
     <button id="backBtn" class="subBtn" type="button">🏰 スタート画面に戻る</button>
