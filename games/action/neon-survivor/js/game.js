@@ -9,21 +9,33 @@ const $ = id => document.getElementById(id);
 const CORE_ARTKEYS = ['hero','slime','imp','skeleton','bat','ogre','ground',
   'elite_tanker','elite_wolf','elite_necro','elite_slimeking','elite_boar','elite_eye','elite_golem','elite_vampire'];
 const imgs = {};
-let fxAssetsLoaded = false;
+let fxAssetsLoaded = false, fxLoading = false, fxRetries = 0;
 function registerArt(keys){ for (const k of keys) { if (imgs[k] || !A[k]) continue;
   const im = new Image(); im.src = A[k]; imgs[k] = im; } }
 registerArt([...CORE_ARTKEYS, ...Object.keys(A).filter(k => k.startsWith('fx_')||k.startsWith('an_'))]);
 function loadFxAssets(){
-  if (fxAssetsLoaded || globalThis.NEON_SURVIVOR_ASSETS_FX) { onFxAssets(); return; }
+  if (fxAssetsLoaded) return;
+  if (globalThis.NEON_SURVIVOR_ASSETS_FX) { onFxAssets(); return; }
+  if (fxLoading) return;
+  fxLoading = true;
   try { const sc = document.createElement('script');
     sc.src = './js/assets-fx.js'; sc.async = true;
-    sc.onload = onFxAssets; sc.onerror = () => {};
+    sc.onload = onFxAssets;
+    /* 読み込み失敗（オフライン・キャッシュ不整合等）で攻撃イラストが
+       セッション中ずっと欠けたままにならないよう、間隔を空けて再試行する。
+       出撃時（startGame）にも loadFxAssets を呼び直す。 */
+    sc.onerror = () => { fxLoading = false; sc.remove?.();
+      if (fxRetries++ < 5) setTimeout(loadFxAssets, 4000); };
     (document.head || document.body).appendChild(sc);
-  } catch (_) {} }
+  } catch (_) { fxLoading = false; } }
 function onFxAssets(){
   const fx = globalThis.NEON_SURVIVOR_ASSETS_FX || {};
+  if (!Object.keys(fx).length) { /* 空・別内容が返った場合も失敗として再試行 */
+    fxLoading = false;
+    if (fxRetries++ < 5) setTimeout(loadFxAssets, 4000);
+    return; }
   Object.assign(A, fx); registerArt(Object.keys(fx));
-  fxAssetsLoaded = true;
+  fxAssetsLoaded = true; fxLoading = false;
   try { renderMeta(); renderSelect(); drawBackdrop();
     if (S) { updateWeaponIcons(); needsDraw = true; } } catch (_) {} }
 $('startScreen').style.backgroundImage = `url(${A.keyart || ''})`;
@@ -630,7 +642,12 @@ async function copyText(txt,btn){
 /* ラン中断保存: 敵・弾は保存せず、章とビルドと時刻を復元する */
 const RUN_SAVE_KEY='neon_survivor_run_v1';
 function saveRunSnapshot(){
-  if(!S||S.mode==='result'||S.endless||S.t<15) return;
+  if(!S||S.endless||S.t<15) return;
+  /* クリア余韻中に記録済み（visibility/pagehide の recordRun 後）なら、
+     古い中断データで再開してクリア・報酬を二重計上しないよう破棄する。
+     未記録なら再開してクリアし直せるよう残す。 */
+  if(S.mode==='result'||(S.cleared&&S.clearT>0&&S._rec?.clearCounted)){
+    clearRunSnapshot(); return; }
   if(S.cleared&&S.clearT>0) return;
   const snap={v:1,savedAt:Date.now(),stageId:S.stageId,charId:S.charId,
     mode:S.runMode,diff:S.diff,contracts:{...S.contracts},
@@ -639,6 +656,10 @@ function saveRunSnapshot(){
       contracts:{...S.challenge.contracts},reward:S.challenge.reward}:null,
     rune:S.rune||null,pet:S.pet?.id||null,
     t:S.t,level:S.level,xp:S.xp,xpNext:S.xpNext,pendingLevels:S.pendingLevels,
+    /* 選択画面で中断しても失わない: 開いている宝箱は未開封として数え直し、
+       祭壇/商人の選択は再開時に開き直す（レベル選択は pendingLevels で保持） */
+    chestQueue:S.chestQueue+(S._choiceKind==='chest'?1:0),
+    pendingEvent:S._choiceKind==='event'?S._eventKind:null,
     hp:S.hp,maxHp:S.maxHp,weapons:{...S.weapons},statLv:{...S.statLv},
     evos:{...S.evos},stats:{...S.stats},kills:S.kills,eliteCount:S.eliteCount,
     bossKills:S.bossKills,rushIdx:S.rushIdx,rushKills:S.rushKills,
@@ -652,6 +673,18 @@ function loadRunSnapshot(){
   try{ const snap=JSON.parse(localStorage.getItem(RUN_SAVE_KEY)||'null');
     if(!snap||snap.v!==1||!STAGES[snap.stageId]||!CHARS[snap.charId]||
        !MODES[snap.mode]||!(snap.t>=15)) return null;
+    /* 壊れた中断データで報酬が NaN 化してソウルが消えないよう型を検証する */
+    if(!snap.contracts||typeof snap.contracts!=='object'||Array.isArray(snap.contracts))
+      snap.contracts={};
+    const ch=snap.challenge;
+    snap.challenge=(ch&&typeof ch==='object'&&['daily','weekly'].includes(ch.kind)&&
+      typeof ch.key==='string'&&STAGES[ch.stageId]&&CHARS[ch.charId]&&MODES[ch.mode]&&
+      Number.isFinite(+ch.reward))
+      ? {kind:ch.kind,key:ch.key,stageId:ch.stageId,charId:ch.charId,mode:ch.mode,
+         contracts:(ch.contracts&&typeof ch.contracts==='object'&&!Array.isArray(ch.contracts))
+           ? {...ch.contracts} : {},
+         reward:Math.max(0,Math.min(1000,Math.floor(+ch.reward)))}
+      : null;
     return snap; }catch(_){ return null; } }
 function clearRunSnapshot(){ try{ localStorage.removeItem(RUN_SAVE_KEY); }catch(_){} }
 function renderContinue(){
@@ -674,6 +707,8 @@ function applySnapshot(snap){
   S.t=Math.max(0,num(snap.t)); S.level=Math.max(1,Math.floor(num(snap.level,1)));
   S.xp=Math.max(0,num(snap.xp)); S.xpNext=Math.max(1,num(snap.xpNext,5));
   S.pendingLevels=Math.max(0,Math.min(9,Math.floor(num(snap.pendingLevels))));
+  S.chestQueue=Math.max(0,Math.min(9,Math.floor(num(snap.chestQueue))));
+  S._pendingEvent=['altar','merchant'].includes(snap.pendingEvent)?snap.pendingEvent:null;
   S.maxHp=Math.max(30,num(snap.maxHp,S.maxHp));
   S.hp=Math.max(1,Math.min(S.maxHp,num(snap.hp,S.maxHp)));
   S.weapons={}; for(const [id,lv] of Object.entries(snap.weapons||{}))
@@ -1172,7 +1207,7 @@ function newState(cfg={}){
     stageId, charId, stage, diff, diffDef:DIFFS[diff], dmgTaken:0, rune,
     season:seasonDef(), masteryTier:masteryTier(charId), charPassiveCd:0, saveT:30,
     pet:petId?{id:petId,x:-52,y:34,face:1,atkT:1.2,lungeT:0,tx:0,ty:0}:null,
-    _seenKinds:{}, _seenElites:{},
+    _seenKinds:{}, _seenElites:{}, _choiceKind:null, _eventKind:null, _pendingEvent:null,
     runMode, timeMul:runMode==='short'?2:1, contracts, contractMul:contractMulOf(contracts),
     challenge:cfg.challenge||null,
     weaponSlots:WEAPON_SLOTS-(contracts.slot?1:0),
@@ -1237,7 +1272,7 @@ function bestText(){ try{ const g = globalThis.MiniGamePortalPlayerStore?.load()
 $('bestRecord').textContent = bestText(); renderMeta(); renderSelect(); initStartTabs();
 
 let lastRunCfg=null;
-function startGame(cfg={}){ runGen++; disarm(); S = newState(cfg);
+function startGame(cfg={}){ runGen++; disarm(); loadFxAssets(); S = newState(cfg);
   if(!cfg.resume) clearRunSnapshot();
   if(cfg.resume) applySnapshot(cfg.resume);
   if(cfg.build){ const bp=cfg.build;
@@ -1281,6 +1316,9 @@ function startGame(cfg={}){ runGen++; disarm(); S = newState(cfg);
     : CHAPTERS[0].name);
   if(Object.keys(S.contracts).length)
     later(()=>banner(`📜 契約 ${Object.keys(S.contracts).length}件・報酬💎×${S.contractMul.toFixed(2)}`),2300);
+  /* 祭壇/商人の選択中に中断していたら、その選択を開き直す */
+  if(cfg.resume && S._pendingEvent){ const kind=S._pendingEvent; S._pendingEvent=null;
+    triggerEvent({kind,x:S.px,y:S.py}); }
   if(!meta.seenHint.move){ showHint('👆 ドラッグで移動！攻撃は自動だよ'); } }
 /* ボスラッシュ開始時ビルド付与: 初期武器Lv3＋武器2種Lv2＋パッシブ3種Lv2、Lv10相当 */
 function grantRushBuild(){
@@ -1299,7 +1337,8 @@ function showHint(txt){ const h=$('hint'); if(!h) return; h.textContent=txt; h.c
   clearTimeout(hintTimer); const gen=runGen;
   hintTimer=setTimeout(()=>{ if(gen===runGen) h.classList.add('hidden'); }, 4200); }
 function hideHint(){ $('hint')?.classList.add('hidden'); clearTimeout(hintTimer); }
-function pauseGame(){ if(!S || S.mode !== 'play') return; S.mode = 'pause'; needsDraw=true;
+function pauseGame(){ if(!S || S.mode !== 'play' || S.clearT>0) return; /* クリア余韻中は結果画面まで進める */
+  S.mode = 'pause'; needsDraw=true;
   saveRunSnapshot(); renderSettings(); $('buildList').innerHTML = buildHtml();
   $('pauseScreen').classList.remove('hidden'); }
 function evoForWeapon(id){ return Object.entries(EVOS).find(([,ev])=>ev.base===id); }
@@ -1375,22 +1414,27 @@ function recordRun(){ if(!S || S.recorded) return;
   if(S.t < 3 && S.kills===0 && S.soulsEarned===0) return;
   S.recorded = true;
   const prev = S._rec || {t:0,kills:0,eliteCount:0,bossKills:0,clearCounted:false};
+  /* 差分は負にしない（壊れた中断データの _rec で累計が減らないように） */
+  const dT=Math.max(0,S.t-(+prev.t||0)), dKills=Math.max(0,S.kills-(+prev.kills||0)),
+    dElite=Math.max(0,S.eliteCount-(+prev.eliteCount||0)),
+    dBoss=Math.max(0,S.bossKills-(+prev.bossKills||0));
   const clearBonus = (S.cleared && !prev.clearCounted) ? 120 : 0;
   const soulMul = S.stats.greed * (1+S.stats.luck*0.1) * S.stage.soulMul * S.diffDef.soul
     * S.contractMul * (S.runMode==='short'?1.6:S.runMode==='rush'?1.2:1)
     * (S.rune==='soul'?1.15:1);
-  const earned = Math.round(((S.t-prev.t)/5 + (S.kills-prev.kills)*0.05 +
-    (S.eliteCount-prev.eliteCount)*8 + (S.bossKills-(prev.bossKills||0))*25 + clearBonus) * soulMul);
+  let earned = Math.round((dT/5 + dKills*0.05 + dElite*8 + dBoss*25 + clearBonus) * soulMul);
+  if(!Number.isFinite(earned)) earned=0;
+  earned=Math.max(0,Math.min(100000,earned));
   const firstRecord = !S._rec;
   S._rec = {t:S.t, kills:S.kills, eliteCount:S.eliteCount, bossKills:S.bossKills, clearCounted:prev.clearCounted||S.cleared};
   S.soulsEarned += earned; meta.souls += earned;
-  meta.life.kills += S.kills-prev.kills;
-  meta.life.bossKills += S.bossKills-(prev.bossKills||0);
+  meta.life.kills += dKills;
+  meta.life.bossKills += dBoss;
   meta.life.souls += earned;
   if(firstRecord){ const m=meta.mastery[S.charId]||(meta.mastery[S.charId]={clears:0,runs:0,kills:0});
     m.runs++; }
   { const m=meta.mastery[S.charId]||(meta.mastery[S.charId]={clears:0,runs:0,kills:0});
-    m.kills+=S.kills-prev.kills; }
+    m.kills+=dKills; }
   if(clearBonus){ meta.life.clears++;
     const m=meta.mastery[S.charId]||(meta.mastery[S.charId]={clears:0,runs:0,kills:0});
     m.clears++;
@@ -1402,8 +1446,9 @@ function recordRun(){ if(!S || S.recorded) return;
   /* デイリー/ウィークリー報酬は初回クリアのみ（再挑戦可） */
   if(S.challenge && S.cleared && meta.challengeDone[S.challenge.kind]!==S.challenge.key){
     meta.challengeDone[S.challenge.kind]=S.challenge.key;
-    meta.souls+=S.challenge.reward; S.soulsEarned+=S.challenge.reward;
-    meta.life.souls+=S.challenge.reward; S.challengeReward=S.challenge.reward; }
+    const reward=Math.max(0,Math.min(1000,Math.floor(+S.challenge.reward)||0));
+    meta.souls+=reward; S.soulsEarned+=reward;
+    meta.life.souls+=reward; S.challengeReward=reward; }
   checkAchievements(); saveMeta();
   const store = globalThis.MiniGamePortalPlayerStore; if(!store?.recordPlay) return;
   const mutate = g => { const rv = (k) => store.recordValue(g, k);
@@ -1412,12 +1457,12 @@ function recordRun(){ if(!S || S.recorded) return;
     if(S.runMode==='rush'){ store.setRecord(g, 'bestTime_rush', 'ボスラッシュ最高生存時間（秒）', Math.max(rv('bestTime_rush'), Math.floor(S.t)), 'number');
       store.setRecord(g, 'bestRushKills', 'ボスラッシュ最高撃破数', Math.max(rv('bestRushKills'), S.rushKills), 'number'); }
     store.setRecord(g, 'bestLevel', '最高レベル', Math.max(rv('bestLevel'), S.level), 'number');
-    store.setRecord(g, 'totalKills', '総撃破数', rv('totalKills') + (S.kills-prev.kills), 'number');
+    store.setRecord(g, 'totalKills', '総撃破数', rv('totalKills') + dKills, 'number');
     store.setRecord(g, 'clearCount', 'クリア回数', rv('clearCount') + (clearBonus?1:0), 'number');
     store.setRecord(g, 'bestEvos', '最大進化数', Math.max(rv('bestEvos'), Object.keys(S.evos).length), 'number');
-    store.setRecord(g, 'totalBossKills', '総ボス撃破数', rv('totalBossKills') + (S.bossKills-(prev.bossKills||0)), 'number');
+    store.setRecord(g, 'totalBossKills', '総ボス撃破数', rv('totalBossKills') + dBoss, 'number');
     store.setRecord(g, 'bestCombo', '最大コンボ', Math.max(rv('bestCombo'), S.maxCombo), 'number');
-    store.setRecord(g, 'totalTime', '総プレイ時間（秒）', rv('totalTime') + Math.floor(S.t-prev.t), 'number');
+    store.setRecord(g, 'totalTime', '総プレイ時間（秒）', rv('totalTime') + Math.floor(dT), 'number');
   };
   try{ if(firstRecord) store.recordPlay('neon-survivor', 'ネオンサバイバー', mutate);
     else { /* エンドレス継続分はプレイ回数を増やさず記録だけ差分更新 */
@@ -1888,8 +1933,10 @@ function triggerEvent(ev){
     const def=pool.length?pick(pool):ELITES[0];
     spawnElite(def,false,false,{x:ev.x,y:ev.y,hpMul:1.35,guardian:true});
     banner('🗿 守護者が目覚めた！倒せば宝箱2個！',true); return; }
-  S.mode='level'; needsDraw=true; joy=null; $('stick').classList.add('hidden');
+  S.mode='level'; S._choiceKind='event'; S._eventKind=ev.kind;
+  needsDraw=true; joy=null; $('stick').classList.add('hidden');
   const close=()=>{ $('levelScreen').classList.add('hidden');
+    S._choiceKind=null; S._eventKind=null;
     saveRunSnapshot();
     if(S.chestQueue>0) openChest();
     else if(S.pendingLevels>0) openLevelUp();
@@ -2352,7 +2399,7 @@ function showChoices(title, picks, onPick){
     $('choices').appendChild(b); });
   $('levelScreen').classList.remove('hidden');
 }
-function openLevelUp(){ S.mode='level'; needsDraw=true; S.levelPopAt=AT; beep(784,0.15,'triangle',0.04);
+function openLevelUp(){ S.mode='level'; S._choiceKind='level'; needsDraw=true; S.levelPopAt=AT; beep(784,0.15,'triangle',0.04);
   /* 魔導士固有: レベルアップ時に全方位弾（マスタリーで強化） */
   if(S.charId==='mage'){ const n=10+S.masteryTier*2;
     for(let i=0;i<n;i++){ const a=i/n*TAU+S.t;
@@ -2370,13 +2417,13 @@ function openLevelUp(){ S.mode='level'; needsDraw=true; S.levelPopAt=AT; beep(78
   rb.textContent=`🎲 リロール（残り${S.rerolls}）`; rb.disabled=S.rerolls<=0;
   rb.onclick=()=>{ if(S.rerolls>0){ S.rerolls--; openLevelUp(); } };
   showChoices('LEVEL UP!', picks, p=>{ applyPick(p); S.pendingLevels--;
-    $('levelScreen').classList.add('hidden');
+    $('levelScreen').classList.add('hidden'); S._choiceKind=null;
     saveRunSnapshot();
     if(S.chestQueue>0) openChest();
     else if(S.pendingLevels>0) openLevelUp();
     else { S.mode='play'; lastT=performance.now(); } });
 }
-function openChest(){ S.mode='level'; needsDraw=true; S.chestQueue--; beep(1046,0.2,'triangle',0.05);
+function openChest(){ S.mode='level'; S._choiceKind='chest'; needsDraw=true; S.chestQueue--; beep(1046,0.2,'triangle',0.05);
   const pool=skillPool();
   const evoPicks=pool.filter(p=>p.type==='evo');
   const picks=[], seen=new Set();
@@ -2396,7 +2443,7 @@ function openChest(){ S.mode='level'; needsDraw=true; S.chestQueue--; beep(1046,
     desc:`ソウル +${chestAmt}（メタ強化・解放に使用）`});
   const rb=$('rerollBtn'); rb.classList.add('hidden'); rb.onclick=null;
   showChoices('🎁 宝箱！', picks, p=>{ applyPick(p);
-    $('levelScreen').classList.add('hidden');
+    $('levelScreen').classList.add('hidden'); S._choiceKind=null;
     saveRunSnapshot();
     if(S.chestQueue>0) openChest();
     else if(S.pendingLevels>0) openLevelUp();
