@@ -41,6 +41,78 @@ function animAt(name, frame, x, y, size, rot=0, alpha=1, sx=1, sy=1){ ctx.save()
 function cycFrame(t, fps, frames=4, pingpong=false){
   if(pingpong){ const seq=[0,1,2,3,2,1].slice(0,frames*2-2); return seq[Math.floor(t*fps)%seq.length]; }
   return Math.floor(t*fps)%frames; }
+
+/* バリア: 回る輪ではなく六角セグメントのドーム。普段は薄く、衝撃点から波紋、残量でひび */
+function hexPath(cx,cy,r){ ctx.beginPath();
+  for(let i=0;i<6;i++){ const a=Math.PI/6+i*Math.PI/3, x=cx+Math.cos(a)*r, y=cy+Math.sin(a)*r;
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.closePath(); }
+function drawBarrier(x,y,r,o={}){
+  const deploy=o.deploy===undefined?1:o.deploy; /* 0→1 展開 */
+  const charge=o.charge===undefined?1:o.charge; /* 0→1 充填（クールダウン中） */
+  const hitT=o.hitT||0, hitA=o.hitA||0, crack=o.crack||0; /* crack 0..1 */
+  const rr=r*(0.55+0.45*easeOutCubic(deploy));
+  const baseA=(0.16+0.5*charge)*(0.35+0.65*deploy);
+  ctx.save(); ctx.translate(x,y);
+  /* ドームの体積: 上が明るい球面グラデーション */
+  const g=ctx.createRadialGradient(-rr*0.35,-rr*0.45,rr*0.1,0,0,rr);
+  g.addColorStop(0,`rgba(190,240,255,${0.30*baseA+0.07})`);
+  g.addColorStop(0.7,`rgba(90,200,255,${0.10*baseA+0.02})`);
+  g.addColorStop(1,`rgba(60,160,255,${0.34*baseA+0.06})`);
+  ctx.beginPath(); ctx.arc(0,0,rr,0,TAU); ctx.fillStyle=g; ctx.fill();
+  /* 六角セグメント（静止した格子。回さない） */
+  ctx.save(); ctx.beginPath(); ctx.arc(0,0,rr,0,TAU); ctx.clip();
+  const hs=rr*0.34, hw=hs*Math.sqrt(3);
+  ctx.lineWidth=1.4;
+  for(let row=-3;row<=3;row++) for(let col=-3;col<=3;col++){
+    const hx=col*hw+(row%2?hw/2:0), hy=row*hs*1.5;
+    if(Math.hypot(hx,hy)>rr+hs) continue;
+    /* 充填中は下から満ちる。未充填セルはほぼ見えない */
+    const fillK=clamp01((charge-(0.5-hy/(rr*2.4)))*3);
+    if(fillK<=0.02) continue;
+    /* 衝撃点に近いセルほど強く光る */
+    let glow=0;
+    if(hitT>0){ const ix=Math.cos(hitA)*rr, iy=Math.sin(hitA)*rr;
+      const d=Math.hypot(hx-ix,hy-iy), wave=(0.55-hitT)/0.55*rr*2.1;
+      glow=Math.max(0,1-Math.abs(d-wave)/(rr*0.55))*(hitT/0.55); }
+    hexPath(hx,hy,hs*0.94);
+    ctx.fillStyle=`rgba(140,225,255,${(0.09+glow*0.55)*fillK*deploy})`; ctx.fill();
+    ctx.strokeStyle=`rgba(180,240,255,${(0.62+glow*0.5)*fillK*deploy})`; ctx.lineWidth=1.8; ctx.stroke(); }
+  /* 衝撃波紋（衝撃点中心に広がる輪） */
+  if(hitT>0){ const k=(0.55-hitT)/0.55, ix=Math.cos(hitA)*rr, iy=Math.sin(hitA)*rr;
+    for(let i=0;i<2;i++){ const kk=Math.max(0,k-i*0.18); if(kk<=0) continue;
+      ctx.beginPath(); ctx.arc(ix,iy,kk*rr*2.0,0,TAU);
+      ctx.strokeStyle=`rgba(220,250,255,${(1-kk)*0.75})`; ctx.lineWidth=3*(1-kk)+0.8; ctx.stroke(); }
+    const fg=ctx.createRadialGradient(ix,iy,0,ix,iy,rr*0.7);
+    fg.addColorStop(0,`rgba(255,255,255,${0.55*(hitT/0.55)})`); fg.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=fg; ctx.fillRect(-rr,-rr,rr*2,rr*2); }
+  /* ひび割れ（残量低下時） */
+  if(crack>0.05){ ctx.strokeStyle=`rgba(230,250,255,${0.35+0.45*crack})`; ctx.lineWidth=1.3;
+    const nC=Math.floor(2+crack*5);
+    for(let i=0;i<nC;i++){ const a=i*2.399+0.7; let px2=Math.cos(a)*rr*0.25, py2=Math.sin(a)*rr*0.25;
+      ctx.beginPath(); ctx.moveTo(px2,py2);
+      for(let j=0;j<3;j++){ px2+=Math.cos(a+(j%2?0.55:-0.4))*rr*0.22; py2+=Math.sin(a+(j%2?0.55:-0.4))*rr*0.22;
+        ctx.lineTo(px2,py2); } ctx.stroke(); } }
+  ctx.restore();
+  /* 輪郭: 上側のハイライトと下側の影で球面感 */
+  ctx.beginPath(); ctx.arc(0,0,rr,Math.PI*0.95,Math.PI*1.85);
+  ctx.strokeStyle=`rgba(235,252,255,${0.9*baseA+0.2})`; ctx.lineWidth=3.2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0,0,rr,Math.PI*0.05,Math.PI*0.8);
+  ctx.strokeStyle=`rgba(70,170,255,${0.55*baseA+0.1})`; ctx.lineWidth=2.2; ctx.stroke();
+  /* 展開時のセグメント点灯スイープ */
+  if(deploy<1){ ctx.beginPath(); ctx.arc(0,0,rr,Math.PI*1.5,Math.PI*1.5+deploy*TAU);
+    ctx.strokeStyle=`rgba(255,255,255,${0.85*(1-deploy)})`; ctx.lineWidth=4; ctx.stroke(); }
+  ctx.restore();
+}
+/* 立ち上る光の粉（回さずに上昇＋揺らぎ） */
+function risingMotes(x,y,rad,n,color,seed=0,up=46){
+  ctx.save(); ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<n;i++){ const ph=((AT*0.55+i/n+seed)%1+1)%1;
+    const mx=x+Math.sin(i*2.399+seed*7)*rad*0.85+Math.sin(AT*2.2+i*1.7)*5;
+    const my=y+rad*0.35-ph*up;
+    ctx.globalAlpha=Math.sin(ph*Math.PI)*0.75; ctx.fillStyle=color;
+    ctx.beginPath(); ctx.arc(mx,my,1.6+(i%3),0,TAU); ctx.fill(); }
+  ctx.restore(); ctx.globalAlpha=1;
+}
 let W = 0, H = 0, DPR = 1;
 function resize(){ DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; }
 addEventListener('resize', resize); resize();
@@ -201,7 +273,8 @@ function newState(){
     enemies:[], projs:[], gems:[], parts:[], texts:[], strikes:[], booms:[], zones:[], pickups:[], eprojs:[], turrets:[], wolves:[], chests:[],
     spawnT:0, eliteT:50, bossT:280, patternT:75, pickupT:38, boss:null, shake:0, hitstop:0, combo:0, comboT:0, maxCombo:0,
     rerolls:2+(up.mreroll||0), revives:(up.mrevive||0), soulsEarned:0, eliteCount:0, chestQueue:0,
-    pvx:0, pvy:0, lean:0, atkT:0, hurtVisT:0, shieldPopT:0, levelPopAt:-9, trailT:0, ghosts:[], after:[] };
+    pvx:0, pvy:0, lean:0, atkT:0, hurtVisT:0, shieldPopT:0, shieldHitT:0, shieldHitA:0, shieldDeployT:0, shieldWasReady:false,
+    reviveT:0, dodgeT:0, thornT:0, thornA:0, droneFireT:0, levelPopAt:-9, trailT:0, ghosts:[], after:[] };
 }
 const keys = {}; let joy = null;
 addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if(e.key === 'Escape' && S && S.mode === 'play') pauseGame(); });
@@ -264,7 +337,7 @@ function spawnElite(def, boss=false){
     spd:58*def.spd, dmg:(16+mins*2.2)*def.dmg*(boss?1.5:1), r:34*def.scale*(boss?1.35:1),
     xp:boss?140:32, size:104*def.scale*(boss?1.35:1), elite:!boss, boss, flash:0, touchCd:0,
     wob:Math.random()*6.28, kx:0, ky:0, slowT:0, slowF:1, burnT:0, burnDps:0, poisonT:0, poisonDps:0, frozenT:0,
-    behT:2, state:0, vx:0, vy:0, bornT:S.t, squashT:0, enterT:0.9, shieldHp:def.beh==='shield' ? baseHp*def.hp*0.45 : 0 };
+    behT:2, state:0, vx:0, vy:0, bornT:S.t, squashT:0, enterT:0.9, shieldHp:def.beh==='shield' ? baseHp*def.hp*0.45 : 0, shieldMaxHp:def.beh==='shield' ? baseHp*def.hp*0.45 : 0 };
   S.enemies.push(e); S.eliteCount++;
   banner(boss ? `⚠ ボス「${def.name}」出現！` : `⚠ エリート「${def.name}」接近！`, true);
   beep(boss?110:196, 0.45, 'sawtooth', 0.05); S.shake = Math.max(S.shake, boss?9:5);
@@ -283,7 +356,9 @@ function nearest(x, y, maxD2=1e18, exclude=null){ let best=null, bd=maxD2;
   for(const e of S.enemies){ if(e.dead || e===exclude) continue; const d=(e.x-x)**2+(e.y-y)**2; if(d<bd){bd=d;best=e;} } return best; }
 function burst(x,y,c,n=8,sp=220){ for(let i=0;i<n && S.parts.length<320;i++){ const a=Math.random()*TAU;
   S.parts.push({x,y,vx:Math.cos(a)*rnd(40,sp),vy:Math.sin(a)*rnd(40,sp),t:rnd(0.25,0.55),c}); } }
-function heal(v){ S.hp = Math.min(S.maxHp, S.hp + v*S.stats.healup); }
+function heal(v){ S.hp = Math.min(S.maxHp, S.hp + v*S.stats.healup);
+  if(S.parts && S.parts.length<300 && (v>2 || Math.random()<0.08))
+    S.parts.push({x:S.px+rnd(-20,20),y:S.py+rnd(-6,20),vx:rnd(-12,12),vy:rnd(-70,-44),t:0.55,max:0.55,r:3,c:'#69f0ae'}); }
 
 function damage(e, dmg, kx=0, ky=0, opts={}){
   if(!e || e.dead) return;
@@ -306,7 +381,7 @@ function damage(e, dmg, kx=0, ky=0, opts={}){
       for(let i=0;i<n;i++){ const c = spawnEnemy('slime',{x:e.x+rnd(-40,40),y:e.y+rnd(-40,40)});
         c.hp = c.maxHp = e.maxHp*0.06; c.size = 58; c.r = 26; c.xp = 4; c.art = e.art; c.tint = e.tint; } }
     if(e.beh==='explode'){ S.booms.push({x:e.x,y:e.y,rad:110,t:0.35}); S.shake = Math.max(S.shake,7);
-      if(Math.hypot(S.px-e.x,S.py-e.y) < 120) hurtPlayer(e.dmg*0.9); }
+      if(Math.hypot(S.px-e.x,S.py-e.y) < 120) hurtPlayer(e.dmg*0.9, e.x, e.y); }
     S.gems.push({x:e.x, y:e.y, v:e.xp, vx:rnd(-40,40), vy:rnd(-40,40), pop:0.35});
     if(Math.random() < 0.012 + S.stats.luck*0.004) dropPickup(e.x, e.y);
     if(e.elite || e.boss){ banner(e.boss ? `🎁 ${e.name} 撃破！宝箱出現` : `🎁 ${e.name} 撃破！宝箱出現`);
@@ -315,14 +390,20 @@ function damage(e, dmg, kx=0, ky=0, opts={}){
     if(e.boss && S.boss===e){ S.boss = null; $('bossWrap').classList.add('hidden'); }
   }
 }
-function hurtPlayer(dmg){
+function hurtPlayer(dmg, sx, sy){
   if(S.hurtCd > 0 || S.mode!=='play') return;
-  if(Math.random() < S.stats.dodge){ if(S.texts.length<44) S.texts.push({x:S.px,y:S.py-44,v:'MISS',t:0.6,c:'#80d8ff',big:true}); S.hurtCd = 0.3; return; }
-  if(S.stats.shieldMax>0 && S.stats.shieldCd<=0){ S.stats.shieldCd = 14 - S.statLv.shield*1.6; S.hurtCd = 0.6; S.shieldPopT = 0.32;
-    burst(S.px,S.py,'#80d8ff',14,180); beep(740,0.15,'sine',0.04); return; }
+  if(Math.random() < S.stats.dodge){ if(S.texts.length<44) S.texts.push({x:S.px,y:S.py-44,v:'MISS',t:0.6,c:'#80d8ff',big:true});
+    S.hurtCd = 0.3; S.dodgeT = 0.32; /* 回避: 残像を残して横へ滑る見た目 */
+    for(let i=0;i<3;i++) S.after.push({x:S.px-S.face*(10+i*16),y:S.py,face:S.face,t:0.3-i*0.06,max:0.3});
+    burst(S.px,S.py+14,'#80d8ff',6,150); return; }
+  if(S.stats.shieldMax>0 && S.stats.shieldCd<=0){ S.stats.shieldCd = 14 - S.statLv.shield*1.6; S.hurtCd = 0.6; S.shieldPopT = 0.5;
+    /* 衝撃点（攻撃してきた方向）を記録し、そこから波紋を広げる */
+    S.shieldHitA = (sx!==undefined) ? Math.atan2(sy-S.py, sx-S.px) : rnd(0,TAU); S.shieldHitT = 0.55;
+    const ix=S.px+Math.cos(S.shieldHitA)*46, iy=S.py+Math.sin(S.shieldHitA)*46;
+    burst(ix,iy,'#aee9ff',16,240); beep(740,0.15,'sine',0.04); return; }
   S.hurtCd = 0.35; S.hurtVisT = 0.34; const real = Math.max(1, dmg - S.stats.armor); S.hp -= real; S.shake = Math.max(S.shake,6);
   S.combo = 0; beep(140,0.15,'sawtooth',0.045); burst(S.px,S.py,'#ff5252',8,180);
-  if(S.hp <= 0){ if(S.revives>0){ S.revives--; S.hp = S.maxHp*0.5; S.hurtCd = 2.5; S.levelPopAt = AT; banner('🕊️ 復活！');
+  if(S.hp <= 0){ if(S.revives>0){ S.revives--; S.hp = S.maxHp*0.5; S.hurtCd = 2.5; S.levelPopAt = AT; S.reviveT = 1.1; banner('🕊️ 復活！');
       S.booms.push({x:S.px,y:S.py,rad:190,t:0.4});
       for(const e of [...S.enemies]) if(Math.hypot(e.x-S.px,e.y-S.py)<200) damage(e, 120*S.stats.power, (e.x-S.px)*0.6, (e.y-S.py)*0.6);
     } else { S.hp = 0; endRun(false); } }
@@ -363,8 +444,9 @@ function fireWeapons(dt){
       continue; }
     if(id==='drone'){ const n=1+Math.floor((lv-1)/2);
       S.droneT=(S.droneT||0)-dt;
-      if(S.droneT<=0){ S.droneT=0.55*st.haste;
-        for(let i=0;i<n;i++){ const a=S.t*1.6+i/n*TAU, dx=S.px+Math.cos(a)*64, dy=S.py+Math.sin(a)*64;
+      if(S.droneT<=0){ S.droneT=0.55*st.haste; S.droneFireT=0.18;
+        for(let i=0;i<n;i++){ const side=i%2?1:-1, row=Math.floor(i/2);
+          const dx=S.px-S.face*(48+row*38)-S.pvx*0.16, dy=S.py-46+side*(row?42:0)-S.pvy*0.12;
           const tgt=nearest(dx,dy,460**2); if(!tgt) continue;
           const ang=Math.atan2(tgt.y-dy,tgt.x-dx);
           S.projs.push({kind:'bolt',src:'drone',x:dx,y:dy,vx:Math.cos(ang)*560*st.proj,vy:Math.sin(ang)*560*st.proj,dmg:(9+lv*6)*st.power,r:8,t:1.0,pierce:0,c:'#69f0ae'}); } }
@@ -548,8 +630,9 @@ function updateEnemy(e, dt){
   }
   if(!hold && d>e.r+14){ e.x+=mvx*sp*dt; e.y+=mvy*sp*dt; }
   e.x+=e.kx; e.y+=e.ky; e.kx*=0.72; e.ky*=0.72;
-  if(d<e.r+18 && e.touchCd<=0){ e.touchCd=0.7; hurtPlayer(e.dmg);
-    if(S.stats.thorns>0) damage(e,S.stats.thorns*S.stats.power,-ux*14,-uy*14); }
+  if(d<e.r+18 && e.touchCd<=0){ e.touchCd=0.7; hurtPlayer(e.dmg, e.x, e.y);
+    if(S.stats.thorns>0){ damage(e,S.stats.thorns*S.stats.power,-ux*14,-uy*14);
+      S.thornT=0.3; S.thornA=Math.atan2(e.y-S.py,e.x-S.px); burst(e.x,e.y,'#69f0ae',6,170); } }
 }
 
 /* ============ 出現パターン ============ */
@@ -585,6 +668,12 @@ function update(dt){
   S.pvx += (mx*spd - S.pvx)*Math.min(1,dt*10); S.pvy += (my*spd - S.pvy)*Math.min(1,dt*10);
   S.lean += ((S.moving?mx*0.17:0) - S.lean)*Math.min(1,dt*9);
   S.atkT=Math.max(0,S.atkT-dt); S.hurtVisT=Math.max(0,S.hurtVisT-dt); S.shieldPopT=Math.max(0,S.shieldPopT-dt);
+  S.shieldHitT=Math.max(0,S.shieldHitT-dt); S.shieldDeployT=Math.max(0,S.shieldDeployT-dt);
+  S.reviveT=Math.max(0,S.reviveT-dt); S.dodgeT=Math.max(0,S.dodgeT-dt); S.thornT=Math.max(0,S.thornT-dt);
+  S.droneFireT=Math.max(0,S.droneFireT-dt);
+  const shieldReadyNow = st.shieldMax>0 && st.shieldCd<=0;
+  if(shieldReadyNow && !S.shieldWasReady && S.t>0.5) S.shieldDeployT=0.45; /* バリア展開アニメーション開始 */
+  S.shieldWasReady = shieldReadyNow;
   S.trailT-=dt;
   if(S.moving && S.trailT<=0){ S.trailT=0.055; S.after.push({x:S.px,y:S.py,face:S.face,t:0.26,max:0.26});
     if(S.after.length>14) S.after.shift(); }
@@ -644,7 +733,7 @@ function update(dt){
   S.projs=S.projs.filter(p=>!p.done);
 
   for(const p of S.eprojs){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.t-=dt;
-    if(Math.hypot(S.px-p.x,S.py-p.y)<24){ p.done=true; hurtPlayer(p.dmg); }
+    if(Math.hypot(S.px-p.x,S.py-p.y)<24){ p.done=true; hurtPlayer(p.dmg, p.x-p.vx*0.1, p.y-p.vy*0.1); }
     if(p.t<=0) p.done=true; }
   S.eprojs=S.eprojs.filter(p=>!p.done);
 
@@ -862,31 +951,78 @@ function draw(){
     const cols={poison:'rgba(105,240,174,',flame:'rgba(255,110,0,',epoison:'rgba(174,234,0,',blackhole:'rgba(124,77,255,',tornado:'rgba(128,216,255,',mine:'rgba(255,82,82,'};
     ctx.beginPath(); ctx.arc(0,0,z.rad,0,TAU);
     ctx.fillStyle=(cols[z.kind]||'rgba(255,255,255,')+'0.08)'; ctx.fill();
-    const zp=1+Math.sin(AT*3.4+z.x*0.021+z.y*0.013)*0.05;
-    if(z.kind==='poison') drawAnim('an_poison',cycFrame(AT+z.x*0.01,5,4,true),z.rad*2.5*zp,Math.sin(AT*0.7+z.x)*0.05,0.95*fade);
-    else if(z.kind==='epoison') drawFx('fx_poisoncloud',z.rad*2.2*zp,AT*0.6,0.85*fade);
+    /* 沼・雲そのものは脈動させない。動きは泡の発生と消滅・漂う粉で出す */
+    if(z.kind==='poison'){ drawAnim('an_poison',cycFrame(AT+z.x*0.01,5,4,true),z.rad*2.5,0,0.95*fade);
+      /* 毒の泡が膨らんで弾ける（回転ではなく発生と消滅） */
+      for(let i=0;i<7;i++){ const ph=((AT*0.8+i/7+z.x*0.013)%1+1)%1;
+        const bx=Math.sin(i*2.399+z.y)*z.rad*0.62, by=Math.cos(i*1.7+z.x)*z.rad*0.4-ph*16;
+        ctx.globalAlpha=(1-ph)*0.8*fade; ctx.strokeStyle='#a7ffcb'; ctx.lineWidth=1.8;
+        ctx.beginPath(); ctx.arc(bx,by,2+ph*7,0,TAU); ctx.stroke(); }
+      ctx.globalAlpha=1; }
+    else if(z.kind==='epoison'){ /* 毒雲は漂って広がる。回さない */
+      drawFx('fx_poisoncloud',z.rad*2.2,Math.sin(AT*0.5+z.x)*0.06,0.8*fade,1.06,0.94);
+      risingMotes(0,6,z.rad*0.7,6,'#c6ff7a',z.x*0.01,40); }
     else if(z.kind==='flame'){ const fl=1+Math.sin(AT*11+z.x*0.09)*0.09;
       drawAnim('an_flame',cycFrame(AT+z.y*0.013,9),z.rad*(z.ev?3.1:2.6),0,(0.88+0.12*Math.sin(AT*13+z.y*0.07))*fade,1,fl);
-      if(z.ev) drawFx('fx_evo_flame',z.rad*2.2,AT*0.8,0.35*fade); }
-    else if(z.kind==='blackhole'){ drawAnim('an_blackhole',cycFrame(AT,7),z.rad*2.4*(1+Math.sin(AT*2.6)*0.06),AT*1.4,0.97*fade);
-      if(z.ev) drawFx('fx_evo_blackhole',z.rad*2.7,-AT*0.9,0.4*fade); }
-    else if(z.kind==='tornado'){ ctx.translate(Math.sin(AT*5.2+z.x)*7,0);
-      drawAnim('an_tornado',cycFrame(AT+z.x*0.01,10),z.rad*2.6,Math.sin(AT*7+z.x)*0.14,0.95*fade,1,1+Math.sin(AT*9+z.y)*0.06); }
-    else if(z.kind==='mine'){ const pulse=1+Math.sin(S.t*8+z.x)*0.08;
-      ctx.beginPath(); ctx.arc(0,0,z.rad*(0.85+Math.sin(S.t*8+z.x)*0.1),0,TAU);
-      ctx.strokeStyle='rgba(255,82,82,0.5)'; ctx.lineWidth=2; ctx.stroke();
-      drawFx('fx_mine',58*pulse,0,fade); }
+      if(z.ev) drawAnim('an_flame',cycFrame(AT+z.y*0.013+0.22,9),z.rad*2.2,0,0.4*fade,0.9,fl*1.12);
+      risingMotes(0,4,z.rad*0.65,7,'#ffb74d',z.y*0.01,58); }
+    else if(z.kind==='blackhole'){
+      /* 主役は吸い込みの流れ。渦素材はゆっくり、光の筋が中心へ落ちていく */
+      drawAnim('an_blackhole',cycFrame(AT,7),z.rad*2.15,AT*0.22,0.9*fade);
+      ctx.save(); ctx.globalCompositeOperation='lighter';
+      for(let i=0;i<16;i++){ const ph=(AT*0.9+i/16)%1; /* 外→内へ加速しながら落ちる */
+        const rr2=z.rad*(1.25-ph*1.12), a=i*2.399+ph*2.6;
+        const x1=Math.cos(a)*rr2, y1=Math.sin(a)*rr2*0.82;
+        const a2=a+0.35, rr3=z.rad*(1.25-Math.min(1,ph+0.09)*1.12);
+        ctx.globalAlpha=Math.sin(ph*Math.PI)*0.85*fade;
+        ctx.strokeStyle=i%3?'#b388ff':'#e1bee7'; ctx.lineWidth=1.6+ph*1.8;
+        ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(Math.cos(a2)*rr3,Math.sin(a2)*rr3*0.82); ctx.stroke(); }
+      ctx.restore(); ctx.globalAlpha=1;
+      /* 降着円盤（楕円の輪）と事象の地平線（黒い核＋縁の光） */
+      ctx.beginPath(); ctx.ellipse(0,0,z.rad*0.5,z.rad*0.16,0,0,TAU);
+      ctx.strokeStyle=`rgba(255,190,120,${0.65*fade})`; ctx.lineWidth=3.2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0,0,z.rad*0.16,0,TAU); ctx.fillStyle=`rgba(2,0,10,${0.96*fade})`; ctx.fill();
+      ctx.beginPath(); ctx.arc(0,0,z.rad*0.16,Math.PI*0.9,Math.PI*1.9);
+      ctx.strokeStyle=`rgba(255,235,200,${0.9*fade})`; ctx.lineWidth=2.4; ctx.stroke(); }
+    else if(z.kind==='tornado'){
+      /* 竜巻は回転＋上下のうねり＋巻き上げられる瓦礫と裾の砂塵 */
+      const sway=Math.sin(AT*3.1+z.x)*9, stretch=1+Math.sin(AT*4.3+z.y)*0.1;
+      ctx.beginPath(); ctx.ellipse(0,z.rad*0.78,z.rad*(0.85+Math.sin(AT*6+z.x)*0.12),z.rad*0.2,0,0,TAU);
+      ctx.fillStyle=`rgba(180,225,255,${0.16*fade})`; ctx.fill();
+      ctx.save(); ctx.translate(sway*0.4,-z.rad*0.12);
+      drawAnim('an_tornado',cycFrame(AT+z.x*0.01,10),z.rad*2.6,Math.sin(AT*2.6+z.x)*0.07,0.95*fade,1,stretch);
+      ctx.restore();
+      for(let i=0;i<9;i++){ const ph=((AT*1.15+i/9+z.x*0.01)%1+1)%1; /* 下から上へ巻き上がる */
+        const a=ph*TAU*2.2+i*2.399, rr2=z.rad*(0.72-ph*0.34);
+        ctx.globalAlpha=Math.sin(ph*Math.PI)*0.9*fade;
+        ctx.fillStyle=i%3?'#cfd8dc':'#ffe082';
+        ctx.beginPath(); ctx.arc(Math.cos(a)*rr2+sway*ph,z.rad*0.8-ph*z.rad*1.9,2.2+(i%3),0,TAU); ctx.fill(); }
+      ctx.globalAlpha=1; }
+    else if(z.kind==='mine'){
+      /* 地雷は脈動ではなくセンサー。敵が近いほど警告灯が速く点滅し探知リングが縮む */
+      let nd=1e9; for(const e of S.enemies){ const d=Math.hypot(e.x-z.x,e.y-z.y); if(d<nd) nd=d; }
+      const near=clamp01(1-(nd-z.rad)/190);
+      const blinkHz=1.2+near*9, on=((AT*blinkHz+z.x*0.37)%1+1)%1<0.5;
+      ctx.beginPath(); ctx.arc(0,0,z.rad*(1.15-near*0.3),0,TAU);
+      ctx.strokeStyle=`rgba(255,82,82,${0.18+near*0.5})`; ctx.lineWidth=1.6; ctx.stroke();
+      drawFx('fx_mine',56,0,fade);
+      if(on){ ctx.save(); ctx.globalCompositeOperation='lighter';
+        const lg=ctx.createRadialGradient(0,-12,0,0,-12,20);
+        lg.addColorStop(0,'rgba(255,120,120,0.95)'); lg.addColorStop(1,'rgba(255,60,60,0)');
+        ctx.fillStyle=lg; ctx.beginPath(); ctx.arc(0,-12,20,0,TAU); ctx.fill(); ctx.restore();
+        ctx.fillStyle='#ffebee'; ctx.beginPath(); ctx.arc(0,-12,3.4,0,TAU); ctx.fill(); } }
     ctx.restore(); }
   /* ジェム */
   for(const g of S.gems){ if(!inView(g.x,g.y,60)) continue;
-    const bob=Math.sin(AT*5+g.x*0.05)*3, tw=1+Math.sin(AT*6+g.x*0.11+g.y*0.07)*0.13;
+    /* ジェム本体は脈動・首振りさせない。浮遊と、面が光を拾う閃きだけで見せる */
+    const bob=Math.sin(AT*5+g.x*0.05)*3;
     const gd=Math.hypot(S.px-g.x,S.py-g.y), suck=g.vacuum||gd<S.stats.magnet;
     if(suck) fxAt(g.v>=20?'fx_gem3':g.v>=5?'fx_gem2':'fx_gem1',g.x,g.y,g.v>=20?42:g.v>=5?34:27,
       Math.atan2(S.py-g.y,S.px-g.x),1,1.45,0.78);
-    else { fxAt(g.v>=20?'fx_gem3':g.v>=5?'fx_gem2':'fx_gem1',g.x,g.y+bob,(g.v>=20?42:g.v>=5?34:27)*tw,
-        Math.sin(AT*3+g.y*0.05)*0.22);
+    else { fxAt(g.v>=20?'fx_gem3':g.v>=5?'fx_gem2':'fx_gem1',g.x,g.y+bob,g.v>=20?42:g.v>=5?34:27,
+        Math.sin(AT*3+g.y*0.05)*0.08);
       const gl=0.5+0.5*Math.sin(AT*4.4+g.x*0.31);
-      if(gl>0.82) fxAt('fx_star',g.x+8,g.y+bob-9,20,AT*3,(gl-0.82)*3.2); } }
+      if(gl>0.82) fxAt('fx_star',g.x+8,g.y+bob-9,17+gl*7,0,(gl-0.82)*3.2); } }
   /* 拾い物 */
   const pickFx={heal:'fx_pick_heal',magnet:'fx_pick_magnet',bomb:'fx_pick_bomb',haste:'fx_pick_haste'};
   for(const p of S.pickups){ if(!inView(p.x,p.y,80)) continue;
@@ -895,7 +1031,8 @@ function draw(){
     ctx.save(); ctx.translate(p.x,p.y+16);
     ctx.beginPath(); ctx.ellipse(0,0,20+hop*7,6+hop*2,0,0,TAU);
     ctx.strokeStyle=`rgba(255,224,130,${0.55*blink})`; ctx.lineWidth=2.4; ctx.stroke(); ctx.restore();
-    fxAt('fx_star',p.x,p.y+bob,74+Math.sin(AT*4+p.x)*9,AT*1.5,0.55*blink);
+    risingMotes(p.x,p.y+14,20,5,'#ffe082',p.x*0.01,44);
+    fxAt('fx_star',p.x,p.y+bob-16,26,0,0.5*blink*(0.6+0.4*Math.sin(AT*5+p.x)));
     fxAt(pickFx[p.kind],p.x,p.y+bob,50,Math.sin(AT*3+p.x)*0.1,blink,1+hop*0.06,1-hop*0.05); }
   /* 宝箱 */
   for(const c of S.chests){ const hop=Math.abs(Math.sin(c.t*4.2)), bob=-hop*11;
@@ -903,7 +1040,10 @@ function draw(){
     ctx.save(); ctx.translate(c.x,c.y+(c.boss?34:27));
     ctx.beginPath(); ctx.ellipse(0,0,(c.boss?34:27)+hop*6,8,0,0,TAU);
     ctx.fillStyle='rgba(0,0,0,0.38)'; ctx.fill(); ctx.restore();
-    fxAt('fx_star',c.x,c.y+bob,(c.boss?116:97)*(1+Math.sin(AT*5+c.x)*0.1),AT*2,0.62);
+    { const cg=ctx.createRadialGradient(c.x,c.y+bob,4,c.x,c.y+bob,c.boss?74:60);
+      cg.addColorStop(0,'rgba(255,224,130,0.34)'); cg.addColorStop(1,'rgba(255,224,130,0)');
+      ctx.fillStyle=cg; ctx.beginPath(); ctx.arc(c.x,c.y+bob,c.boss?74:60,0,TAU); ctx.fill(); }
+    risingMotes(c.x,c.y+bob+16,26,7,'#ffe082',c.x*0.01,62);
     fxAt('fx_chest',c.x,c.y+bob,c.boss?80:64,Math.sin(c.t*4.2)*0.07,1,csx,csy); }
   /* 聖域オーラ（魔法陣2層逆回転＋光の柱＋羽根バースト＋波紋＋周回粒子） */
   const auraLv=S.weapons.aura;
@@ -921,32 +1061,41 @@ function draw(){
       ctx.strokeStyle=`rgba(255,224,130,${(1-ph)*0.5})`; ctx.lineWidth=3*(1-ph)+1; ctx.stroke(); }
     /* 魔法陣：外輪と内輪が逆回転（楕円で地面に寝かせる） */
     ctx.save(); ctx.translate(S.px,S.py+10); ctx.scale(1,0.46);
-    drawAnim('an_aura_out',0,rad*2.12,AT*0.55,0.78);
-    drawAnim('an_aura_in',0,rad*1.52,-AT*0.9,0.72);
-    if(evo) drawAnim('an_aura_out',0,rad*1.05,AT*1.5,0.75);
+    drawAnim('an_aura_out',0,rad*2.12,AT*0.16,0.66);
+    drawAnim('an_aura_in',0,rad*1.52,-AT*0.26,0.6);
+    if(evo) drawAnim('an_aura_out',0,rad*1.05,AT*0.4,0.62);
     ctx.restore();
     /* 立ち上る光の柱（フレームアニメーション、往復再生） */
     const pillarH=rad*(evo?2.5:1.95);
-    animAt('an_aura_pillar',cycFrame(AT,7,4,true),S.px,S.py+14-pillarH*0.32,pillarH,0,evo?0.45:0.36,0.62,1);
+    animAt('an_aura_pillar',cycFrame(AT,7,4,true),S.px,S.py+14-pillarH*0.32,pillarH,0,evo?0.55:0.46,0.62,1);
     /* 羽根バーストが周期的に広がる */
     const fph=(AT*0.8)%1;
-    animAt('an_aura_feather',Math.min(3,Math.floor(fph*4)),S.px,S.py,rad*(1.1+fph*1.15),AT*0.7,(1-fph)*0.5);
+    animAt('an_aura_feather',Math.min(3,Math.floor(fph*4)),S.px,S.py-fph*22,rad*(1.1+fph*1.15),0,(1-fph)*0.5);
     if(evo){ const fph2=(AT*0.8+0.5)%1;
-      animAt('an_aura_feather',Math.min(3,Math.floor(fph2*4)),S.px,S.py,rad*(1.1+fph2*1.15),-AT*0.6,(1-fph2)*0.42); }
-    /* 周囲を回る光の粒子＋立ち上る火の粉 */
-    const np=evo?22:15;
-    for(let i=0;i<np;i++){ const a=AT*(evo?2.1:1.7)+i/np*TAU, rr=rad*(0.82+0.14*Math.sin(AT*3+i*2.3));
-      const px2=S.px+Math.cos(a)*rr, py2=S.py+Math.sin(a)*rr*0.46-6-Math.abs(Math.sin(AT*2.4+i*1.9))*16;
-      ctx.globalAlpha=0.45+0.5*(0.5+0.5*Math.sin(AT*5+i*2.7));
+      animAt('an_aura_feather',Math.min(3,Math.floor(fph2*4)),S.px,S.py-fph2*22,rad*(1.1+fph2*1.15),0,(1-fph2)*0.42); }
+    /* 光の粒子は周回させず、地面から立ち上って消える（主役は上昇） */
+    const np=evo?24:16;
+    for(let i=0;i<np;i++){ const ph=(AT*0.5+i/np)%1;
+      const px2=S.px+Math.sin(i*2.399)*rad*0.88+Math.sin(AT*2.1+i*1.9)*6;
+      const py2=S.py+rad*0.4-ph*(rad*1.25);
+      ctx.globalAlpha=Math.sin(ph*Math.PI)*0.9;
       ctx.fillStyle=i%3?'#ffe082':'#fff8e1';
-      ctx.beginPath(); ctx.arc(px2,py2,i%4?2.2:3.4,0,TAU); ctx.fill(); }
+      ctx.beginPath(); ctx.arc(px2,py2,(i%4?2.2:3.4)*(1-ph*0.4),0,TAU); ctx.fill();
+      ctx.globalAlpha*=0.4; ctx.fillRect(px2-0.8,py2,1.6,10+ph*14); }
     ctx.globalAlpha=1; ctx.restore(); }
   /* タレット */
   for(const t of S.turrets){ if(!inView(t.x,t.y,90)) continue;
     ctx.beginPath(); ctx.ellipse(t.x,t.y+20,24,8,0,0,TAU); ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.fill();
     const rk=(t.recoilT||0)/0.16;
-    fxAt('fx_turret',t.x,t.y+rk*3,62,(t.ang!==undefined?t.ang:Math.sin(AT*1.6+t.x)*0.7),
-      Math.min(1,t.t),1+rk*0.1,1-rk*0.13); }
+    /* 砲台本体は回さない。照準方向へわずかに傾き、反動は射線の逆向き、銃口が光る */
+    const aim=t.ang!==undefined?t.ang:Math.sin(AT*1.6+t.x)*0.7;
+    const leanX=Math.cos(aim)*0.07, recX=-Math.cos(aim)*rk*4, recY=-Math.sin(aim)*rk*2.4;
+    fxAt('fx_turret',t.x+recX,t.y+recY,62,leanX,Math.min(1,t.t),1+rk*0.06,1-rk*0.09);
+    if(rk>0.25){ const mx2=t.x+Math.cos(aim)*26, my2=t.y-12+Math.sin(aim)*18;
+      ctx.save(); ctx.globalCompositeOperation='lighter';
+      const mg=ctx.createRadialGradient(mx2,my2,0,mx2,my2,20*rk);
+      mg.addColorStop(0,`rgba(255,240,180,${0.9*rk})`); mg.addColorStop(1,'rgba(255,160,60,0)');
+      ctx.fillStyle=mg; ctx.beginPath(); ctx.arc(mx2,my2,20*rk,0,TAU); ctx.fill(); ctx.restore(); } }
   /* 敵 */
   const sorted=[...S.enemies].sort((a,b)=>a.y-b.y);
   for(const e of sorted){ if(!inView(e.x,e.y,160)) continue;
@@ -988,9 +1137,19 @@ function draw(){
     if(filters.length) ctx.filter=filters.join(' ');
     if(im&&im.complete&&im.naturalWidth) ctx.drawImage(im,-e.size/2,-e.size/2,e.size,e.size);
     ctx.restore(); ctx.globalAlpha=1;
-    if(e.shieldHp>0) fxAt('fx_shield',e.x,e.y,(e.r+16)*2.1*(1+Math.sin(AT*5+e.wob)*0.05),AT*1.2,0.78+0.14*Math.sin(AT*5+e.wob));
-    if(e.elite||e.boss){ ctx.beginPath(); ctx.arc(e.x,e.y,e.r+8+Math.sin(AT*4+e.wob)*2.4,0,TAU);
-      ctx.strokeStyle=e.boss?'#ff2e63':'#ffd740'; ctx.lineWidth=3; ctx.stroke();
+    if(e.shieldHp>0){ const ratio=e.shieldMaxHp?e.shieldHp/e.shieldMaxHp:1;
+      drawBarrier(e.x,e.y,e.r+17,{charge:0.35+0.65*ratio,crack:ratio<0.45?1-ratio/0.45:0,
+        hitT:e.flash>0?Math.min(0.55,e.flash*2.2):0,hitA:Math.atan2(S.py-e.y,S.px-e.x)}); }
+    if(e.elite||e.boss){ /* 脈動する輪ではなく、四方の菱形マーカーが寄って離れる */
+      ctx.strokeStyle=e.boss?'rgba(255,46,99,0.55)':'rgba(255,215,64,0.55)'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.arc(e.x,e.y,e.r+9,0,TAU); ctx.stroke();
+      const mk=e.r+13+Math.sin(AT*3.2+e.wob)*3;
+      ctx.fillStyle=e.boss?'#ff2e63':'#ffd740';
+      for(let i=0;i<4;i++){ const a=i*Math.PI/2+Math.PI/4;
+        const mx2=e.x+Math.cos(a)*mk, my2=e.y+Math.sin(a)*mk;
+        ctx.save(); ctx.translate(mx2,my2); ctx.rotate(a);
+        ctx.beginPath(); ctx.moveTo(7,0); ctx.lineTo(0,-4.5); ctx.lineTo(-7,0); ctx.lineTo(0,4.5);
+        ctx.closePath(); ctx.fill(); ctx.restore(); }
       ctx.fillStyle='rgba(0,0,0,0.65)'; ctx.fillRect(e.x-30,e.y-e.r-24,60,7);
       ctx.fillStyle='#ff5252'; ctx.fillRect(e.x-30,e.y-e.r-24,60*Math.max(0,e.hp/e.maxHp),7);
       ctx.font='bold 11px system-ui'; ctx.textAlign='center'; ctx.fillStyle='#ffe082';
@@ -1013,30 +1172,62 @@ function draw(){
   /* 回転刃オービット */
   const orbitLv=S.weapons.orbit;
   if(orbitLv){ const n=1+orbitLv+(S.evos.evo_orbit?2:0), rad=74*S.stats.area;
+    const evoO=!!S.evos.evo_orbit;
     for(let i=0;i<n;i++){ const a=S.orbitA+i/n*TAU, x=S.px+Math.cos(a)*rad, y=S.py+Math.sin(a)*rad;
-      for(let tr=2;tr>=1;tr--){ const ta=a-tr*0.17;
-        fxAt(S.evos.evo_orbit?'fx_evo_orbit':'fx_orbit',S.px+Math.cos(ta)*rad,S.py+Math.sin(ta)*rad,
-          S.evos.evo_orbit?68:50,AT*11+i*1.7-tr*0.5,0.16+tr*0.08); }
-      if(S.evos.evo_orbit) fxAt('fx_evo_orbit',x,y,76+Math.sin(AT*7+i)*5,AT*3.4+i);
-      else fxAt('fx_orbit',x,y,58,AT*13+i*1.7); } }
+      /* 刃は自転させず、進行方向（接線）を向く。軌跡は弧の残光で描く */
+      ctx.save(); ctx.globalCompositeOperation='lighter';
+      ctx.beginPath(); ctx.arc(S.px,S.py,rad,a-0.62,a);
+      ctx.strokeStyle=evoO?'rgba(255,150,60,0.5)':'rgba(120,225,255,0.45)';
+      ctx.lineWidth=evoO?13:9; ctx.lineCap='round'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(S.px,S.py,rad,a-0.34,a);
+      ctx.strokeStyle=evoO?'rgba(255,220,150,0.65)':'rgba(220,250,255,0.6)';
+      ctx.lineWidth=4; ctx.stroke(); ctx.restore();
+      fxAt(evoO?'fx_evo_orbit':'fx_orbit',x,y,evoO?54:52,a+Math.PI/2,0.94);
+      if(evoO) risingMotes(x,y+8,12,3,'#ffb74d',i*0.37,34); } }
   /* 回転レーザー */
   const laserLv=S.weapons.laser;
   if(laserLv){ const n=1+Math.floor(laserLv/2), len=300*S.stats.area, im=imgs.fx_laser;
     ctx.save(); ctx.translate(S.px,S.py);
     for(let i=0;i<n;i++){ const a=S.laserA+i/n*TAU;
       ctx.save(); ctx.rotate(a);
-      const lw=60*(1+Math.sin(AT*17+i*2.2)*0.17);
-      ctx.globalAlpha=0.82+0.18*Math.sin(AT*23+i);
-      if(im&&im.complete&&im.naturalWidth) ctx.drawImage(im,8,-lw/2,len,lw);
-      ctx.globalAlpha=1; ctx.fillStyle='rgba(255,255,255,0.85)';
-      ctx.beginPath(); ctx.arc(len,0,4.5+Math.sin(AT*19+i)*1.6,0,TAU); ctx.fill();
+      /* 脈動ではなく照射の揺らぎ: 不規則な明滅＋熱で歪む二重像＋芯の白線 */
+      const flick=0.78+0.22*Math.abs(Math.sin(AT*31+i*7.3)*Math.sin(AT*13.7+i*2.9));
+      const lw=54*flick, wob=Math.sin(AT*24+i*3.1)*2.2;
+      ctx.globalCompositeOperation='lighter';
+      if(im&&im.complete&&im.naturalWidth){
+        ctx.globalAlpha=0.35*flick; ctx.drawImage(im,8,-lw/2+wob,len,lw);
+        ctx.globalAlpha=0.9*flick; ctx.drawImage(im,8,-lw/2,len,lw); }
+      ctx.globalAlpha=flick; ctx.strokeStyle='rgba(255,255,255,0.9)'; ctx.lineWidth=2.4;
+      ctx.beginPath(); ctx.moveTo(10,0); ctx.lineTo(len,0); ctx.stroke();
+      /* 着弾点の火花と閃光 */
+      const eg=ctx.createRadialGradient(len,0,0,len,0,30);
+      eg.addColorStop(0,`rgba(255,255,230,${0.85*flick})`); eg.addColorStop(1,'rgba(255,120,60,0)');
+      ctx.fillStyle=eg; ctx.beginPath(); ctx.arc(len,0,30,0,TAU); ctx.fill();
+      ctx.strokeStyle='rgba(255,210,130,0.9)'; ctx.lineWidth=1.8;
+      for(let j=0;j<5;j++){ const sa=(j*2.399+Math.floor(AT*18+i*5)*1.37)%TAU, sl=9+((j*37+Math.floor(AT*18))%13);
+        ctx.beginPath(); ctx.moveTo(len,0);
+        ctx.lineTo(len+Math.cos(sa)*sl,Math.sin(sa)*sl); ctx.stroke(); }
       ctx.restore(); }
     ctx.restore(); }
   /* ドローン */
   const droneLv=S.weapons.drone;
   if(droneLv){ const n=1+Math.floor((droneLv-1)/2);
-    for(let i=0;i<n;i++){ const a=S.t*1.6+i/n*TAU;
-      fxAt('fx_drone',S.px+Math.cos(a)*64,S.py+Math.sin(a)*64+Math.sin(AT*6+i)*4,54+Math.sin(AT*8+i*2)*3,Math.cos(a)*0.22+Math.sin(AT*3+i)*0.1); } }
+    for(let i=0;i<n;i++){
+      /* ぐるぐる回さず、プレイヤーの斜め後方に遅れて追従するホバー位置を保つ */
+      const side=i%2?1:-1, row=Math.floor(i/2);
+      const hx=S.px-S.face*(48+row*38)-S.pvx*0.16, hy=S.py-46+side*(row?42:0)-S.pvy*0.12;
+      const bobY=Math.sin(AT*5.2+i*2.1)*4.5;
+      const tgt=nearest(hx,hy,460**2);
+      const aimTilt=tgt?Math.max(-0.32,Math.min(0.32,(tgt.x-hx)/420)):0;
+      const rk=S.droneFireT/0.18;
+      ctx.beginPath(); ctx.ellipse(hx,S.py+26,17,5.5,0,0,TAU);
+      ctx.fillStyle='rgba(0,0,0,0.3)'; ctx.fill();
+      /* 下向きの推進光 */
+      ctx.save(); ctx.globalCompositeOperation='lighter';
+      const tg=ctx.createRadialGradient(hx,hy+bobY+16,0,hx,hy+bobY+16,17);
+      tg.addColorStop(0,`rgba(120,240,255,${0.5+rk*0.3})`); tg.addColorStop(1,'rgba(120,240,255,0)');
+      ctx.fillStyle=tg; ctx.beginPath(); ctx.arc(hx,hy+bobY+16,17,0,TAU); ctx.fill(); ctx.restore();
+      fxAt('fx_drone',hx,hy+bobY-rk*3,54,aimTilt+Math.sin(AT*3+i)*0.04,1,1+rk*0.08,1-rk*0.1); } }
   /* ストライク（斬撃・雷・連鎖・隕石） */
   for(const s of S.strikes){
     if(s.kind==='slash'){ const al=Math.max(0,s.t/0.18), prog=1-al, grow=0.68+prog*0.55;
@@ -1073,16 +1264,16 @@ function draw(){
         if(s.ev) ctx.drawImage(tim,fr*fw,0,fw,tim.naturalHeight,s.x-wdt*0.32,s.y+14-hgt*0.8,wdt*0.64,hgt*0.8);
         ctx.restore(); }
       animAt('an_boom',Math.min(3,Math.floor(prog*4)),s.x,s.y,s.ev?120:88,0,al*0.55);
-      fxAt('fx_impact',s.x,s.y,s.ev?110:82,S.t*9,al*0.9); } }
+      fxAt('fx_impact',s.x,s.y,(s.ev?110:82)*(0.7+prog*0.55),0,al*0.9); } }
   /* 爆発・ノヴァ */
   for(const b of S.booms){ const al=Math.min(1,b.t/0.32*1.7), grow=1.25-b.t/0.32*0.45;
     const bk0=1-b.t/0.32, fr=Math.min(3,Math.floor(bk0*4));
     if(b.kind==='frost'||b.kind==='evo_frost'){
       animAt('an_frost',fr,b.x,b.y,b.rad*2.15*grow,(b.x*0.37+b.y*0.11)%TAU,Math.min(al,0.95));
-      if(b.kind==='evo_frost') fxAt('fx_evo_frost',b.x,b.y,b.rad*1.7*grow,-AT*1.2,al*0.4);
+      if(b.kind==='evo_frost') animAt('an_frost',Math.min(3,fr+1),b.x,b.y,b.rad*1.75*grow,0,al*0.45);
     } else {
       animAt('an_boom',fr,b.x,b.y,b.rad*2.1*grow,(b.x*0.37+b.y*0.11)%TAU,Math.min(al,0.95));
-      if(b.kind==='evo_boom') fxAt('fx_evo_boom',b.x,b.y,b.rad*1.8*grow,AT*0.9,al*0.45);
+      if(b.kind==='evo_boom') animAt('an_boom',Math.min(3,fr+1),b.x,b.y,b.rad*1.85*grow,0.6,al*0.5);
       if(b.kind==='meteor') fxAt('fx_fireburst',b.x,b.y,b.rad*1.6*grow,0,al*0.4);
     }
     const bk=1-b.t/0.32;
@@ -1095,29 +1286,44 @@ function draw(){
     ctx.save(); ctx.translate(p.x,p.y-(p.h||0));
     const va=Math.atan2(p.vy||0,p.vx||0);
     const spawnPop=0.55+0.45*easeOutBack(clamp01((p.age||0.1)/0.12));
-    const pulse=(1+Math.sin(AT*19+p.x*0.05+p.y*0.03)*0.08)*spawnPop;
+    /* 固体（ミサイル・ブーメラン・十字架・斧・手裏剣）は脈動させない。
+       エネルギー弾だけ、進行方向への伸び縮みとして不規則に明滅させる */
+    const flick=1+Math.sin(AT*23+p.x*0.05+p.y*0.03)*Math.sin(AT*9.7+p.y*0.04)*0.09;
     if(p.kind==='bolt'){ ctx.rotate(va);
-      if(p.ev){ drawAnim('an_bolt',cycFrame(AT+(p.age||0),12,4,true),78,0,1,1.25*pulse,0.95);
-        drawFx('fx_evo_bolt',52,0,0.55,1.3*pulse,0.88); }
-      else if(p.src==='drone') drawFx('fx_nature',44,0,1,1.25*pulse,0.9);
-      else if(p.src==='turret') drawFx('fx_goldbolt',46,0,1,1.3*pulse,0.88);
-      else drawAnim('an_bolt',cycFrame(AT+(p.age||0),12,4,true),58,0,1,1.3*pulse,0.92); }
+      if(p.ev){ drawAnim('an_bolt',cycFrame(AT+(p.age||0),12,4,true),78*spawnPop,0,1,1.25*flick,0.95);
+        drawFx('fx_evo_bolt',52*spawnPop,0,0.55,1.3*flick,0.88); }
+      else if(p.src==='drone') drawFx('fx_nature',44*spawnPop,0,1,1.25*flick,0.9);
+      else if(p.src==='turret') drawFx('fx_goldbolt',46*spawnPop,0,1,1.3*flick,0.88);
+      else drawAnim('an_bolt',cycFrame(AT+(p.age||0),12,4,true),58*spawnPop,0,1,1.3*flick,0.92); }
     else if(p.kind==='bomb'){
       ctx.beginPath(); ctx.ellipse(0,(p.h||0)+14,16,6,0,0,TAU); ctx.fillStyle='rgba(0,0,0,0.4)'; ctx.fill();
-      const bsy=1+Math.sin((p.t/(p.fly||0.75))*Math.PI)*0.12;
-      drawFx('fx_bomb',50,AT*5,1,2-bsy,bsy); }
-    else if(p.kind==='missile'){ ctx.rotate(va); drawFx(p.ev?'fx_evo_missile':'fx_missile',p.ev?72:56,0,1,1.16*pulse,0.94); }
-    else if(p.kind==='boomer') drawFx(p.ev?'fx_evo_boomer':'fx_boomer',(p.ev?62:54)*pulse,p.rot||0);
-    else if(p.kind==='cross') drawFx('fx_cross',52*pulse,p.rot||0);
-    else if(p.kind==='axe') drawFx('fx_axe',60*pulse,p.rot||0);
-    else if(p.kind==='shuriken') drawFx('fx_shuriken',46*pulse,(p.rot||0)*1.6);
-    else if(p.kind==='wave'){ ctx.rotate(va); drawAnim('an_slash',cycFrame(AT+(p.age||0),10,4,true),88,0,1,1.22*pulse,0.94); }
-    else if(p.kind==='spear'){ ctx.rotate(va); drawFx('fx_spear',68,0,1,1.3*pulse,0.88); }
-    else { ctx.rotate(va); drawFx('fx_bolt',46,0,1,1.25*pulse,0.9); }
+      const bk2=p.t/(p.fly||0.75), bsy=1+Math.sin(bk2*Math.PI)*0.12;
+      /* 放物線に沿って傾く。導火線の火花がパチパチ */
+      const tilt=((p.tx-p.x)>=0?1:-1)*(bk2-0.5)*0.9;
+      drawFx('fx_bomb',50,tilt,1,2-bsy,bsy);
+      if(Math.sin(AT*40+p.x)>0.2) fxAt('fx_star',Math.sin(tilt)*-8,-24,15,0,0.9); }
+    else if(p.kind==='missile'){ ctx.rotate(va);
+      /* 本体は固定。噴射炎だけが不規則に伸び縮みする */
+      const jet=0.75+0.45*Math.abs(Math.sin(AT*29+p.x*0.07)*Math.sin(AT*11.3+p.y*0.05));
+      ctx.save(); ctx.globalCompositeOperation='lighter';
+      const jg=ctx.createRadialGradient(-26*spawnPop,0,0,-26*spawnPop,0,20*jet);
+      jg.addColorStop(0,'rgba(255,220,150,0.85)'); jg.addColorStop(1,'rgba(255,110,40,0)');
+      ctx.fillStyle=jg; ctx.beginPath(); ctx.ellipse(-26*spawnPop,0,20*jet,7.5*jet,0,0,TAU); ctx.fill();
+      ctx.restore();
+      drawFx(p.ev?'fx_evo_missile':'fx_missile',(p.ev?72:56)*spawnPop,0,1,1.16,0.94); }
+    else if(p.kind==='boomer') drawFx(p.ev?'fx_evo_boomer':'fx_boomer',(p.ev?62:54)*spawnPop,p.rot||0);
+    else if(p.kind==='cross') drawFx('fx_cross',52*spawnPop,p.rot||0);
+    else if(p.kind==='axe') drawFx('fx_axe',60*spawnPop,p.rot||0);
+    else if(p.kind==='shuriken') drawFx('fx_shuriken',46*spawnPop,(p.rot||0)*1.6);
+    else if(p.kind==='wave'){ ctx.rotate(va); drawAnim('an_slash',cycFrame(AT+(p.age||0),10,4,true),88*spawnPop,0,1,1.22*flick,0.94); }
+    else if(p.kind==='spear'){ ctx.rotate(va); drawFx('fx_spear',68*spawnPop,0,1,1.3,0.88); }
+    else { ctx.rotate(va); drawFx('fx_bolt',46*spawnPop,0,1,1.25*flick,0.9); }
     ctx.restore(); }
   /* 敵弾 */
   for(const p of S.eprojs){ if(!inView(p.x,p.y,80)) continue;
-    fxAt('fx_eproj',p.x,p.y,42*(1+Math.sin(AT*16+p.x*0.06)*0.14),Math.atan2(p.vy,p.vx),1,1.25,0.88); }
+    /* 敵弾も均一な脈動ではなく、進行方向へ尾を引く明滅にする */
+    const ef=1+Math.sin(AT*21+p.x*0.06)*Math.sin(AT*8.9+p.y*0.05)*0.16;
+    fxAt('fx_eproj',p.x,p.y,42,Math.atan2(p.vy,p.vx),1,1.25*ef,0.88); }
   /* player */
   const popAge=AT-S.levelPopAt, popK=popAge<0.55?clamp01(popAge/0.55):1;
   const jumpY=popK<1?-Math.sin(popK*Math.PI)*30:0;
@@ -1129,10 +1335,32 @@ function draw(){
     ctx.globalAlpha=(a.t/a.max)*0.2; ctx.globalCompositeOperation='lighter';
     ctx.drawImage(imgs.hero,-34,-40,68,68); ctx.restore(); }
   ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
-  if(popK<1) fxAt('fx_star',S.px,S.py+jumpY,120*(0.6+popK*0.7),AT*4,(1-popK)*0.75);
-  if(S.stats.shieldMax>0 && S.stats.shieldCd<=0){
-    const spk=1+(S.shieldPopT>0?Math.sin((1-S.shieldPopT/0.32)*Math.PI)*0.35:0)+Math.sin(AT*4.6)*0.04;
-    fxAt('fx_shield',S.px,S.py+jumpY,104*spk,AT*1.4,0.8+0.15*Math.sin(AT*4.6)); }
+  if(popK<1){ risingMotes(S.px,S.py+20,30,9,'#ffe082',0.3,86); }
+  if(S.stats.shieldMax>0){
+    /* バリア: 展開→薄いドームで待機→被弾で衝撃波紋→割れて充填し直す */
+    const ready=S.stats.shieldCd<=0;
+    const cdMax=14-(S.statLv.shield||0)*1.6;
+    const charge=ready?1:clamp01(1-S.stats.shieldCd/cdMax);
+    const deploy=S.shieldDeployT>0?1-S.shieldDeployT/0.45:1;
+    if(ready || S.shieldPopT>0 || charge>0.55){
+      /* 被弾直後は充填がリセットされても、割れていくドームとして強く見せる */
+      const breaking=S.shieldHitT>0;
+      drawBarrier(S.px,S.py+jumpY-4,56,{deploy,charge:breaking?1:charge,
+        hitT:S.shieldHitT,hitA:S.shieldHitA,
+        crack:breaking?(0.55-S.shieldHitT)/0.55*0.85:(ready?0:0.55*(1-charge))}); } }
+  if(S.reviveT>0){ /* 復活: 羽根が舞い上がり光の柱が立つ（回さない） */
+    const rk2=1-S.reviveT/1.1;
+    animAt('an_aura_pillar',cycFrame(AT,7,4,true),S.px,S.py-56,190,0,0.6*(1-rk2*0.5),0.7,1);
+    animAt('an_aura_feather',Math.min(3,Math.floor(rk2*4)),S.px,S.py-rk2*46,150+rk2*90,0,(1-rk2)*0.85);
+    risingMotes(S.px,S.py+24,34,12,'#fff3c4',0.7,120); }
+  if(S.thornT>0){ /* 棘の反撃: 接触方向へ棘が突き出る */
+    const tk=S.thornT/0.3;
+    ctx.save(); ctx.translate(S.px,S.py); ctx.rotate(S.thornA);
+    ctx.strokeStyle=`rgba(105,240,174,${tk})`; ctx.lineWidth=3; ctx.lineCap='round';
+    for(let i=-2;i<=2;i++){ const a2=i*0.34, len2=(30-Math.abs(i)*6)*(1.15-tk*0.5);
+      ctx.beginPath(); ctx.moveTo(Math.cos(a2)*16,Math.sin(a2)*16);
+      ctx.lineTo(Math.cos(a2)*len2,Math.sin(a2)*len2); ctx.stroke(); }
+    ctx.restore(); }
   const atkK=S.atkT/0.14, hurtK=S.hurtVisT/0.34;
   const walkBob=S.moving?Math.abs(Math.sin(S.walkT))*-5.5:Math.sin(AT*2.4)*1.7;
   const breathe=S.moving?0:Math.sin(AT*2.4)*0.022;
