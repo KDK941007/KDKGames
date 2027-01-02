@@ -199,7 +199,7 @@ globalThis.MINI_GAME_PORTAL_GAMES = [
     "available": true,
     "category": "action",
     "categoryLabel": "ACTION",
-    "description": "〜群れを薙ぎ払え〜 見下ろしサバイバー。移動だけで攻撃は自動、経験値を集めてスキルを選び、押し寄せる魔物の群れから10分生き残れ。",
+    "description": "〜群れを薙ぎ払え〜 見下ろしサバイバー。移動だけで攻撃は自動、スキルを育てて進化させ、9分に現れる最終ボスを倒せ。ステージ・キャラ・武器解放の周回要素あり。",
     "entry": "./index.html",
     "icon": "./games/action/neon-survivor/icon.svg",
     "id": "neon-survivor",

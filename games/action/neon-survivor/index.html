@@ -19,7 +19,8 @@
     <div id="kills">撃破 0</div>
     <button id="pauseBtn" type="button" aria-label="ポーズ">⏸</button>
   </div>
-  <div id="weaponIcons"></div><div id="combo" class="hidden"></div>
+  <div id="iconRow"><div id="weaponIcons"></div><div id="goal"></div></div>
+  <div id="passiveIcons"></div><div id="combo" class="hidden"></div>
   <div id="bossWrap" class="hidden"><div id="bossName"></div><div id="bossBarOuter"><div id="bossBar"></div></div></div>
 </div>
 <div id="stick" class="hidden"><div id="stickKnob"></div></div>
@@ -28,13 +29,18 @@
 <section id="startScreen" class="overlay">
   <div class="panel startPanel">
     <div class="kicker">NEON SURVIVOR</div>
-    <h1>ネオン<br>サバイバー</h1>
-    <p class="sub">移動だけで攻撃は自動。<br>経験値を集めてスキルを選び、<br>魔物の群れから<b>10分</b>生き残れ。</p>
+    <h1>ネオンサバイバー</h1>
+    <p class="sub">移動だけで攻撃は自動。育てて進化させ、9:00の<b>最終ボス</b>を倒せ。</p>
     <div id="bestRecord" class="best"></div>
+    <div class="selLabel">ステージ</div>
+    <div id="stageRow" class="selRow"></div>
+    <div class="selLabel">キャラクター（初期武器）</div>
+    <div id="charRow" class="selRow"></div>
     <button id="startBtn" class="bigBtn" type="button">▶ 出撃する</button>
     <div id="metaBox"></div>
     <button id="portalBtn" class="subBtn portalBack" type="button">🏰 ポータルへ戻る</button>
     <p class="howto">スマホ：ドラッグで移動 ／ PC：WASD・矢印キー</p>
+    <div id="unlockBox"></div>
   </div>
 </section>
 

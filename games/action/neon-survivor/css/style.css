@@ -95,3 +95,63 @@ h1{animation:titleFloat 3.4s ease-in-out infinite}
 #timer{animation:timerBreath 2.6s ease-in-out infinite}
 @keyframes timerBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== 構成組み直し（選択UI・目標表示・枠表示） ===== */
+.startPanel{padding:16px 16px 14px}
+.startPanel h1{font-size:37px;margin:4px 0 2px;white-space:nowrap}
+.startPanel .sub{font-size:13px;margin:4px 0;line-height:1.5}
+.startPanel .best{margin:4px 0;min-height:18px;font-size:13px}
+.selLabel{text-align:left;font-size:11px;font-weight:900;letter-spacing:.14em;color:#8be9ff;margin:8px 2px 4px}
+.selRow{display:flex;gap:6px}
+.selCard{flex:1;padding:8px 4px 7px;border:1px solid #5e35b1;border-radius:12px;background:rgba(40,16,96,.72);color:#fff;text-align:center;transition:transform .12s ease}
+.selCard:active{transform:scale(.96)}
+.selCard.sel{border-color:#37e0ff;background:linear-gradient(180deg,rgba(0,176,255,.32),rgba(124,77,255,.30));box-shadow:0 0 14px rgba(55,224,255,.45)}
+.selCard.locked{opacity:.62}
+.selCard .sic{font-size:24px;line-height:1.15;display:flex;justify-content:center}
+.selCard .sic .skIcon{width:34px;height:34px}
+.selCard .snm{font-weight:900;font-size:13px;margin-top:2px}
+.selCard .sds{color:#cfc4ff;font-size:10.5px;line-height:1.35;margin-top:2px;min-height:28px}
+.selCard .scost{color:#ffe082;font-weight:900;font-size:11px;margin-top:2px}
+.startPanel .bigBtn{margin:12px 0 4px;padding:15px}
+#metaBox{margin:8px 0 2px}
+#unlockBox{margin:6px 0 2px;color:#d7ccff;font-size:13px}
+#unlockBox .uTitle{color:#ffe082;font-weight:900;font-size:12px;margin-bottom:5px}
+#iconRow{display:flex;align-items:flex-start;gap:8px;margin-top:8px}
+#weaponIcons{margin-top:0;flex:1}
+#goal{flex:0 0 auto;max-width:46%;text-align:right;font-size:12px;font-weight:900;color:#ffe082;text-shadow:0 1px 3px #000;background:rgba(10,4,32,.66);border:1px solid rgba(255,224,130,.5);border-radius:9px;padding:6px 8px;line-height:1.35}
+#passiveIcons{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
+.picon{width:24px;height:24px;border-radius:7px;background:rgba(10,4,32,.8);border:1px solid rgba(179,136,255,.65);display:flex;align-items:center;justify-content:center;font-size:13px;position:relative}
+.picon small{position:absolute;right:0;bottom:-2px;font-size:9px;font-weight:900;color:#ffe082;text-shadow:0 1px 2px #000}
+.wicon.empty,.picon.empty{opacity:.34;border-style:dashed}
+#combo{top:196px}
+.choice .recipe{color:#ffe082;font-size:12px;font-weight:800;line-height:1.4;margin-top:3px}
+.choice .recipe.done{color:#69f0ae}
+#buildList{font-size:14px;line-height:1.75}
+#buildList .slotHead{color:#8be9ff;font-weight:900;margin-top:6px}
+#buildList .recipe{color:#ffe082;font-size:12px}
+#buildList details{margin-top:10px}
+#buildList summary{color:#ffe082;font-weight:900;cursor:pointer;padding:6px 0}
+#buildList .dex{font-size:12.5px;line-height:1.8;color:#cfc4ff}
+#buildList .dex .got{color:#69f0ae;font-weight:900}
+/* スタート画面を390x844でスクロールなしに収める */
+.startPanel{padding:12px 14px 10px}
+.startPanel h1{font-size:33px}
+.startPanel .sub{font-size:12.5px}
+.selLabel{margin:6px 2px 3px}
+.selCard{padding:6px 3px 5px}
+.selCard .sic{font-size:20px}
+.selCard .sic .skIcon{width:28px;height:28px}
+.selCard .snm{font-size:12px}
+.selCard .sds{font-size:10px;min-height:14px}
+.selCard .scost{font-size:10.5px}
+.startPanel .bigBtn{padding:13px;margin:10px 0 2px;font-size:19px}
+.startPanel .subBtn{padding:10px;margin:6px 0}
+#metaBox .souls{font-size:14px;margin-bottom:4px}
+.metaBtn{padding:6px 3px;font-size:11px}
+#unlockBox .uTitle{margin-bottom:4px}
+.startPanel .howto{margin:4px 0 0;font-size:12px}
+#resultTitle{font-size:26px;white-space:nowrap}
+#resultStats{font-size:16px;line-height:1.85}
+#resultStats .slotHead{color:#8be9ff;font-weight:900;font-size:13px}
+#resultStats .skIcon{width:22px;height:22px;vertical-align:-6px}
+#buildList{font-size:13.5px;line-height:1.6}
